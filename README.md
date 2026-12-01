@@ -1,6 +1,29 @@
 # AI Virtual HQ — 3D Multi-Agent Workforce Server
 
-Aplikasi server mandiri **3D Virtual HQ** dengan **35 Karyawan AI lintas 6 Departemen**, mendukung **Setup 1 Pintu (White-Label)**, **Multi-Provider LLM API**, **Multi-Remote MCP Server (Streamable HTTP JSON-RPC 2.0)**, **Public Live View (`/`)**, serta **Sistem Login CEO/Admin berbasis `.env` & Signed `HttpOnly` Cookie**.
+Aplikasi server mandiri **3D Virtual HQ** dengan **Tim Inti 11 Karyawan AI** (6 departemen), mendukung **Setup 1 Pintu (White-Label)**, **Multi-Provider LLM API**, **Multi-Remote MCP Server (Streamable HTTP JSON-RPC 2.0)**, **Public Live View (`/`)**, serta **Sistem Login CEO/Admin berbasis `.env` & Signed `HttpOnly` Cookie**.
+
+## Tim dan cara kerja
+| Nama | Peran | Pekerjaan | Target |
+|---|---|---|---|
+| **Raka** | General Manager | Menetapkan 3 prioritas mingguan dari angka live dan memeriksa hasil lead yang bekerja sendiri. | Order lunas & omzet bulan ini vs target CEO |
+| **Senna** | Lead Konten & QA Social | Menyusun kalender konten 7 hari, lalu memeriksa setiap carousel dan Reels sebelum masuk Siap Posting. | Konten siap posting / minggu · 7 |
+| **Cleo** | Pembuat Carousel & Caption | Membuat carousel jadi (slide PNG + caption + hashtag + jam tayang) dari kalender Senna. | Carousel lulus QA / minggu · 4 |
+| **Arka** | Pembuat Reels & TikTok | Membuat video Reels dari demo tema asli (MP4 + caption tanpa harga + jam tayang). | Reels lulus QA / minggu · 3 |
+| **Bima** | Lead Produk Tema & Kurator Desain | Meriset tren dari sumber web, memilih konsep yang belum ada di katalog, dan mengkritik tampilan draf sampai lolos. | Draf tema lolos / minggu · 1 |
+| **Vino** | Desainer & Pengembang Tema | Menulis brief per seksi dan master tema baru di Theme Atelier sampai masuk Draft Themes. | Draf tema terkirim / minggu · 1 |
+| **Aldo** | Lead Growth & Mitra WO | Menyiapkan paket penawaran mitra (WO, MUA, fotografer, venue) siap kirim dan kupon kampanye dalam batas Finance. | Paket outreach mitra / minggu · 1 |
+| **Tara** | Funnel, SEO & Konversi | Mencari kebocoran funnel dari angka live lalu menulis perbaikannya, dan menerbitkan artikel SEO utuh. | Artikel + laporan funnel / minggu · 2 |
+| **Putri** | CS & Operasional Klien | Menyiapkan jawaban WhatsApp, panduan OTP/pembayaran/domain/QR hari-H, dan kalimat undangan untuk klien. | Panduan/balasan CS siap pakai / minggu · 1 |
+| **Arya** | Engineering & Kesehatan Server | Memeriksa kesehatan produksi, log pembayaran, dan backup dari tool live, lalu menulis temuan yang bisa langsung dikerjakan developer. | Laporan kesehatan sistem / minggu · 1 |
+| **Tika** | Keuangan & Anti-Rugi | Menjawab satu pertanyaan tiap minggu: bisnis sehat atau tidak, berapa order lagi menuju BEP, dan batas kupon yang aman. | Laporan kesehatan keuangan / minggu · 1 |
+
+Sumber: `hq_team.py` (peran, target, kata kunci, pekerjaan rutin). Satu tugas punya satu PIC dan satu pemeriksa yang berbeda orang:
+1. **PIC** mengerjakan sampai hasilnya tersimpan (carousel, Reels, draf tema, atau file). Tanpa bukti tersimpan, tugas langsung kembali tanpa memanggil AI lagi.
+2. **Pemeriksa** memutuskan `PASS`, `REVISI` (sekali), atau `BUTUH_CEO`. Tugas yang berhenti menunggu CEO tidak bisa dijalankan ulang oleh GM/autopilot.
+3. **Kuota mingguan**: target tercapai, percobaan habis, atau hasil menumpuk belum dipakai CEO = tim berhenti. Judul serupa ditolak.
+4. **Papan Kinerja** (menu *Kinerja Tim*, `GET /api/performance`) menghitung hasil lulus QA, dipakai/ditolak CEO, dan panggilan AI per orang dari `config/performance_log.json`.
+
+Uji: `python3 -m unittest discover -s tests` (tanpa jaringan dan tanpa AI).
 
 ## Fitur Utama
 - **Halaman Utama (`/`) = Public Live View (Read-Only 100% Aman)**: Pengunjung publik langsung melihat aktivitas 3D secara real-time melalui endpoint terisolasi `GET /api/public/live-state` — tanpa kebocoran chat CEO, keuangan, API Key, maupun konfigurasi MCP.
@@ -13,7 +36,7 @@ Aplikasi server mandiri **3D Virtual HQ** dengan **35 Karyawan AI lintas 6 Depar
   - **Output nyata, bukan naskah**: Social menghasilkan slide carousel PNG (`POST_PACKAGE`) dan video Reels MP4 dari demo tema asli (`REEL_REQUEST`, perlu `cd tools/reel-factory && npm install` + Chrome/Brave); Theme Lab mengirim draf tema dari spesifikasi (`THEME_DRAFT`); departemen lain menyimpan file siap pakai (`OUTPUT_FILE`). Semua masuk Ringkasan CEO (Siap posting / Siap dipakai).
   - **Memori ringkas**: catatan memori utama menyimpan 15 entri terbaru per bagian; entri lama dipindah ke `memory/arsip/`. Memori bekerja di latar belakang dan tidak ditampilkan sebagai wikilink di chat.
   - Firewall strict pada seluruh endpoint `/api/*` dan whitelist static file (file `.env`, `config/`, `reports/`, `*.py`, `*.md` diblokir `403`).
-- **Setup 1 Pintu (Zero Hardcode)**: Ubah Nama Perusahaan, Tagline, Industri, Website, Brief Bisnis/SOP, dan Nama 6 Departemen langsung dari UI — seluruh branding dan konteks 35 karyawan AI otomatis menyesuaikan.
+- **Setup 1 Pintu (Zero Hardcode)**: Ubah Nama Perusahaan, Tagline, Industri, Website, Brief Bisnis/SOP, dan Nama 6 Departemen langsung dari UI — seluruh branding dan konteks seluruh karyawan AI otomatis menyesuaikan.
 - **Multi-Provider AI & Multi-Remote MCP**: Hubungkan Gemini, OpenAI, Anthropic, Groq, Ollama, OpenRouter, serta satu atau banyak server aplikasi Remote MCP (`/api/mcp`).
 
 ## 2 Cara Menjalankan (Pilih Sesuai Kebutuhan)

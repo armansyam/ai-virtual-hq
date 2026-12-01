@@ -28,6 +28,9 @@ except Exception:
     ZoneInfo = None
 
 BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+import hq_team
 
 
 def _resolve_data_dir():
@@ -122,56 +125,12 @@ os.makedirs(REPORTS_DIR, exist_ok=True)
 def _is_desktop_mode():
     return os.environ.get("APP_MODE", "").strip().lower() == "desktop"
 
-# ================= DYNAMIC WORKFORCE ROSTER & TEMPLATES (STARTER 3 / GROWTH 8 / TECH 15 / ENTERPRISE 35) =================
+# ================= ROSTER TIM INTI (sumber: hq_team.py) =================
 ROSTER_PRESETS = {
-    "starter": {
-        "name": "Starter Core (3 Staf)",
-        "description": "Default ringkas: General Manager, Finance Manager, dan Admin & Operations.",
-        "agents": [
-            {"id": 10, "name": "Raka", "role": "General Manager / COO", "room": "ADMIN", "model": "Gemini 4 Argon (High)", "shirtColor": 0xf59e0b, "hairColor": 0x1c1917},
-            {"id": 31, "name": "Tika", "role": "Head of Finance & Cashflow", "room": "FINANCE", "model": "Gemini 4 Argon (High)", "shirtColor": 0xeab308, "hairColor": 0x292524},
-            {"id": 8,  "name": "Putri", "role": "Admin, CS & Operations", "room": "ADMIN", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x0ea5e9, "hairColor": 0x1e293b},
-        ],
-    },
-    "growth": {
-        "name": "Growth & Konten (8 Staf)",
-        "description": "Tim inti + Social Media, Konten/Video, Desain Visual, Sales/Growth, dan CS.",
-        "agents": [
-            {"id": 10, "name": "Raka",  "role": "General Manager / COO", "room": "ADMIN", "model": "Gemini 4 Argon (High)", "shirtColor": 0xf59e0b, "hairColor": 0x1c1917},
-            {"id": 31, "name": "Tika",  "role": "Head of Finance & Cashflow", "room": "FINANCE", "model": "Gemini 4 Argon (High)", "shirtColor": 0xeab308, "hairColor": 0x292524},
-            {"id": 8,  "name": "Putri", "role": "Admin, CS & Operations", "room": "ADMIN", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x0ea5e9, "hairColor": 0x1e293b},
-            {"id": 0,  "name": "Senna", "role": "Social Media & Content Manager", "room": "SOCIAL", "model": "Gemini 4 Argon (High)", "shirtColor": 0xa855f7, "hairColor": 0x1e1b4b},
-            {"id": 2,  "name": "Arka",  "role": "Video Reels & TikTok Creator", "room": "SOCIAL", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0xec4899, "hairColor": 0x0f172a},
-            {"id": 3,  "name": "Cleo",  "role": "Visual & Brand Designer", "room": "THEMES", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0xf43f5e, "hairColor": 0x3b0764},
-            {"id": 6,  "name": "Aldo",  "role": "Growth, Sales & Partnership Lead", "room": "GROWTH", "model": "Gemini 4 Argon (High)", "shirtColor": 0x10b981, "hairColor": 0x1e293b},
-            {"id": 20, "name": "Dinda", "role": "Customer Support & Follow-up", "room": "ADMIN", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x38bdf8, "hairColor": 0x292524},
-        ],
-    },
-    "tech": {
-        "name": "Tech / Agency / SaaS (15 Staf)",
-        "description": "Tim lengkap produk & digital: Engineering, UI/UX, QA, DevOps, Marketing, Sales, CS, dan Finance.",
-        "agents": [
-            {"id": 10, "name": "Raka",  "role": "General Manager / COO", "room": "ADMIN", "model": "Gemini 4 Argon (High)", "shirtColor": 0xf59e0b, "hairColor": 0x1c1917},
-            {"id": 31, "name": "Tika",  "role": "Head of Finance & Unit Economics", "room": "FINANCE", "model": "Gemini 4 Argon (High)", "shirtColor": 0xeab308, "hairColor": 0x292524},
-            {"id": 32, "name": "Nanda", "role": "Financial & Pricing Analyst", "room": "FINANCE", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0xfbbf24, "hairColor": 0x1c1917},
-            {"id": 8,  "name": "Putri", "role": "Operations & Client Success Lead", "room": "ADMIN", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x0ea5e9, "hairColor": 0x1e293b},
-            {"id": 20, "name": "Dinda", "role": "Customer Support Specialist", "room": "ADMIN", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x38bdf8, "hairColor": 0x292524},
-            {"id": 0,  "name": "Senna", "role": "Head of Social & Content", "room": "SOCIAL", "model": "Gemini 4 Argon (High)", "shirtColor": 0xa855f7, "hairColor": 0x1e1b4b},
-            {"id": 2,  "name": "Arka",  "role": "Video & Reels Producer", "room": "SOCIAL", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0xec4899, "hairColor": 0x0f172a},
-            {"id": 4,  "name": "Bima",  "role": "Head of Product & Design", "room": "THEMES", "model": "Gemini 4 Argon (High)", "shirtColor": 0xf97316, "hairColor": 0x1c1917},
-            {"id": 3,  "name": "Cleo",  "role": "UI/UX & Brand Designer", "room": "THEMES", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0xf43f5e, "hairColor": 0x3b0764},
-            {"id": 6,  "name": "Aldo",  "role": "Head of Growth & B2B Sales", "room": "GROWTH", "model": "Gemini 4 Argon (High)", "shirtColor": 0x10b981, "hairColor": 0x1e293b},
-            {"id": 24, "name": "Bagas", "role": "Performance Ads & SEO", "room": "GROWTH", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x14b8a6, "hairColor": 0x0f172a},
-            {"id": 26, "name": "Arya",  "role": "Head of Engineering", "room": "ENGINEERING", "model": "Gemini 4 Argon (High)", "shirtColor": 0xef4444, "hairColor": 0x0f172a},
-            {"id": 27, "name": "Rian",  "role": "Backend & Database Engineer", "room": "ENGINEERING", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x6366f1, "hairColor": 0x1e293b},
-            {"id": 30, "name": "Dika",  "role": "QA Automation & Testing", "room": "ENGINEERING", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x8b5cf6, "hairColor": 0x1c1917},
-            {"id": 9,  "name": "Hermes","role": "DevOps, Server & MCP Engineer", "room": "ENGINEERING", "model": "Gemini 3.8 Flash (High)", "shirtColor": 0x06b6d4, "hairColor": 0x0f172a},
-        ],
-    },
-    "enterprise": {
-        "name": "Full Enterprise (35 Staf)",
-        "description": "Formasi penuh 6 departemen & 35 spesialis AI (GM, Social, Product/Design, Growth, CS/Ops, Engineering, Finance).",
-        "agents": None,  # Handled by frontend full 35-agent catalog preset
+    "inti": {
+        "name": f"Tim Inti ({len(hq_team.TEAM)} Staf)",
+        "description": "Satu orang satu hasil: GM, 3 Konten, 2 Tema, 2 Growth, CS, Engineering, Keuangan.",
+        "agents": hq_team.roster_agents(),
     },
 }
 
@@ -181,20 +140,19 @@ def load_roster():
         try:
             with open(ROSTER_FILE, "r", encoding="utf-8") as f:
                 raw = json.load(f)
-            if isinstance(raw, dict):
-                tpl = str(raw.get("template") or "starter").strip().lower()
-                if tpl == "enterprise" and raw.get("agents") is None:
-                    return {"template": "enterprise", "agents": None, "useEnterprisePreset": True}
-                if isinstance(raw.get("agents"), list) and len(raw["agents"]) > 0:
-                    return {"template": tpl, "agents": raw["agents"], "useEnterprisePreset": False}
-        except Exception:
-            pass
-    # Fresh install default: Lean Starter Core (3 Staf: GM, Finance, Admin/Ops)
-    return {
-        "template": "starter",
-        "agents": [dict(a) for a in ROSTER_PRESETS["starter"]["agents"]],
-        "useEnterprisePreset": False,
-    }
+            # Hanya formasi "inti"/"custom" yang dikenal. Formasi lama (starter/growth/tech/enterprise 35 staf) memakai
+            # id yang tidak cocok dengan squad kerja, jadi dialihkan ke Tim Inti.
+            if isinstance(raw, dict) and raw.get("template") in ("inti", "custom") and isinstance(raw.get("agents"), list) and raw["agents"]:
+                saved = {a.get("id"): a for a in raw["agents"] if isinstance(a, dict)}
+                agents = []
+                for core in hq_team.roster_agents():
+                    mine = saved.get(core["id"]) or {}
+                    agents.append({**core, **{k: mine[k] for k in ("name", "model", "shirtColor", "hairColor") if k in mine}})
+                agents += [a for a in saved.values() if isinstance(a.get("id"), int) and a["id"] > 100]
+                return {"template": raw["template"], "agents": agents}
+        except (OSError, ValueError) as err:
+            print(f"[roster] {ROSTER_FILE} tidak terbaca, memakai Tim Inti: {err!r}", flush=True)
+    return {"template": "inti", "agents": [dict(a) for a in ROSTER_PRESETS["inti"]["agents"]]}
 
 
 def save_roster_data(template_key, agents_list=None):
@@ -210,19 +168,15 @@ def save_roster_data(template_key, agents_list=None):
 
 
 def apply_roster_template(template_key):
-    tkey = str(template_key or "starter").strip().lower()
+    tkey = str(template_key or "inti").strip().lower()
     if tkey not in ROSTER_PRESETS:
         return {"ok": False, "error": f"Template roster tidak dikenal: {tkey}"}
-    if tkey == "enterprise":
-        roster = save_roster_data("enterprise", None)
-    else:
-        roster = save_roster_data(tkey, [dict(a) for a in ROSTER_PRESETS[tkey]["agents"]])
-    return {"ok": True, "roster": roster}
+    return {"ok": True, "roster": save_roster_data(tkey, [dict(a) for a in ROSTER_PRESETS[tkey]["agents"]])}
 
 
-def save_roster_agent(data, fallback_enterprise_agents=None):
+def save_roster_agent(data):
     cur = load_roster()
-    ag_list = list(cur["agents"]) if isinstance(cur.get("agents"), list) else (list(fallback_enterprise_agents) if isinstance(fallback_enterprise_agents, list) else [dict(a) for a in ROSTER_PRESETS["starter"]["agents"]])
+    ag_list = list(cur["agents"])
     name = str(data.get("name") or "").strip()[:48]
     role = str(data.get("role") or "Spesialis").strip()[:90]
     room = re.sub(r"[^A-Z0-9_]", "_", str(data.get("room") or "ADMIN").strip().upper()).strip("_") or "ADMIN"
@@ -255,11 +209,11 @@ def save_roster_agent(data, fallback_enterprise_agents=None):
     return {"ok": True, "agentId": saved_id, "roster": roster}
 
 
-def delete_roster_agent(agent_id, fallback_enterprise_agents=None):
+def delete_roster_agent(agent_id):
     cur = load_roster()
-    ag_list = list(cur["agents"]) if isinstance(cur.get("agents"), list) else (list(fallback_enterprise_agents) if isinstance(fallback_enterprise_agents, list) else [dict(a) for a in ROSTER_PRESETS["starter"]["agents"]])
-    if len(ag_list) <= 1:
-        return {"ok": False, "error": "Minimal harus tersisa 1 staf aktif di kantor."}
+    ag_list = list(cur["agents"])
+    if str(agent_id).isdigit() and int(agent_id) in hq_team.TEAM_BY_ID:
+        return {"ok": False, "error": "Staf Tim Inti memegang tugas wajib dan tidak bisa dihapus dari sini. Ubah pembagian tugas di hq_team.py."}
     new_list = [a for a in ag_list if str(a.get("id")) != str(agent_id)]
     if len(new_list) == len(ag_list):
         return {"ok": False, "error": "Staf tidak ditemukan."}
@@ -269,7 +223,7 @@ def delete_roster_agent(agent_id, fallback_enterprise_agents=None):
 
 def get_roster_templates_meta():
     return [
-        {"key": k, "name": v["name"], "description": v["description"], "count": 35 if k == "enterprise" else len(v["agents"])}
+        {"key": k, "name": v["name"], "description": v["description"], "count": len(v["agents"])}
         for k, v in ROSTER_PRESETS.items()
     ]
 
@@ -990,8 +944,7 @@ def _get_public_live_state():
             "departments": prof.get("departments") or {},
         },
         "roster": {
-            "template": roster.get("template", "starter"),
-            "useEnterprisePreset": bool(roster.get("useEnterprisePreset")),
+            "template": roster.get("template", "inti"),
             "agents": pub_roster_agents,
         },
         "officeOff": bool(world.get("officeOff", False)),
@@ -3406,8 +3359,12 @@ def record_decision_to_obsidian_vault(room, title, decision_summary, agent_name=
         f"---\n\n"
         f"{body_md}\n"
     )
-    with open(full_path, "w", encoding="utf-8") as f:
-        f.write(doc_md)
+    # Laporan tugas sudah ditulis pemanggil: jangan digandakan atau ditimpa (nama berkas memakai cap waktu yang sama).
+    if existing_report_file:
+        rel_file = existing_report_file
+    else:
+        with open(full_path, "w", encoding="utf-8") as f:
+            f.write(doc_md)
 
     # 2. Save atomic deliverable note inside Obsidian Vault (<vaultPath>/deliverables/...) so Obsidian Graph View links it!
     vault_deliv_rel = f"deliverables/{stamp}-{slug}.md"
@@ -4183,7 +4140,7 @@ def search_trusted_skills_online(query=""):
     return {"ok": True, "query": q, "results": results[:10]}
 
 
-def build_skills_context_for_agent(user_prompt="", room="", agent_id=None):
+def build_skills_context_for_agent(user_prompt="", room="", agent_id=None, force_skills=None):
     """Progressive Disclosure Skills Engine:
     - Stage 1: Injects ONLY compact 1-line index of ENABLED skills assigned to this agent/dept (~15 tokens/skill).
     - Stage 2: Automatically loads FULL SKILL.md ONLY when user_prompt matches skill triggers/name/keywords (0 wasted tokens otherwise!)."""
@@ -4222,12 +4179,15 @@ def build_skills_context_for_agent(user_prompt="", room="", agent_id=None):
     loaded_blocks = []
     activated_badges = []
 
+    # Tugas tim: skill yang dimuat ditentukan peran PIC, bukan tebakan kata kunci.
+    if force_skills:
+        eligible = sorted((sk for sk in all_sk if sk.get("enabled") and sk["slug"] in force_skills), key=lambda sk: force_skills.index(sk["slug"]))
     for sk in eligible[:20]:
         index_lines.append(f"- `{sk['slug']}` ({sk['name']}): {sk['description'][:140]}")
         # Determine if prompt triggers auto-loading full SKILL.md
         slug_l = sk["slug"].lower()
         name_l = sk["name"].lower()
-        matched = False
+        matched = bool(force_skills)
         if slug_l in low or name_l in low:
             matched = True
         else:
@@ -4351,7 +4311,7 @@ def extract_and_execute_approved_from_reply(raw_reply, user_prompt, history, roo
         auto_info["artifactFile"],
     )
 
-    dept_to_mgr = {"SOCIAL": (17, "⭐ Senna"), "THEMES": (5, "⭐ Bima"), "GROWTH": (15, "⭐ Aldo"), "ADMIN": (8, "⭐ Putri"), "ENGINEERING": (22, "⭐ Arya"), "FINANCE": (29, "⭐ Tika")}
+    dept_to_mgr = {d: (sq["manager"]["id"], sq["manager"]["name"]) for d, sq in DEPT_SQUADS.items()}
     mgr_id, mgr_name = dept_to_mgr.get(target_dept, (10, "👑 Raka"))
     from_id = int(agent_id) if agent_id is not None else mgr_id
     to_id = 10 if from_id != 10 else mgr_id
@@ -4921,7 +4881,7 @@ def get_remote_mcp_live_bundle(force=False, room=""):
     return bundle
 
 
-def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None):
+def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None, force_skills=None):
     """True On-Demand / Lazy MCP Context: ZERO network calls for general ideation/discussion!
     Tools are ONLY pre-fetched when the user prompt explicitly asks for live data,
     or called autonomously by the AI via [[TOOL_CALL:...]] in run_agent_with_tool_loop."""
@@ -5129,7 +5089,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None)
 
     # Centralized Skills Folder (skills/<slug>/SKILL.md) with Progressive Disclosure Auto-Load
     skills_ctx, activated_skills = build_skills_context_for_agent(
-        user_prompt=user_prompt, room=room, agent_id=agent_id
+        user_prompt=user_prompt, room=room, agent_id=agent_id, force_skills=force_skills
     )
     if skills_ctx:
         lines.append(skills_ctx)
@@ -6129,107 +6089,15 @@ def load_taskboard():
         try:
             with open(TASKBOARD_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                if isinstance(data, list) and len(data) > 0:
+                if isinstance(data, list):
                     return data
-        except Exception:
-            pass
+        except (OSError, ValueError) as err:
+            # Papan rusak disisihkan, bukan ditimpa diam-diam oleh penyimpanan berikutnya.
+            backup = f"{TASKBOARD_FILE}.rusak-{time.strftime('%Y%m%d-%H%M%S')}"
+            shutil.copy2(TASKBOARD_FILE, backup)
+            print(f"[taskboard] tidak terbaca ({err!r}); salinan disimpan di {backup}", flush=True)
 
-    snap = get_live_platform_snapshot(force=False)
-    cat = snap.get("catalog") or {}
-    total_disk = cat.get("total_physical_themes") or 81
-    prod_count = snap.get("prod_public_themes_count") or total_disk
-    diff_count = max(0, total_disk - prod_count)
-    fd_days = (snap.get("live_settings") or {}).get("freeDraftRetentionDays") or 14
-
-    fin = load_finance_ledger()
-    total_opex = sum(int(x.get("amount") or 0) for x in fin.get("monthly_fixed_opex", []))
-    bep_orders = max(1, int((total_opex + 123000) // 124620))
-
-    seeded = [
-        {
-            "id": "task_eng_sync_81",
-            "title": "Audit & Verifikasi Sinkronisasi 81 Tema Master (Disk vs API Produksi VPS)",
-            "dept": "ENGINEERING",
-            "agentId": 22,
-            "agentName": "⭐ Arya & ⭐ Bima",
-            "taskType": "ops_sync_report",
-            "priority": "HIGH",
-            "status": "DONE" if diff_count == 0 else "IN_PROGRESS",
-            "detail": (
-                f"Data Live MCP: {total_disk} tema di disk lokal & {prod_count} tema tayang di API https://luxvite.id/api/public/themes "
-                f"({'100% Sinkron' if diff_count == 0 else f'{diff_count} tema perlu sync'})."
-            ),
-            "artifactFile": "reports/ops-health-live.md",
-            "updatedAt": time.strftime("%Y-%m-%d %H:%M WITA"),
-        },
-        {
-            "id": "task_themes_zero_hardcode",
-            "title": "Audit Teknis Zero-Hardcode :root & Aset pada 81 Tema Fisik",
-            "dept": "THEMES",
-            "agentId": 5,
-            "agentName": "⭐ Bima & Zaki",
-            "taskType": "audit_all_81_themes",
-            "priority": "HIGH",
-            "status": "DONE",
-            "detail": f"Memindai {total_disk} file HTML master di themes/{{wedding,personal,event}}/ untuk memastikan 0 hex mati di luar :root dan 0 broken asset.",
-            "artifactFile": "reports/themes-81-audit-live.md",
-            "updatedAt": time.strftime("%Y-%m-%d %H:%M WITA"),
-        },
-        {
-            "id": "task_social_day_pack",
-            "title": f"Produksi Paket Konten IG @luxvite.id & Render 6 Slide Carousel (Draf Gratis {fd_days} Hari)",
-            "dept": "SOCIAL",
-            "agentId": 17,
-            "agentName": "⭐ Senna, Cleo & Maya",
-            "taskType": "generate_social_content_pack",
-            "priority": "HIGH",
-            "status": "IN_PROGRESS",
-            "detail": f"Menyusun skrip Reels 25s, caption, optimasi Bio @luxvite.id, dan merujuk carousel terbaru di antrean dengan highlight Draf Gratis {fd_days} Hari.",
-            "artifactFile": "daily-content/2026-11-22-day1-early-launch-pack.md",
-            "updatedAt": time.strftime("%Y-%m-%d %H:%M WITA"),
-        },
-        {
-            "id": "task_growth_b2b_wo",
-            "title": "Eksekusi Playbook Akuisisi 10 Mitra WO Pertama (Zero-Debt) & Funnel SEO",
-            "dept": "GROWTH",
-            "agentId": 15,
-            "agentName": "⭐ Aldo, Rendy & Tara",
-            "taskType": "generate_b2b_growth_seo_pack",
-            "priority": "HIGH",
-            "status": "IN_PROGRESS",
-            "detail": f"Menyiapkan skrip outreach B2B WO (/partner diskon langsung klien tanpa utang payout) & funnel konversi Draf Gratis {fd_days} Hari.",
-            "artifactFile": "04-sop-b2b-qa-dan-seo-luxvite.md",
-            "updatedAt": time.strftime("%Y-%m-%d %H:%M WITA"),
-        },
-        {
-            "id": "task_finance_guardrail",
-            "title": f"Audit Unit Economics, OPEX (Rp {total_opex:,}/bln) & Guardrail Anti-Rugi (BEP {bep_orders} Order)",
-            "dept": "FINANCE",
-            "agentId": 29,
-            "agentName": "⭐ Tika & Nanda",
-            "taskType": "audit_finance_unit_economics",
-            "priority": "MEDIUM",
-            "status": "DONE",
-            "detail": f"Mengunci margin bersih >= 35% setelah potongan kupon/mitra (anti-stacking), Midtrans 0,7%, dan PPh Final 0,5%.",
-            "artifactFile": "05-sop-keuangan-unit-economics-anti-rugi.md",
-            "updatedAt": time.strftime("%Y-%m-%d %H:%M WITA"),
-        },
-        {
-            "id": "task_ops_cs_readiness",
-            "title": f"Verifikasi Kesiapan CS Fast-Response, OTP SMTP & Custom Domain DNS",
-            "dept": "ADMIN",
-            "agentId": 8,
-            "agentName": "⭐ Putri, Dinda & Fajar",
-            "taskType": "audit_client_ops_cs_readiness",
-            "priority": "MEDIUM",
-            "status": "DONE",
-            "detail": f"Memastikan alur registrasi Email+OTP 6-digit, Draf Gratis {fd_days} Hari, dan resolver Custom Domain Caddy Auto-SSL berjalan lancar.",
-            "artifactFile": "01-sop-admin-web-dan-cs-luxvite.md",
-            "updatedAt": time.strftime("%Y-%m-%d %H:%M WITA"),
-        },
-    ]
-    save_taskboard(seeded)
-    return seeded
+    return []
 
 
 TASKBOARD_LOCK = threading.RLock()
@@ -6248,8 +6116,10 @@ def save_taskboard(tasks):
         if tid:
             seen.add(tid)
         clean_tasks.append(t)
-    with open(TASKBOARD_FILE, "w", encoding="utf-8") as f:
+    tmp = f"{TASKBOARD_FILE}.{threading.get_ident()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(clean_tasks, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, TASKBOARD_FILE)
     bump_world_chat_version()
 
 
@@ -6557,7 +6427,7 @@ def generate_data_driven_coordination_event(preferred_dept=None, custom_context=
             ),
             "toBubble": (
                 f"💻 \"Sip Bima! Server VPS HTTP {http_code} ({latency}ms · {ver_str}) stabil. "
-                + ("Katalog 81 tema 100% sinkron di produksi!\"" if diff_themes == 0 else "Saya & Rian segera jalankan sinkronisasi tema di VPS!\"")
+                + ("Katalog 81 tema 100% sinkron di produksi!\"" if diff_themes == 0 else "Saya catat di laporan kesehatan untuk diputuskan CEO.\"")
             ),
         },
         {
@@ -6571,29 +6441,29 @@ def generate_data_driven_coordination_event(preferred_dept=None, custom_context=
         {
             "dept": "SOCIAL",
             "fromId": 17, "fromName": "⭐ Senna", "fromRole": "Manajer Dept 1 (Social & Konten)",
-            "toId": 7, "toName": "Maya", "toRole": "Spesialis Upload & Jadwal IG",
-            "walkMsg": f"📱 [Live Settings] Senna & Maya menyelaraskan CTA konten IG dengan fitur Draf Gratis {fd_days} Hari (maks {fd_photos} foto)...",
-            "fromBubble": f"📢 \"Maya, setting live produksi saat ini mengizinkan Draf Gratis {fd_days} Hari ({fd_photos} foto). Pastikan CTA di carousel & Reels hari ini menonjolkan angka {fd_days} hari!\"",
-            "toBubble": f"🚀 \"Siap Mgr Senna! Saya cek CTA Draf Gratis {fd_days} Hari pada {carousel_note}.\"",
+            "toId": 2, "toName": "Cleo", "toRole": "Pembuat Carousel & Caption",
+            "walkMsg": f"📱 [Live Settings] Senna & Cleo menyelaraskan CTA konten IG dengan fitur Draf Gratis {fd_days} Hari (maks {fd_photos} foto)...",
+            "fromBubble": f"📢 \"Cleo, setting live produksi saat ini mengizinkan Draf Gratis {fd_days} Hari ({fd_photos} foto). Pastikan CTA di carousel & Reels hari ini menonjolkan angka {fd_days} hari!\"",
+            "toBubble": f"🚀 \"Siap Senna! Saya cek CTA Draf Gratis {fd_days} Hari pada {carousel_note}.\"",
         },
         {
             "dept": "GROWTH",
             "fromId": 15, "fromName": "⭐ Aldo", "fromRole": "Manajer Dept 3 (Growth & B2B WO)",
-            "toId": 19, "toName": "Rendy", "toRole": "Staf Akuisisi Mitra WO",
-            "walkMsg": f"🤝 [Funnel B2B] Aldo & Rendy mengkoordinasikan outreach Mitra WO dengan skema potongan harga langsung ({mitra_pct}, Zero-Debt)...",
-            "fromBubble": f"🎯 \"Rendy, tawarkan Portal Mitra /partner ke WO: mereka cukup daftarkan klien via Magic Link 48 jam dan klien otomatis dapat potongan harga mitra saat checkout.\"",
-            "toBubble": f"📨 \"Siap Mgr Aldo! Saya jelaskan bahwa potongannya langsung ke harga klien, tanpa komisi atau tagihan ke mitra.\"",
+            "toId": 6, "toName": "Tara", "toRole": "Funnel, SEO & Konversi",
+            "walkMsg": f"🤝 [Funnel B2B] Aldo & Tara mengkoordinasikan outreach Mitra WO dengan skema potongan harga langsung ({mitra_pct}, Zero-Debt)...",
+            "fromBubble": f"🎯 \"Tara, di halaman mitra tawarkan Portal Mitra /partner ke WO: mereka cukup daftarkan klien via Magic Link 48 jam dan klien otomatis dapat potongan harga mitra saat checkout.\"",
+            "toBubble": f"📨 \"Siap Aldo! Saya jelaskan bahwa potongannya langsung ke harga klien, tanpa komisi atau tagihan ke mitra.\"",
         },
         {
             "dept": "ADMIN",
             "fromId": 8, "fromName": "⭐ Putri", "fromRole": "Manajer Dept 4 (Client Ops & CS)",
-            "toId": 20, "toName": "Dinda", "toRole": "Staf CS Mempelai",
-            "walkMsg": f"🛡️ [Live Ops] Putri & Dinda memverifikasi kesiapan pendampingan Draf Gratis {fd_days} Hari & OTP 6-digit...",
+            "toId": 10, "toName": "Raka", "toRole": "General Manager",
+            "walkMsg": f"🛡️ [Live Ops] Putri & Raka memverifikasi kesiapan pendampingan Draf Gratis {fd_days} Hari & OTP 6-digit...",
             "fromBubble": (
-                f"💬 \"Dinda, server luxvite.id sehat (HTTP {http_code} · {latency}ms). "
+                f"💬 \"Raka, server luxvite.id sehat (HTTP {http_code} · {latency}ms). "
                 + (f"Ingat arahan terbaru CEO: {latest_dir[:95]}...\"" if latest_dir else f"Pastikan setiap pendaftar Email+OTP Draf Gratis {fd_days} Hari dipandu sampai aktif!\"")
             ),
-            "toBubble": f"✅ \"Siap Mgr Putri! Panduan Studio 16 seksi, 81 tema (34 Wedding, 37 Personal, 10 Event), & paket 99K–249K siap penuh!\"",
+            "toBubble": f"✅ \"Baik Putri. Balasan dan panduan klien ikuti data live, ya.\"",
         },
     ]
 
@@ -6620,7 +6490,7 @@ def generate_data_driven_coordination_event(preferred_dept=None, custom_context=
 
 
 def _launch_squad_project(dept, title, instruction, task_type):
-    """Tugas kreatif dikerjakan squad nyata (rencana manajer → staf dengan model & tool → QA gate) di latar belakang,
+    """Tugas dikerjakan satu PIC lalu diperiksa orang lain, di latar belakang,
     bukan teks templat. Hasilnya masuk Papan Tugas, antrean Siap dipakai, dan laporan departemen."""
     mgr = DEPT_SQUADS[dept]["manager"]
     ts_str = time.strftime("%Y-%m-%d %H:%M:%S WITA")
@@ -6629,12 +6499,12 @@ def _launch_squad_project(dept, title, instruction, task_type):
     with TASKBOARD_LOCK:
         tb = load_taskboard()
         tb.insert(0, {**item, "taskType": "meeting_action_item", "priority": "HIGH", "status": "IN_PROGRESS",
-                      "detail": f"Dikerjakan tim {dept} ({mgr['name']} + staf) sejak {ts_str}.", "artifactFile": "", "updatedAt": ts_str})
+                      "detail": f"Dikerjakan tim {dept} ({mgr['name']}) sejak {ts_str}.", "artifactFile": "", "updatedAt": ts_str})
         save_taskboard(tb)
     _execute_meeting_tasks_background([item])
-    bump_world_chat_version(toast_msg=f"⚡ Tim {dept} ({mgr['name']} + staf) mulai mengerjakan: {title[:70]}")
+    bump_world_chat_version(toast_msg=f"⚡ Tim {dept} ({mgr['name']}) mulai mengerjakan: {title[:70]}")
     return {"ok": True, "queued": True, "task": task_type, "taskId": item["id"], "timestamp": ts_str,
-            "summary": f"Tim {dept} ({mgr['name']} + staf) sedang mengerjakan '{title}'. Hasil masuk Papan Tugas dan Laporan departemen setelah lolos QA."}
+            "summary": f"Tim {dept} ({mgr['name']}) sedang mengerjakan '{title}'. Hasil masuk Papan Tugas dan Laporan departemen setelah lolos QA."}
 
 
 def execute_department_work_engine(task_type, body=None):
@@ -6701,7 +6571,7 @@ def execute_department_work_engine(task_type, body=None):
             f"• Rata-rata token dinamis: {round(placeholders_total / max(1, total_checked), 1)} token/tema\n"
             f"• File Laporan Tersimpan: {rel_file}"
         )
-        update_agent_deliverable(14, f"Menerima hasil audit otomatis {total_checked} tema ({ts}): {passed}/{total_checked} lulus Zero-Hardcode.", summary_out, rel_file)
+        update_agent_deliverable(13, f"Menerima hasil audit otomatis {total_checked} tema ({ts}): {passed}/{total_checked} lulus Zero-Hardcode.", summary_out, rel_file)
 
         tb = load_taskboard()
         for t in tb:
@@ -6712,11 +6582,11 @@ def execute_department_work_engine(task_type, body=None):
         save_taskboard(tb)
 
         coord = generate_data_driven_coordination_event(custom_context={
-            "fromId": 14, "fromName": "Zaki", "fromRole": "QA Tester Tema",
+            "fromId": 13, "fromName": "Vino", "fromRole": "Desainer & Pengembang Tema",
             "toId": 5, "toName": "⭐ Bima", "toRole": "Manajer Dept 2 (Theme Lab)",
-            "walkMsg": f"✅ Zaki menyerahkan hasil audit nyata {total_checked} tema fisik ({passed}/{total_checked} lulus) ke Mgr Bima...",
+            "walkMsg": f"✅ Vino menyerahkan hasil audit nyata {total_checked} tema fisik ({passed}/{total_checked} lulus) ke Mgr Bima...",
             "fromBubble": f"🔍 \"Mgr Bima! Audit real-time {total_checked} tema di disk selesai: {passed}/{total_checked} lulus Zero-Hardcode dan {len(broken_list)} broken asset!\"",
-            "toBubble": f"🎨 \"Mantap Zaki! Laporan sudah tersimpan di {rel_file} dan siap diperiksa CEO!\"",
+            "toBubble": f"🎨 \"Mantap Vino! Laporan sudah tersimpan di {rel_file} dan siap diperiksa CEO!\"",
             "artifactFile": rel_file,
         })
         return {
@@ -6759,7 +6629,7 @@ def execute_department_work_engine(task_type, body=None):
             f"• Sinkronisasi Katalog: Disk {sync.get('disk_total_themes')} vs API {sync.get('prod_api_total_themes')} ({sync.get('recommendation')})\n"
             f"• File Laporan: {rel_file}"
         )
-        update_agent_deliverable(9, f"Menerima hasil pemeriksaan otomatis produksi ({ts}): HTTP {health.get('http_status')}, Disk {sync.get('disk_total_themes')} vs API {sync.get('prod_api_total_themes')}.", summary_out, rel_file)
+        update_agent_deliverable(22, f"Menerima hasil pemeriksaan otomatis produksi ({ts}): HTTP {health.get('http_status')}, Disk {sync.get('disk_total_themes')} vs API {sync.get('prod_api_total_themes')}.", summary_out, rel_file)
 
         tb = load_taskboard()
         for t in tb:
@@ -6770,11 +6640,11 @@ def execute_department_work_engine(task_type, body=None):
         save_taskboard(tb)
 
         coord = generate_data_driven_coordination_event(custom_context={
-            "fromId": 9, "fromName": "Hermes", "fromRole": "DevOps & MCP Sentinel",
-            "toId": 22, "toName": "⭐ Arya", "toRole": "Manajer Dept 5 (Head of Engineering)",
-            "walkMsg": f"🩺 Hermes menyerahkan laporan health VPS (HTTP {health.get('http_status')}) & audit sync katalog ke Mgr Arya...",
-            "fromBubble": f"📡 \"Mgr Arya! Health check VPS HTTP {health.get('http_status')} OK, Disk {sync.get('disk_total_themes')} tema vs API {sync.get('prod_api_total_themes')} tema sudah dicatat di {rel_file}!\"",
-            "toBubble": f"💻 \"Bagus Hermes! Data real-time ini langsung saya teruskan ke GM Raka & meja CEO.\"",
+            "fromId": 22, "fromName": "Arya", "fromRole": "Engineering & Kesehatan Server",
+            "toId": 10, "toName": "Raka", "toRole": "General Manager",
+            "walkMsg": f"🩺 Arya menyerahkan laporan health VPS (HTTP {health.get('http_status')}) & audit sync katalog ke Raka...",
+            "fromBubble": f"📡 \"Raka! Health check VPS HTTP {health.get('http_status')} OK, Disk {sync.get('disk_total_themes')} tema vs API {sync.get('prod_api_total_themes')} tema sudah dicatat di {rel_file}!\"",
+            "toBubble": f"💻 \"Bagus Arya, saya teruskan ke meja CEO.\"",
             "artifactFile": rel_file,
         })
         return {
@@ -6850,7 +6720,7 @@ def execute_department_work_engine(task_type, body=None):
             f"• Laba Bersih {ref_name} (setelah {ref['discountLabel']}, fee & PPh): Rp {symphony_net:,}/order\n"
             f"• File Laporan: {rel_file}"
         )
-        for aid in (29, 32, 33, 34):
+        for aid in (29,):
             update_agent_deliverable(aid, f"Menerima hitungan otomatis Unit Economics & BEP ({ts}): BEP {bep_orders} order/bln.", summary_out, rel_file)
 
         tb = load_taskboard()
@@ -6863,11 +6733,11 @@ def execute_department_work_engine(task_type, body=None):
         save_taskboard(tb)
 
         coord = generate_data_driven_coordination_event(custom_context={
-            "fromId": 32, "fromName": "Nanda", "fromRole": "Analis Unit Economics & BEP",
-            "toId": 29, "toName": "⭐ Tika", "toRole": "Manajer Dept 6 (Head of Finance)",
-            "walkMsg": f"💰 Nanda menyerahkan hasil perhitungan BEP ({bep_orders} order/bln) & tabel margin anti-rugi ke Mgr Tika...",
-            "fromBubble": f"📊 \"Mgr Tika! Dengan OPEX Rp {total_opex:,}/bln, BEP kita di {bep_orders} order {ref_name}/bln (margin bersih Rp {symphony_net:,}/order).\"",
-            "toBubble": f"⭐ \"Bagus sekali Nanda! Laporan {rel_file} sudah siap untuk bahan evaluasi CEO & GM Raka.\"",
+            "fromId": 29, "fromName": "Tika", "fromRole": "Keuangan & Anti-Rugi",
+            "toId": 10, "toName": "Raka", "toRole": "General Manager",
+            "walkMsg": f"💰 Tika menyerahkan hasil perhitungan BEP ({bep_orders} order/bln) & tabel margin anti-rugi ke Raka...",
+            "fromBubble": f"📊 \"Raka! Dengan OPEX Rp {total_opex:,}/bln, BEP kita di {bep_orders} order {ref_name}/bln (margin bersih Rp {symphony_net:,}/order).\"",
+            "toBubble": f"⭐ \"Bagus Tika, {rel_file} jadi bahan evaluasi CEO.\"",
             "artifactFile": rel_file,
         })
         return {"ok": True, "task": task_type, "timestamp": ts, "report_file": rel_file, "summary": summary_out, "coordination": coord}
@@ -6901,7 +6771,7 @@ def execute_department_work_engine(task_type, body=None):
             f"• CNAME Custom Domain: {biz.get('cnameTarget') or 'tidak terbaca'} -> {biz.get('serverPublicIp') or 'tidak terbaca'} · TLS luxvite.id: {json.dumps(dns_main.get('tls_handshake') or 'tidak terbaca', ensure_ascii=False)[:120]}\n"
             f"• File Laporan: {rel_file}"
         )
-        for aid in (8, 20, 21):
+        for aid in (8,):
             update_agent_deliverable(aid, f"Menerima hasil pemeriksaan otomatis CS, Draf Gratis {fd_days} hari & DNS ({ts}).", summary_out, rel_file)
 
         tb = load_taskboard()
@@ -6914,11 +6784,11 @@ def execute_department_work_engine(task_type, body=None):
         save_taskboard(tb)
 
         coord = generate_data_driven_coordination_event(custom_context={
-            "fromId": 21, "fromName": "Fajar", "fromRole": "Staf Teknis Domain & QR",
-            "toId": 8, "toName": "⭐ Putri", "toRole": "Manajer Dept 4 (Client Ops & CS)",
-            "walkMsg": f"🛡️ Fajar & Dinda melaporkan hasil verifikasi live Draf Gratis {fd_days} hari & DNS ke Mgr Putri...",
-            "fromBubble": f"🌐 \"Mgr Putri! Resolver Custom Domain & setting Draf Gratis {fd_days} hari ({fd_photos} foto) sudah kami verifikasi live di {rel_file}!\"",
-            "toBubble": f"⭐ \"Bagus Fajar & Dinda! Tim CS siap penuh melayani calon pengantin dan mitra WO.\"",
+            "fromId": 8, "fromName": "Putri", "fromRole": "CS & Operasional Klien",
+            "toId": 10, "toName": "Raka", "toRole": "General Manager",
+            "walkMsg": f"🛡️ Putri melaporkan hasil verifikasi live Draf Gratis {fd_days} hari & DNS ke Raka...",
+            "fromBubble": f"🌐 \"Raka! Resolver Custom Domain & setting Draf Gratis {fd_days} hari ({fd_photos} foto) sudah saya verifikasi live di {rel_file}!\"",
+            "toBubble": f"⭐ \"Bagus Putri, CS siap.\"",
             "artifactFile": rel_file,
         })
         return {"ok": True, "task": task_type, "timestamp": ts, "report_file": rel_file, "summary": summary_out, "coordination": coord}
@@ -7004,10 +6874,10 @@ def execute_department_work_engine(task_type, body=None):
                 "artifactFile": rel_file,
                 "updatedAt": ts,
             })
-        save_taskboard(tb[:35])
+        save_taskboard(tb)
 
         # Determine partner agent for 3D visual handoff
-        dept_to_mgr = {"SOCIAL": (17, "⭐ Senna"), "THEMES": (5, "⭐ Bima"), "GROWTH": (15, "⭐ Aldo"), "ADMIN": (8, "⭐ Putri"), "ENGINEERING": (22, "⭐ Arya"), "FINANCE": (29, "⭐ Tika")}
+        dept_to_mgr = {d: (sq["manager"]["id"], sq["manager"]["name"]) for d, sq in DEPT_SQUADS.items()}
         mgr_id, mgr_name = dept_to_mgr.get(scope, (10, "👑 Raka"))
         to_id = 10 if agent_id != 10 else mgr_id
         to_name = "👑 Raka" if agent_id != 10 else mgr_name
@@ -7384,6 +7254,10 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             })
             return
 
+        if clean_path == "/api/performance":
+            self._send_json(200, {"ok": True, "board": build_performance_scoreboard()})
+            return
+
         if clean_path == "/api/targets":
             self._send_json(200, {
                 "ok": True,
@@ -7395,7 +7269,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
 
         if clean_path == "/api/content-queue":
-            self._send_json(200, {"ok": True, "items": load_content_queue()[:30]})
+            self._send_json(200, {"ok": True, "items": [x for x in load_content_queue() if x.get("status") != "ARSIP"][:60]})
             return
 
         if clean_path == "/api/tools/readiness":
@@ -7985,7 +7859,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                     except Exception as e:
                         print(f"[archive] {rel} gagal: {e!r}", flush=True)
                 threading.Thread(target=_archive_bg, daemon=True).start()
-            self._send_json(200, {"ok": True, "items": q[:30]})
+            self._send_json(200, {"ok": True, "items": [x for x in q if x.get("status") != "ARSIP"][:60]})
             return
 
         if clean_path == "/api/targets/save":
@@ -8357,12 +8231,12 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
 
         if self.path.startswith("/api/roster/save-agent"):
-            res = save_roster_agent(body, fallback_enterprise_agents=body.get("currentAgents"))
+            res = save_roster_agent(body)
             self._send_json(200 if res.get("ok") else 400, res)
             return
 
         if self.path.startswith("/api/roster/delete-agent"):
-            res = delete_roster_agent(body.get("id"), fallback_enterprise_agents=body.get("currentAgents"))
+            res = delete_roster_agent(body.get("id"))
             self._send_json(200 if res.get("ok") else 400, res)
             return
 
@@ -8970,11 +8844,11 @@ def latest_theme_research():
 
 
 def run_theme_research():
-    """Elena meriset tren desain undangan lewat pencarian web nyata dan membandingkannya dengan katalog aktif.
+    """Bima meriset tren desain undangan lewat pencarian web nyata dan membandingkannya dengan katalog aktif.
     Hasil: reports/theme-research/<stamp>.md + file Siap dipakai CEO."""
     catalog = ", ".join(_active_theme_list()) or "(katalog gagal dibaca)"
     prompt = (
-        "Kamu Elena, peneliti tren desain di Dept Theme Lab Luxvite (platform undangan digital Indonesia: pernikahan, acara personal, acara umum).\n"
+        "Kamu Bima, lead produk tema di Theme Lab Luxvite (platform undangan digital Indonesia: pernikahan, acara personal, acara umum).\n"
         "WAJIB gunakan alat pencarian web. Cari 8-12 sumber terbaru (2025-2026): tema undangan digital publik yang sedang ramai, situs pernikahan/acara "
         "bergaya editorial, tren tipografi, palet warna, ornamen, layout web, dan gerak/animasi. Utamakan sumber Indonesia lalu desain global yang relevan.\n"
         f"Katalog tema AKTIF Luxvite saat ini (jangan diulang): {catalog}.\n"
@@ -8994,26 +8868,26 @@ def run_theme_research():
     )
     work = tempfile.mkdtemp(prefix="luxvite-research-")
     try:
-        text, _ = _agy_run(prompt, work, ("gemini-4-argon-high", "gemini-3.8-flash-high"), 480, agent_name="Elena")
+        text, _ = _agy_run(prompt, work, ("gemini-4-argon-high", "gemini-3.8-flash-high"), 480, agent_name="Bima")
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if "http" not in text:
         raise RuntimeError("Riset tidak menyertakan sumber web; ditolak.")
     os.makedirs(THEME_RESEARCH_DIR, exist_ok=True)
     stamp = time.strftime("%Y%m%d-%H%M")
-    body = f"# Riset Tren Desain Tema — {time.strftime('%d %b %Y %H:%M')} WITA (Elena, pencarian web)\n\n{text}\n"
+    body = f"# Riset Tren Desain Tema — {time.strftime('%d %b %Y %H:%M')} WITA (Bima, pencarian web)\n\n{text}\n"
     with open(os.path.join(THEME_RESEARCH_DIR, f"{stamp}.md"), "w", encoding="utf-8") as f:
         f.write(body)
     save_output_file({"title": f"Riset Tren Desain Tema {time.strftime('%d %b %Y')}", "format": "md", "content": body,
                       "purpose": "Referensi konsep tema baru Dept Theme Lab, bersumber pencarian web dan dibandingkan dengan katalog aktif."},
-                     room="THEMES", agent_name="Elena")
+                     room="THEMES", agent_name="Bima")
     return body
 
 
 def _refresh_theme_research_bg():
     try:
         run_theme_research()
-        bump_world_chat_version(toast_msg="🔎 Elena menyelesaikan riset tren desain tema (sumber web) — cek Siap dipakai")
+        bump_world_chat_version(toast_msg="🔎 Bima menyelesaikan riset tren desain tema (sumber web) — cek Siap dipakai")
     except Exception as e:
         print(f"[theme-research] gagal: {e}", flush=True)
     finally:
@@ -9026,7 +8900,7 @@ def theme_research_block():
         _THEME_RESEARCH_STATE["running"] = True
         threading.Thread(target=_refresh_theme_research_bg, daemon=True).start()
     if not text:
-        return "RISET TREN: sedang dikerjakan Elena lewat pencarian web (belum tersedia). Untuk sekarang pilih konsep yang jelas berbeda dari katalog aktif."
+        return "RISET TREN: sedang dikerjakan Bima lewat pencarian web (belum tersedia). Untuk sekarang pilih konsep yang jelas berbeda dari katalog aktif."
     return f"RISET TREN TERBARU (umur {int(age // 3600)} jam, sumber web):\n{text[:5000]}"
 
 
@@ -9450,7 +9324,7 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
         "dir": rel_dir,
         "status": "SIAP_DIPAKAI",
         "dept": "THEMES",
-        "agentName": "Bima",
+        "agentName": "Vino",
         "createdAt": time.strftime("%Y-%m-%d %H:%M:%S WITA"),
         "ceoNote": "",
     }
@@ -9492,10 +9366,28 @@ def load_content_queue():
 
 def save_content_queue(items):
     os.makedirs(CONFIG_DIR, exist_ok=True)
+    # Yang masih menunggu CEO tidak boleh terdorong keluar oleh hasil baru; hanya riwayat final yang dibatasi.
+    open_items = [x for x in items if x.get("status") not in ARCHIVE_FINAL_STATUSES]
+    closed = [x for x in items if x.get("status") in ARCHIVE_FINAL_STATUSES][:150]
     tmp = CONTENT_QUEUE_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(items[:100], f, ensure_ascii=False, indent=2)
+        json.dump(open_items + closed, f, ensure_ascii=False, indent=2)
     os.replace(tmp, CONTENT_QUEUE_FILE)
+
+
+def mark_queue_outputs(refs, qa, supersede=False):
+    """Tandai putusan QA pada hasil yang dibuat tugas ini. supersede: hasil putaran lama diganti putaran revisi, jadi keluar dari meja CEO."""
+    refs = {os.path.dirname(r) if os.path.splitext(str(r))[1] else str(r) for r in refs if str(r).startswith("content-queue/")}
+    if not refs:
+        return
+    with CONTENT_QUEUE_LOCK:
+        q = load_content_queue()
+        for it in q:
+            if it.get("dir") in refs:
+                it["qa"] = qa
+                if supersede and it.get("status") in ("SIAP_POSTING", "SIAP_DIPAKAI"):
+                    it["status"], it["ceoNote"] = "ARSIP", "Digantikan hasil revisi."
+        save_content_queue(q)
 
 
 QUEUE_DEPT_TO_REPORT = {"SOCIAL": "DEPT1_SOCIAL", "THEMES": "DEPT2_THEMES", "GROWTH": "DEPT3_GROWTH",
@@ -9546,7 +9438,7 @@ def queue_report_outputs(visual_per_dept=12, docs_per_dept=8, doc_chars=20000):
 # ===== Arsip antrean konten: kompres → zip → Google Drive (rclone) → hapus salinan lokal setelah terverifikasi =====
 ARCHIVE_DIR = os.path.join(DATA_DIR, "archive")
 ARCHIVE_INDEX_FILE = os.path.join(CONFIG_DIR, "archive_index.json")
-ARCHIVE_FINAL_STATUSES = ("POSTED", "DIPAKAI", "REJECTED")
+ARCHIVE_FINAL_STATUSES = ("POSTED", "DIPAKAI", "REJECTED", "ARSIP")
 ARCHIVE_ORPHAN_MIN_AGE_DAYS = 2
 ARCHIVE_LOCK = threading.Lock()
 
@@ -10248,6 +10140,9 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
             theme_specs = re.findall(r"\[\[THEME_DRAFT:\s*(\{[\s\S]*?\})\s*\]\]", str(reply or ""))
             reel_reqs = re.findall(r"\[\[REEL_REQUEST:\s*(\{[\s\S]*?\})\s*\]\]", str(reply or ""))
             output_files = re.findall(r"\[\[OUTPUT_FILE:\s*(\{[\s\S]*?\})\s*\]\]", str(reply or ""))
+            # Pemeriksa tidak membuat hasil: tag produksi dari QA diabaikan agar satu tugas tidak menghasilkan berkas ganda.
+            if who_label.endswith("(QA)"):
+                post_pkgs = theme_specs = reel_reqs = output_files = []
             production_done, production_failed = [], []
             for raw_reel in reel_reqs[:1]:
                 try:
@@ -10293,7 +10188,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                         f"✅ Draf tema `{slug}` terkirim ke Draft Themes luxvite.id (nonaktif) setelah kritik visual Bima "
                         f"{th_res.get('score')}/10 dalam {th_res.get('rounds')} putaran. Foto & laporan: `{th_res.get('dir')}`. Preview admin: https://luxvite.id/demo/{slug}"
                     )
-                    executed_tools.append({"tool": f"Draft Tema: {slug}", "source": "REMOTE_MCP", "summary": "DRAFT_REVIEW"})
+                    executed_tools.append({"tool": f"Draft Tema: {slug}", "source": "CONTENT", "summary": str(th_res.get("dir") or "")})
                 else:
                     production_failed.append(f"- THEME_DRAFT DITOLAK: {th_res.get('error')}. Perbaiki lalu kirim ulang tag THEME_DRAFT.")
             if post_pkgs or theme_specs or reel_reqs or output_files:
@@ -10883,9 +10778,9 @@ def _default_autopilot_config():
         "autoMeeting": True,
         "autoMeetingIntervalMinutes": 120,
         "maxConcurrentDepts": 2,
-        "deptCooldownMinutes": 15,
-        "intervalMinutes": 30,
-        "maxDailyRuns": 20,
+        "deptCooldownMinutes": 120,
+        "intervalMinutes": 240,
+        "maxDailyRuns": 2,
         "maxTasksPerCycle": 1,
         "autoExecutePending": True,
         "gmAgentId": 10,
@@ -11249,7 +11144,7 @@ def sync_office_schedule_state(force=False):
             patch["openChatTarget"] = None
             toast = f"☕ {clk['reason']}" if phase == "BREAK" else f"🌙 {clk['reason']}"
         else:
-            toast = f"☀️ Kantor Resmi Buka ({clk['hhmm']} {clk['tzLabel']}) — Seluruh 35 karyawan mulai bekerja!"
+            toast = f"☀️ Kantor Resmi Buka ({clk['hhmm']} {clk['tzLabel']}) — Seluruh tim mulai bekerja!"
         patch["lastToast"] = toast
         update_world_state(patch)
         with AUTOPILOT_LOCK:
@@ -11294,6 +11189,23 @@ def _extract_json_block(text):
         except Exception:
             pass
     return None
+
+
+def _gm_decision_block(decision, st_code):
+    """Alasan keputusan GM ditolak sistem, atau '' bila boleh jalan."""
+    tb = load_taskboard()
+    if st_code == "EXECUTE_EXISTING":
+        tid = str(decision.get("taskId") or "").strip()
+        row = next((t for t in tb if t.get("id") == tid), None)
+        return "" if row and row.get("status") in hq_team.RUNNABLE_STATUSES else f"tugas '{tid}' tidak ada atau menunggu CEO"
+    dept = str(decision.get("delegateDept") or "").upper()
+    if dept not in DEPT_SQUADS:
+        return f"departemen '{dept}' tidak dikenal"
+    quota = dept_quota_status(dept, tb)
+    if not quota["open"]:
+        return f"{dept}: {quota['reason']}"
+    dup = hq_team.find_duplicate(decision.get("taskTitle") or decision.get("summary"), dept, tb)
+    return f"mengulang tugas '{dup.get('title')}' [{dup.get('status')}]" if dup else ""
 
 
 def run_gm_autopilot_cycle(manual=False):
@@ -11341,7 +11253,11 @@ def run_gm_autopilot_cycle(manual=False):
         comp_prof = load_company_profile()
         comp_name = comp_prof.get("companyName") or "AI Virtual HQ"
         tb = load_taskboard()
-        pending_tasks = [t for t in tb if (t.get("status") or "").upper() != "DONE"][:10]
+        # Tugas yang berhenti menunggu CEO (REVISI/GAGAL/BUTUH_CEO) bukan pilihan GM: menjalankannya lagi tanpa arahan baru hanya mengulang kegagalan.
+        pending_tasks = [t for t in tb if t.get("status") in hq_team.RUNNABLE_STATUSES][:10]
+        waiting_ceo = [t for t in tb if t.get("status") in hq_team.STUCK_STATUSES][:6]
+        quota_lines = "\n".join(f"- {d}: {q['passed']}/{q['target']} hasil minggu ini, " + ("boleh tugas baru" if q["open"] else f"TERTUTUP ({q['reason']})")
+                                for d, q in ((d, dept_quota_status(d, tb)) for d in DEPT_SQUADS))
         done_recent = [t for t in tb if (t.get("status") or "").upper() == "DONE"][:5]
 
         fin = load_finance_ledger()
@@ -11364,15 +11280,8 @@ def run_gm_autopilot_cycle(manual=False):
         )
 
         gm_mid, gm_ep, gm_key = _resolve_agent_model_creds(gm_id)
-        dept_heads_ref = (
-            "Daftar Kepala Departemen yang bisa didelegasikan:\n"
-            "- ID 17 | ⭐ Senna | Manajer Dept 1 (SOCIAL) — Konten IG/TikTok, Copywriting, Riset Tren\n"
-            "- ID 5  | ⭐ Bima  | Manajer Dept 2 (THEMES) — Desain Produk/Tema, QA Visual\n"
-            "- ID 15 | ⭐ Aldo  | Manajer Dept 3 (GROWTH) — SEO, Funnel, Mitra & Growth\n"
-            "- ID 8  | ⭐ Putri | Manajer Dept 4 (ADMIN) — Operasional, SOP, Customer Service\n"
-            "- ID 22 | ⭐ Arya  | Manajer Dept 5 (ENGINEERING) — Backend, VPS, Kesehatan Server, Keamanan\n"
-            "- ID 29 | ⭐ Tika  | Manajer Dept 6 (FINANCE) — Keuangan, OPEX, Unit Economics, Anti-Rugi\n"
-        )
+        dept_heads_ref = "TIM (satu orang satu hasil):\n" + "\n".join(
+            f"- ID {m['id']} {m['name']} [{m['room']}] {m['role']}: {m['job']}" for m in hq_team.TEAM if m["id"] != hq_team.GM_ID) + "\n"
 
         sys_prompt = (
             f"Kamu adalah {gm_name} ({gm_role}) di {comp_name}.\n"
@@ -11384,7 +11293,8 @@ def run_gm_autopilot_cycle(manual=False):
             "1. INTERNAL_SAFE (BOLEH langsung didelegasikan & dikerjakan mandiri): riset tren, audit kesehatan platform, membuat draf konten/skrip lokal, rekap keuangan/OPEX, menyusun SOP/rencana internal, merancang tema baru & mendorongnya masuk ke LIST DRAFT SERVER (`luxvite_create_draft_theme`, status Draft non-aktif sehingga aman untuk direview CEO di Admin), atau mengeksekusi tugas PENDING internal di Taskboard, termasuk kupon persen kampanye oleh Dept Growth dalam batas `luxvite_get_coupon_rules` (server menolak yang melewati batas CEO).\n"
             "2. NEEDS_CEO_APPROVAL (DILARANG dieksekusi langsung — wajib usulkan ke CEO): mengubah konfigurasi/aktivasi produksi live di luar Draft, mengubah harga jual, rekrut/pecat staf, atau install skill baru. "
             "Pekerjaan Dept Finance (menghitung pendapatan, pengeluaran bulanan, laba/rugi, kesehatan keuangan, simulasi) SELALU INTERNAL_SAFE: tidak ada tim yang memegang atau membayarkan uang.\n"
-            "3. Jika tidak ada pekerjaan mendesak dan semua sudah berjalan baik hari ini, pilih ALL_CLEAR agar hemat token.\n\n"
+            "3. Tugas baru hanya untuk departemen yang kuotanya masih terbuka dan tidak boleh mengulang tugas yang ada.\n"
+            "4. Jika tidak ada pekerjaan mendesak, pilih ALL_CLEAR. Itu jawaban yang baik, bukan kegagalan.\n\n"
             "BALAS HANYA DENGAN JSON VALID (tanpa teks tambahan di luar JSON):\n"
             "{\n"
             '  "status": "EXECUTE_EXISTING" | "CREATE_AND_EXECUTE" | "PROPOSE_CEO_APPROVAL" | "ALL_CLEAR",\n'
@@ -11409,6 +11319,8 @@ def run_gm_autopilot_cycle(manual=False):
             f"PLAYBOOK STRATEGI GM (wajib dipakai untuk memilih prioritas):\n{strategy_playbook_text(1800)}\n\n"
             f"TASKBOARD PENDING ({len(pending_tasks)}):\n"
             + (json.dumps([{"id": t.get("id"), "title": t.get("title"), "dept": t.get("dept"), "agentId": t.get("agentId", t.get("assigneeId")), "agentName": t.get("agentName", t.get("assigneeName")), "priority": t.get("priority")} for t in pending_tasks], ensure_ascii=False) if pending_tasks else "Tidak ada tugas PENDING.")
+            + "\n\nMENUNGGU CEO (jangan disentuh): " + ("; ".join(f"{t.get('title')} [{t.get('status')}]" for t in waiting_ceo) or "tidak ada")
+            + f"\n\nKUOTA MINGGU INI:\n{quota_lines}"
             + f"\n\nTUGAS SELESAI TERBARU ({len(done_recent)}):\n"
             + (json.dumps([{"title": t.get("title"), "dept": t.get("dept"), "updatedAt": t.get("updatedAt")} for t in done_recent], ensure_ascii=False) if done_recent else "Belum ada.")
             + f"\n\nRINGKASAN MEMORI OBSIDIAN (00-INDEX.md):\n{vault_idx or '(Kosong)'}\n\n"
@@ -11473,12 +11385,16 @@ def run_gm_autopilot_cycle(manual=False):
         except Exception as tg_err:
             print(f"[approval] Telegram notify gagal untuk {approval_item.get('id')}: {tg_err!r}", flush=True)
 
+    elif st_code in ("EXECUTE_EXISTING", "CREATE_AND_EXECUTE") and (gm_block := _gm_decision_block(decision, st_code)):
+        st_code, summary = "ALL_CLEAR", f"{summary} — tidak dijalankan: {gm_block}"
+        bump_world_chat_version(toast_msg=f"🛑 Patroli {gm_name}: {gm_block[:100]}")
+
     elif st_code in ("EXECUTE_EXISTING", "CREATE_AND_EXECUTE"):
         target_task = None
         if st_code == "EXECUTE_EXISTING":
             tid = str(decision.get("taskId") or "").strip()
             tb_now = load_taskboard()
-            target_task = next((t for t in tb_now if t.get("id") == tid and (t.get("status") or "").upper() != "DONE"), None)
+            target_task = next((t for t in tb_now if t.get("id") == tid and t.get("status") in hq_team.RUNNABLE_STATUSES), None)
 
         if target_task:
             target_aid = int(target_task.get("agentId", target_task.get("assigneeId", gm_id)))
@@ -11519,6 +11435,7 @@ def run_gm_autopilot_cycle(manual=False):
             proj_title = (target_task.get("title") if target_task else "") or str(decision.get("taskTitle") or summary)[:110]
             proj_instr = (target_task.get("instruction") or target_task.get("detail") if target_task else "") or str(decision.get("taskDetail") or summary)
             proj_item = {
+                **(target_task or {}),
                 "id": proj_tid,
                 "title": proj_title,
                 "dept": target_dept,
@@ -11687,85 +11604,55 @@ def handle_autopilot_approval_action(approval_id, action):
     return {"ok": True, "action": "dismissed", "autopilot": load_autopilot_config()}
 
 
-DEPT_SQUADS = {
-    "SOCIAL": {
-        "manager": {"id": 17, "name": "Senna", "role": "Manajer Departemen 1 (Social Media & Content)"},
-        "staff": [
-            {"id": 0, "name": "Nadia", "role": "Spesialis Riset Tren & Kompetitor", "kw": ["riset", "tren", "kompetitor", "benchmark", "hook", "tiktok", "threads", "ig"]},
-            {"id": 2, "name": "Cleo", "role": "Spesialis Carousel Editorial", "kw": ["carousel", "slide", "grid", "editorial", "desain", "ig", "instagram"]},
-            {"id": 1, "name": "Arka", "role": "Spesialis Skrip Reels & TikTok", "kw": ["reels", "tiktok", "video", "skrip", "hook", "konten"]},
-            {"id": 3, "name": "Sora", "role": "Spesialis Caption & Bio IG", "kw": ["caption", "bio", "copy", "threads", "cta", "naskah"]},
-            {"id": 7, "name": "Maya", "role": "Spesialis Upload & Jadwal Konten", "kw": ["jadwal", "upload", "publish", "kalender", "posting"]},
-            {"id": 25, "name": "Kiki", "role": "Staf Community, Balas Komentar & DM", "kw": ["komentar", "dm", "community", "engagement", "audiens"]},
-        ],
-    },
-    "THEMES": {
-        "manager": {"id": 5, "name": "Bima", "role": "Manajer Departemen 2 (Theme Product & Portfolio)"},
-        "staff": [
-            {"id": 14, "name": "Zaki", "role": "Spesialis QA Tester Tema & Pengalaman Tamu", "kw": ["qa", "audit", "validasi", "zero-hardcode", "bug", "cek", "test"]},
-            {"id": 4, "name": "Damar", "role": "Spesialis Visual, Aset & Thumbnail Retina", "kw": ["aset", "visual", "screenshot", "thumbnail", "ui", "retina", "rekaman"]},
-            {"id": 26, "name": "Bela", "role": "Staf Kurator Mock Data 3 Mode & Portfolio Showcase", "kw": ["hero", "shortlist", "katalog", "demo", "portfolio", "tema"]},
-            {"id": 12, "name": "Kael", "role": "Perencana Desain, Palet :root & Blueprint Tema", "kw": ["palet", "root", "blueprint", "warna", "desain"]},
-            {"id": 13, "name": "Vino", "role": "Developer Master Tema HTML & Theme Builder 3.0", "kw": ["html", "builder", "master", "kode", "tema"]},
-            {"id": 11, "name": "Elena", "role": "Spesialis Riset Tren Tema Undangan Internet", "kw": ["riset", "tren", "referensi", "inspirasi"]},
-        ],
-    },
-    "GROWTH": {
-        "manager": {"id": 15, "name": "Aldo", "role": "Manajer Departemen 3 (Growth, B2B & SEO)"},
-        "staff": [
-            {"id": 6, "name": "Tara", "role": "Staf Optimasi Konversi, Draf Gratis & Funnel", "kw": ["konversi", "funnel", "objection", "pembeli", "draf", "trial", "naskah"]},
-            {"id": 19, "name": "Rendy", "role": "Staf Akuisisi Mitra WO, MUA & Studio Foto", "kw": ["wo", "mitra", "b2b", "vendor", "outreach", "partner"]},
-            {"id": 28, "name": "Hana", "role": "Staf Data Analytics & Retention", "kw": ["riset", "kompetitor", "segmen", "data", "matrix", "analitik"]},
-            {"id": 16, "name": "Laras", "role": "Staf Spesialis SEO Pencarian & Artikel", "kw": ["seo", "artikel", "google", "pencarian", "blog"]},
-            {"id": 27, "name": "Bagas", "role": "Staf Performance Ads (Meta, TikTok & Google Ads)", "kw": ["ads", "iklan", "meta", "pixel", "tiktok"]},
-            {"id": 18, "name": "Gita", "role": "Staf Kurator Musik & Kalimat Undangan", "kw": ["musik", "doa", "kalimat", "wa"]},
-        ],
-    },
-    "ENGINEERING": {
-        "manager": {"id": 22, "name": "Arya", "role": "Manajer Dept 5 (Head of Engineering & Full-Stack Next.js 16)"},
-        "staff": [
-            {"id": 9, "name": "Hermes", "role": "Staf DevOps, MCP Server & Server Watchdog", "kw": ["vps", "sync", "sinkronisasi", "api", "mcp", "server", "disk", "health"]},
-            {"id": 23, "name": "Rian", "role": "Senior Backend, PostgreSQL 16 (Prisma 7) & Payment Dev", "kw": ["db", "database", "prisma", "api", "backend", "midtrans", "endpoint"]},
-            {"id": 24, "name": "Niko", "role": "Security, Performance, Test Suite & Bug-Fix Engineer", "kw": ["audit", "bug", "aset", "security", "test", "validasi"]},
-            {"id": 30, "name": "Kevin", "role": "Staf Frontend UI/UX Next.js 16 & Studio Editor", "kw": ["ui", "frontend", "studio", "next", "halaman"]},
-            {"id": 31, "name": "Dika", "role": "Staf Automated Testing, CI/CD Deploy & Backup PostgreSQL", "kw": ["ci", "deploy", "backup", "testing", "otomatis"]},
-        ],
-    },
-    "FINANCE": {
-        "manager": {"id": 29, "name": "Tika", "role": "Manajer Dept 6 (Head of Finance, Cashflow & Profitability)"},
-        "staff": [
-            {"id": 32, "name": "Nanda", "role": "Staf Unit Economics, Harga, Diskon, Margin Mitra & BEP", "kw": ["unit", "economics", "bep", "margin", "harga", "diskon"]},
-            {"id": 33, "name": "Reza", "role": "Staf Pengendalian OPEX (VPS, Domain, R2, Ads) & PPh 0,5%", "kw": ["opex", "biaya", "pph", "vps", "tutup buku", "anggaran"]},
-            {"id": 34, "name": "Sinta", "role": "Staf Rekonsiliasi Pendapatan (Midtrans/Transfer) & Arus Kas", "kw": ["rekonsiliasi", "kas", "midtrans", "order", "transaksi"]},
-        ],
-    },
-    "ADMIN": {
-        "manager": {"id": 8, "name": "Putri", "role": "Manajer Departemen 4 (Client Ops & Admin)"},
-        "staff": [
-            {"id": 20, "name": "Dinda", "role": "Staf CS Fast-Response, OTP & Draf Gratis", "kw": ["cs", "otp", "klien", "draf", "respon", "onboarding"]},
-            {"id": 21, "name": "Fajar", "role": "Staf Teknis DNS Custom Domain & Resepsionis QR", "kw": ["dns", "domain", "cname", "ssl", "qr", "resepsionis"]},
-        ],
-    },
-}
+DEPT_SQUADS = hq_team.build_squads()
 
 _ACTIVE_TASK_IDS_LOCK = threading.Lock()
 _ACTIVE_RUNNING_TASK_IDS = set()
 _DEPT_EXEC_LOCKS = {d: threading.Lock() for d in ("SOCIAL", "THEMES", "GROWTH", "ENGINEERING", "FINANCE", "ADMIN")}
 
 
-def _pick_squad_members(dept, task_text, manager_id=None, max_staff=2):
-    """Selects the 2 most relevant specialist staff in a department to collaborate with the Manager."""
-    dept_u = str(dept or "ADMIN").strip().upper()
-    info = DEPT_SQUADS.get(dept_u) or DEPT_SQUADS["ADMIN"]
-    low = str(task_text or "").lower()
-    scored = []
-    for idx_s, st in enumerate(info.get("staff") or []):
-        if manager_id is not None and int(st["id"]) == int(manager_id):
-            continue
-        hits = sum(1 for kw in (st.get("kw") or []) if kw in low)
-        scored.append((hits, -idx_s, st))
-    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
-    return [x[2] for x in scored[:max_staff]]
+PERFORMANCE_LOG_FILE = os.path.join(CONFIG_DIR, "performance_log.json")
+PERFORMANCE_LOCK = threading.Lock()
+
+
+def load_performance_log():
+    try:
+        with open(PERFORMANCE_LOG_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except FileNotFoundError:
+        return []
+
+
+def record_performance(task_id, title, dept, pic, checker, result, rnd=0, artifact=""):
+    """Satu baris per putusan (PASS/REVISI/BUTUH_CEO/GAGAL). Papan Kinerja hanya membaca catatan ini, bukan laporan agen."""
+    if result not in hq_team.PERF_RESULTS:
+        raise ValueError(f"Hasil kinerja tidak dikenal: {result}")
+    with PERFORMANCE_LOCK:
+        log = load_performance_log()
+        log.append({"ts": time.time(), "taskId": str(task_id), "title": str(title)[:140], "dept": dept, "picId": pic["id"], "picName": pic["name"],
+                    "checkerId": checker["id"], "checkerName": checker["name"], "result": result, "round": int(rnd), "artifact": artifact})
+        tmp = PERFORMANCE_LOG_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(log[-2000:], f, ensure_ascii=False, indent=1)
+        os.replace(tmp, PERFORMANCE_LOG_FILE)
+
+
+def build_performance_scoreboard(with_business=True):
+    with TOKEN_SAVER_LOCK:
+        usage = _load_usage_events_unlocked()
+    tasks = load_taskboard()
+    business = fetch_business_progress()["metrics"] if with_business else []
+    board = hq_team.build_scoreboard(load_performance_log(), load_content_queue(), usage, business=business, tasks=tasks)
+    board["quota"] = {d: dept_quota_status(d, tasks) for d in DEPT_SQUADS}
+    return board
+
+
+def dept_quota_status(dept, tasks=None):
+    tasks = tasks if tasks is not None else load_taskboard()
+    active = sum(1 for t in tasks if str(t.get("dept") or "").upper() == dept and t.get("status") in hq_team.RUNNABLE_STATUSES)
+    backlog = sum(1 for x in load_content_queue() if str(x.get("dept") or "").upper() == dept and x.get("status") in ("SIAP_POSTING", "SIAP_DIPAKAI"))
+    return hq_team.dept_quota(dept, load_performance_log(), active_tasks=active, backlog=backlog)
 
 
 MAX_TASK_FAILURES = 2
@@ -11782,7 +11669,7 @@ def _note_model_outage(err):
     _MODEL_OUTAGE["until"] = time.time() + MODEL_OUTAGE_PAUSE_SEC
     _MODEL_OUTAGE["reason"] = msg[:200]
     return True
-MAX_REVISION_ROUNDS = 2
+MAX_REVISION_ROUNDS = 1
 
 
 class OfficePausedError(Exception):
@@ -11792,32 +11679,28 @@ class OfficePausedError(Exception):
 def _office_paused():
     return bool(load_world_state().get("officeOff"))
 
-QUALITY_GATE_TAG_RE = re.compile(r"\[\[GATE:\s*(PASS|REVISI)\s*\]\]", re.I)
+QUALITY_GATE_TAG_RE = re.compile(r"\[\[GATE:\s*(PASS|REVISI|BUTUH_CEO)\s*\]\]", re.I)
 
 
 def _parse_quality_gate(report_md):
-    """True hanya bila laporan manajer menyatakan PASS. Ragu dianggap REVISI: pekerjaan yang belum terbukti selesai
-    tidak boleh tercatat lulus di Papan Tugas, Obsidian, maupun webhook."""
-    txt = str(report_md or "")
-    tag = QUALITY_GATE_TAG_RE.search(txt)
-    if tag:
-        return tag.group(1).upper() == "PASS"
-    m = re.search(r"Status Quality Gate([\s\S]{0,200})", txt, re.I)
-    if not m:
-        return False
-    verdict = re.sub(r"\(\s*PASS\s*/\s*REVISI\s*\)", "", m.group(1), flags=re.I)
-    if re.search(r"REVISI|HOLD|BLOCK|GAGAL|FAIL|TIDAK LULUS|BELUM|PARTIAL|PERLU VERIFIKASI", verdict, re.I):
-        return False
-    return bool(re.search(r"\bPASS\b|\bLULUS\b", verdict, re.I))
+    """PASS / REVISI / BUTUH_CEO dari tag pemeriksa. Tanpa tag = REVISI: pekerjaan yang belum terbukti selesai tidak boleh tercatat lulus."""
+    tag = QUALITY_GATE_TAG_RE.search(str(report_md or ""))
+    return tag.group(1).upper() if tag else "REVISI"
+
+
+DEPT_OUTPUT_RULE = {
+    "SOCIAL": "satu tag POST_PACKAGE (carousel) atau REEL_REQUEST (Reels)",
+    "THEMES": "satu tag THEME_DRAFT untuk tugas tema baru, atau OUTPUT_FILE untuk tugas lain",
+    "GROWTH": "satu tag OUTPUT_FILE",
+    "ADMIN": "satu tag OUTPUT_FILE",
+    "ENGINEERING": "satu tag OUTPUT_FILE",
+    "FINANCE": "satu tag OUTPUT_FILE",
+}
 
 
 def _execute_single_department_project(item, idx=1, total=1):
-    """3-Phase Real Company Execution:
-    Phase 1: Manager breaks project into distinct non-overlapping sub-tasks for specific specialist staff.
-    Phase 2: Staff execute autonomously IN PARALLEL with FULL tool access (Remote MCP, Local MCP, Folders, Skills) & save individual deliverables.
-    Phase 3: Manager performs Quality Gate verification & executive synthesis (not redoing staff work) -> marks Taskboard DONE."""
-    import concurrent.futures
-
+    """Satu tugas, dua orang: PIC mengerjakan sampai hasil tersimpan, lalu pemeriksa (orang lain) memutuskan PASS / REVISI / BUTUH_CEO.
+    Tanpa bukti hasil tersimpan, tugas langsung dikembalikan ke PIC tanpa memanggil pemeriksa."""
     tid = item["id"]
     with _ACTIVE_TASK_IDS_LOCK:
         if tid in _ACTIVE_RUNNING_TASK_IDS:
@@ -11825,561 +11708,211 @@ def _execute_single_department_project(item, idx=1, total=1):
         _ACTIVE_RUNNING_TASK_IDS.add(tid)
 
     dept = str(item.get("dept") or "ADMIN").strip().upper()
-    dept_lock = _DEPT_EXEC_LOCKS.get(dept)
-    if dept_lock:
-        dept_lock.acquire()
-    dept_info = DEPT_SQUADS.get(dept) or DEPT_SQUADS["ADMIN"]
-    mgr_def = dept_info["manager"]
-    aid = int(item.get("agentId") or mgr_def["id"])
-    # agentName tugas yang sudah pernah dieksekusi berisi kredit tim ("Tika (QA) + Eksekutor: ..."); ambil nama manajernya saja
-    # supaya putaran revisi/eksekusi ulang tidak menumpuk teks kredit.
-    aname = str(item.get("agentName") or mgr_def["name"]).split(" (QA)")[0].strip()
-    arole = str(item.get("agentRole") or mgr_def["role"]).strip()
+    # Tugas lama dari form CEO memakai kode laporan (DEPT1_SOCIAL); tanpa pemetaan ini semuanya jatuh ke ADMIN.
+    dept = {v: k for k, v in QUEUE_DEPT_TO_REPORT.items()}.get(dept, dept)
+    if dept not in DEPT_SQUADS:
+        dept = "ADMIN"
+    dept_lock = _DEPT_EXEC_LOCKS[dept]
+    dept_lock.acquire()
     title = str(item.get("title") or "Tugas Hasil Rapat").strip()
     instr = str(item.get("instruction") or item.get("detail") or title).strip()
-    all_dept_staff = [s for s in (dept_info.get("staff") or []) if int(s["id"]) != aid]
-
+    base_instr = str(item.get("baseInstruction") or instr)
+    rev_round = int(item.get("revisionRound") or 0)
+    lead = DEPT_SQUADS[dept]["manager"]
+    pic = hq_team.pick_pic(dept, f"{title} {base_instr}", pic_id=item.get("picId"), delivered=hq_team.delivered_by_pic(load_performance_log()))
+    checker = hq_team.checker_for(pic, dept)
     comp_prof = load_company_profile()
     comp_name = comp_prof.get("companyName") or "AI Virtual HQ"
-    squad_ids = [aid]
+    credit = f"{pic['name']} (PIC) · QA {checker['name']}"
 
-    # PHASE 1: Manager plans & delegates concrete sub-tasks to specialist staff (Manager plans, Staff executes!)
-    set_agents_busy([aid], True)
-    update_world_state({"liveStepStatus": f"📋 [{dept}] {aname} membagi sub-tugas spesifik untuk staf tim {dept}..."})
+    def _save_task(**fields):
+        now = time.strftime("%Y-%m-%d %H:%M:%S WITA")
+        with TASKBOARD_LOCK:
+            tb = load_taskboard()
+            row = next((t for t in tb if t.get("id") == tid), None)
+            if row is None:
+                row = {"id": tid, "title": title, "dept": dept, "taskType": "meeting_action_item", "priority": "HIGH", "instruction": instr,
+                       "artifactFile": "", "revisionRound": rev_round}
+                tb.insert(0, row)
+            row.update({"agentId": lead["id"], "agentName": credit, "agentRole": pic["role"], "picId": pic["id"], "picName": pic["name"],
+                        "checkerName": checker["name"], "updatedAt": now, **fields})
+            save_taskboard(tb)
 
-    assignments = []
-    mid, ep, key = _resolve_agent_model_creds(aid)
     try:
         if _office_paused():
             raise OfficePausedError()
-        if all_dept_staff:
-            staff_catalog = "\n".join(
-                f"- id={s['id']} | {s['name']} — {s['role']}" for s in all_dept_staff
-            )
-            plan_sys = (
-                f"Kamu adalah {aname} ({arole}) di {comp_name}. "
-                "Tugasmu sebagai MANAJER adalah membagi proyek ini menjadi 3 sub-tugas SPESIFIK "
-                "(atau seluruh staf yang tersedia jika <3) yang TIDAK TUMPANG TINDIH untuk staf spesialis di departemenmu. "
-                "Setiap staf memiliki hak akses penuh ke seluruh tool (Remote MCP, Local MCP, Folder Lokal, Skills) untuk mengeksekusi tugasnya sendiri.\n"
-                "BALAS HANYA DENGAN JSON VALID:\n"
-                '{"assignments":[{"staffId":0,"staffName":"Nadia","subTitle":"Judul sub-tugas spesifik","subBrief":"Instruksi kerja konkret & output yang diharapkan dari staf ini"}]}'
-            )
-            obs_plan_ctx = ""
-            try:
-                _omc, _ = build_obsidian_memory_context(room=dept, is_townhall=False)
-                if _omc:
-                    obs_plan_ctx = f"\nMEMORI OBSIDIAN INTERNAL ([[00-INDEX]] & [[DEPT-{dept}]] — jadikan pijakan agar tidak duplikasi & nyambung dengan hasil departemen lain):\n{_omc[:1800]}\n"
-            except Exception:
-                pass
-            plan_prompt = (
-                f"PROYEK DEPARTEMEN {dept}: {title}\n"
-                f"INSTRUKSI RAPAT / HANDOFF:\n{instr}\n"
-                f"{obs_plan_ctx}\n"
-                f"DAFTAR STAF DEPARTEMEN {dept}:\n{staff_catalog}\n\n"
-                "Pilih 3 staf paling tepat (atau seluruh staf jika hanya 2) dan berikan sub-brief yang berbeda & saling melengkapi dalam JSON."
-            )
-            try:
-                plan_raw, _ = run_agent_llm_unified(
-                    mid, ep, key, plan_sys, [], plan_prompt,
-                    live_mcp_ctx="", agent_id=aid, room=dept, agent_name=f"{aname} (Delegasi)"
-                )
-                plan_obj = _extract_json_block(plan_raw)
-                staff_by_id = {int(s["id"]): s for s in all_dept_staff}
-                if isinstance(plan_obj, dict) and isinstance(plan_obj.get("assignments"), list):
-                    seen_sid = set()
-                    for raw_a in plan_obj["assignments"][:3]:
-                        if not isinstance(raw_a, dict):
-                            continue
-                        try:
-                            sid = int(raw_a.get("staffId"))
-                        except Exception:
-                            continue
-                        if sid not in staff_by_id or sid in seen_sid:
-                            continue
-                        seen_sid.add(sid)
-                        st_meta = staff_by_id[sid]
-                        assignments.append({
-                            "id": sid,
-                            "name": st_meta["name"],
-                            "role": st_meta["role"],
-                            "subTitle": str(raw_a.get("subTitle") or title)[:100],
-                            "subBrief": str(raw_a.get("subBrief") or instr).strip(),
-                        })
-            except Exception:
-                assignments = []
+        set_agents_busy([pic["id"]], True)
+        update_world_state({"liveStepStatus": f"⚡ [{dept}] {pic['name']} mengerjakan '{title[:50]}'..."})
+        _save_task(status="IN_PROGRESS", detail=f"{pic['name']} mengerjakan" + (f" (revisi putaran {rev_round})" if rev_round else "") + f"; diperiksa {checker['name']}.")
+        bump_world_chat_version(toast_msg=f"⚡ [{dept}] {pic['name']} mulai: {title[:60]} (diperiksa {checker['name']})")
 
-        if not assignments and all_dept_staff:
-            picked = _pick_squad_members(dept, f"{title} {instr}", manager_id=aid, max_staff=min(3, len(all_dept_staff)))
-            for st_meta in picked:
-                assignments.append({
-                    "id": int(st_meta["id"]),
-                    "name": st_meta["name"],
-                    "role": st_meta["role"],
-                    "subTitle": f"{title[:60]} — Bagian {st_meta['name']}",
-                    "subBrief": f"Eksekusi bagian spesifik sesuai spesialisasimu ({st_meta['role']}) untuk proyek: {instr}",
-                })
-
-        squad_ids = [aid] + [int(a["id"]) for a in assignments]
-        squad_names = ", ".join(a["name"] for a in assignments)
-
-        # Activate ALL assigned staff simultaneously in 3D HQ!
-        set_agents_busy(squad_ids, True)
-        update_world_state({"liveStepStatus": f"⚡ [{dept}] Tim eksekusi mandiri aktif: {squad_names} ({title[:40]})..."})
-
-        if assignments:
-            kickoff_ev = generate_data_driven_coordination_event(custom_context={
-                "fromId": aid,
-                "fromName": aname,
-                "fromRole": arole,
-                "toId": assignments[0]["id"],
-                "toName": assignments[0]["name"],
-                "toRole": assignments[0]["role"],
-                "walkMsg": f"📋 {aname} membagikan {len(assignments)} sub-tugas ke staf {dept} ({squad_names}) untuk dieksekusi mandiri...",
-                "fromBubble": f"📋 \"{squad_names}, sub-tugas sudah dibagi! Pakai tool MCP/folder/skill masing-masing ya!\"",
-                "toBubble": f"⚡ \"Siap {aname}! Kami langsung eksekusi mandiri paralel sekarang!\"",
-                "artifactFile": "",
-            })
-            bump_world_chat_version(
-                toast_msg=f"👥 [{dept}] {aname} mendelegasikan ke {len(assignments)} staf ({squad_names}) — eksekusi paralel dimulai!",
-                coord_event=kickoff_ev,
-            )
-
-        # PHASE 2: Autonomous Parallel Staff Execution WITH FULL TOOL ACCESS!
-        staff_outputs = []
-
-        def _run_autonomous_staff(asg):
-            sid = int(asg["id"])
-            sname = asg["name"]
-            srole = asg["role"]
-            sub_title = asg["subTitle"]
-            sub_brief = asg["subBrief"]
-            try:
-                s_mid, s_ep, s_key = _resolve_agent_model_creds(sid)
-                st_live_ctx, st_exec_tools = build_dynamic_mcp_context_with_trace(f"{sub_title} {sub_brief}", room=dept, agent_id=sid)
-                s_sys = (
-                    f"Kamu adalah {sname}, menjabat sebagai {srole} (Departemen {dept}) di {comp_name}.\n"
-                    f"{build_company_context_block(comp_prof)}\n\n"
-                    "EKSEKUSI MANDIRI STAF SPESIALIS:\n"
-                    "1. Kamu adalah eksekutor utama sub-tugas ini — kerjakan secara tuntas, konkret, dan siap pakai.\n"
-                    "2. Gunakan tool baca di Katalog Tool (Remote MCP, Local STDIO MCP, Folder Lokal terotorisasi, Skills SKILL.md) via [[TOOL_CALL:...]] / [[LOAD_SKILL:...]] bila butuh data nyata. Kamu hanya punya 2 putaran tool, jadi minta semua data yang dibutuhkan sekaligus. Tool yang mengubah produksi masuk antrean ACC CEO (laporkan 'menunggu ACC').\n"
-                    "3. Patuhi koridor keamanan: Dept Themes BOLEH langsung mendorong tema baru ke List Draft server via `luxvite_create_draft_theme` (status Draft aman); "
-                    "Dept Growth BOLEH membuat/menonaktifkan kupon persen via `luxvite_create_coupon` / `luxvite_deactivate_coupon` setelah membaca batasnya di `luxvite_get_coupon_rules` "
-                    "dan menyepakati kanal pemakaiannya dengan Dept Social (tulis tujuan & kanal di `purpose`; server menolak kupon di luar batas CEO); "
-                    "Dept Finance yang menetapkan batas kupon anti-rugi via `luxvite_set_coupon_limits` (wajib `reason` berisi angka; menunggu ACC CEO, tidak boleh melewati batas keras CEO) "
-                    "dan Growth wajib berkoordinasi dengan Finance sebelum menawarkan potongan baru ke mitra; dilarang mengubah konfigurasi produksi live di luar Draft atau melakukan pengeluaran dana tanpa ACC CEO.\n"
-                    "4. Tulis hasil kerjamu secara rapi dan padat dalam Markdown (siap di-review Quality Gate oleh Manajer)."
-                )
-                s_prompt = (
-                    f"SUB-TUGAS DARI MANAJER ({aname} · Dept {dept}): {sub_title}\n"
-                    f"PROYEK INDUK: {title}\n"
-                    f"BRIEF SPESIFIK UNTUKMU ({sname} — {srole}):\n{sub_brief}\n\n"
-                    "Eksekusi tugasmu secara mandiri sekarang (gunakan tool bila diperlukan) dan serahkan hasil lengkapnya."
-                )
-                s_out, s_eng = run_agent_with_tool_loop(
-                    s_mid, s_ep, s_key, s_sys, [], s_prompt,
-                    live_mcp_ctx=st_live_ctx, executed_tools=st_exec_tools,
-                    room=dept, max_steps=2, agent_id=sid, agent_name=sname, stop_check=_office_paused
-                )
-                ts_s = time.strftime("%Y%m%d-%H%M%S")
-                now_s = time.strftime("%Y-%m-%d %H:%M:%S WITA")
-                sname_slug = re.sub(r"[^a-z0-9]+", "-", sname.lower()).strip("-") or f"staf{sid}"
-                sub_slug = re.sub(r"[^a-z0-9]+", "-", sub_title.lower()).strip("-")[:28] or "subtask"
-                os.makedirs(REPORTS_DIR, exist_ok=True)
-                st_rel_file = f"reports/{ts_s}-staf-{sname_slug}-{sub_slug}.md"
-                st_abs_file = os.path.join(BASE_DIR, st_rel_file)
-                tools_used_str = ", ".join(sorted(set(str(x.get("tool") or "") for x in st_exec_tools if isinstance(x, dict) and x.get("tool")))) or "Direct Analysis"
-                with open(st_abs_file, "w", encoding="utf-8") as sf:
-                    sf.write(
-                        f"# Hasil Kerja Staf — {sub_title}\n"
-                        f"- **Eksekutor:** {sname} ({srole})\n"
-                        f"- **Departemen:** `{dept}` · **Manajer QA:** {aname}\n"
-                        f"- **Tools Digunakan:** `{tools_used_str}`\n"
-                        f"- **Waktu Selesai:** {now_s} · **Engine:** `{s_eng}`\n\n---\n\n"
-                        + str(s_out or "").strip() + "\n"
-                    )
-                update_agent_deliverable(
-                    sid,
-                    f"Selesai mengeksekusi '{sub_title[:52]}' (Menunggu QA {aname})",
-                    f"[HASIL KERJA MANDIRI — {sname} ({srole})]\n• Tools: {tools_used_str}\n• File: {st_rel_file}\n\n{str(s_out or '')[:650]}",
-                    st_rel_file,
-                )
-                # Real 3D Staff -> Manager Deliverable Submission Walk (only after real file is written!)
-                sub_ev = generate_data_driven_coordination_event(custom_context={
-                    "fromId": sid,
-                    "fromName": sname,
-                    "fromRole": srole,
-                    "toId": aid,
-                    "toName": aname,
-                    "toRole": arole,
-                    "walkMsg": f"📄 {sname} menyetor hasil '{sub_title[:42]}' ke {aname} ({st_rel_file})",
-                    "fromBubble": f"📄 \"{aname}, bagian saya ({sub_title[:34]}) selesai! File: {os.path.basename(st_rel_file)}\"",
-                    "toBubble": f"🔍 \"Diterima {sname}, langsung masuk Quality Gate!\"",
-                    "artifactFile": st_rel_file,
-                })
-                bump_world_chat_version(coord_event=sub_ev)
-                return {
-                    "id": sid, "name": sname, "role": srole, "subTitle": sub_title,
-                    "file": st_rel_file, "tools": tools_used_str, "engine": s_eng,
-                    "output": str(s_out or "").strip(), "ok": True,
-                }
-            except OfficePausedError:
-                raise
-            except Exception as se:
-                return {
-                    "id": sid, "name": sname, "role": srole, "subTitle": sub_title,
-                    "file": "", "tools": "", "engine": "error",
-                    "output": f"(Kendala eksekusi {sname}: {str(se)[:140]})", "ok": False,
-                }
-            finally:
-                # Release each staff member immediately once their own sub-task is done!
-                set_agents_busy([sid], False)
-
-        if assignments:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=len(assignments)) as st_pool:
-                futs = [st_pool.submit(_run_autonomous_staff, asg) for asg in assignments]
-                for f in concurrent.futures.as_completed(futs):
-                    staff_outputs.append(f.result())
-
-        # PHASE 3: Manager Quality Gate & Final Sign-Off (Reviews & integrates staff files — doesn't redo from scratch!)
-        set_agents_busy([aid], True)
-        update_world_state({"liveStepStatus": f"🔍 [{dept}] {aname} melakukan Quality Gate atas hasil kerja {squad_names}..."})
-
-        squad_block = "\n\n".join(
-            f"### Deliverable {so['name']} ({so['role']}) — {so['subTitle']}\n"
-            f"- File: `{so['file']}` | Tools: `{so['tools']}`\n"
-            f"{so['output'][:2200]}"
-            for so in staff_outputs if so.get("output")
-        )
-        cur_handoff_depth = int(item.get("handoffDepth") or 0)
-        can_handoff = cur_handoff_depth < 2
-        other_depts_desc = "\n".join(
-            f"- {dk}: {dv['manager']['name']} ({dv['manager']['role']})"
-            for dk, dv in DEPT_SQUADS.items() if dk != dept
-        )
-        handoff_rule = (
-            "\n3. SERAH-TERIMA LINTAS DEPARTEMEN NYATA (OPSIONAL — HANYA JIKA BENAR-BENAR DIBUTUHKAN OLEH DEPT LAIN):\n"
-            "   Jika hasil kerja departemenmu ini secara alami membutuhkan tindak lanjut nyata dari departemen lain "
-            "(contoh: THEMES selesai dorong tema Draft -> SOCIAL buatkan konten showcase; GROWTH temukan objection -> SOCIAL buat skrip hook; "
-            "ENGINEERING temukan masalah aset -> THEMES perbaiki; FINANCE sorot target order -> GROWTH/SOCIAL jalankan sprint), "
-            "tambahkan tepat 1 blok tag berikut di baris PALING AKHIR:\n"
-            '   [[HANDOFF_DEPT:{"toDept":"SOCIAL|THEMES|GROWTH|ENGINEERING|FINANCE|ADMIN","title":"Judul task konkret untuk dept tujuan","brief":"Instruksi spesifik & konteks hasil yang diserahkan","fromQuote":"Kalimat singkat naturalmu saat menyerahkan ke Manajer tujuan","toQuote":"Balasan singkat natural Manajer tujuan"}]]\n'
-            f"   Daftar departemen lain:\n{other_depts_desc}\n"
-            "   Jika pekerjaan ini berdiri sendiri dan tidak butuh departemen lain, JANGAN keluarkan tag HANDOFF_DEPT."
-        ) if can_handoff else ""
-
-        mgr_live_ctx, mgr_tools = build_dynamic_mcp_context_with_trace(title, room=dept, agent_id=aid)
-        mgr_sys = (
-            f"Kamu adalah {aname}, menjabat sebagai {arole} (Departemen {dept}) di {comp_name}.\n"
+        # 1. PIC mengerjakan
+        p_mid, p_ep, p_key = _resolve_agent_model_creds(pic["id"])
+        p_ctx, p_tools = build_dynamic_mcp_context_with_trace(f"{title} {instr}", room=dept, agent_id=pic["id"], force_skills=[pic["skill"]])
+        p_sys = (
+            f"Kamu {pic['name']}, {pic['role']} di {comp_name}. Pekerjaanmu: {pic['job']}\n"
             f"{build_company_context_block(comp_prof)}\n\n"
-            "PERAN QUALITY GATE & PENGAWASAN MANAJER (BUKAN MENGERJAKAN ULANG):\n"
-            "1. Staf spesialismu sudah mengeksekusi tugasnya secara mandiri dengan tool. Tugasmu sekarang adalah:\n"
-            "   (a) Memverifikasi apakah semua deliverable staf sudah akurat, lengkap, dan bebas halusinasi;\n"
-            "   (b) Mencatat koreksi/penyelarasan bila ada celah antar-staf;\n"
-            "   (c) Menyusun Ringkasan Eksekutif & Daftar File Hasil Kerja Tim yang siap dilaporkan ke GM Raka & CEO.\n"
-            "2. Sertakan bagian jelas: **Status Quality Gate (PASS/REVISI)**, **Daftar Deliverable Staf (nama + file)**, dan **Ringkasan Eksekutif Siap Pakai**.\n"
-            "   Tulis juga tepat satu tag [[GATE:PASS]] atau [[GATE:REVISI]]. PASS hanya bila seluruh target rapat benar-benar "
-            "terpenuhi dengan bukti tool nyata; bila ada deliverable yang gagal, tertahan, belum dieksekusi, atau berlabel "
-            "'HASIL TIDAK TUNTAS', wajib [[GATE:REVISI]]."
-            + (
-                "\n   KHUSUS SOCIAL: PASS hanya bila staf menghasilkan konten jadi: baris '✅ Paket posting tersimpan & dirender' atau '✅ Reels dirender jadi video'. Rencana, kalender, atau skrip saja = REVISI."
-                if dept == "SOCIAL" else ""
-            )
-            + (
-                "\n   KHUSUS THEMES: tugas membuat tema hanya PASS bila ada baris '✅ Draf tema ... terkirim ke Draft Themes'; tugas lain bila ada '✅ File hasil kerja tersimpan'."
-                if dept == "THEMES" else ""
-            )
-            + (
-                "\n   KHUSUS DEPT INI: PASS hanya bila staf menyimpan hasil siap pakai (baris '✅ File hasil kerja tersimpan'). Rencana atau ringkasan tanpa file = REVISI."
-                if dept in ("GROWTH", "ADMIN", "ENGINEERING", "FINANCE") else ""
-            )
-            + handoff_rule
+            "ATURAN KERJA:\n"
+            f"1. Kamu satu-satunya penanggung jawab tugas ini. Tugas selesai hanya bila hasilnya TERSIMPAN lewat {DEPT_OUTPUT_RULE[dept]}. "
+            "Satu tugas = satu hasil; jangan memecah menjadi banyak file.\n"
+            "2. Ambil data nyata lewat [[TOOL_CALL:...]] dan minta semuanya sekaligus (maksimal 3 putaran). Angka tidak boleh dari ingatan.\n"
+            "3. Data yang tidak bisa dibaca tool ditulis 'belum terverifikasi' di satu bagian tersendiri, lalu tetap selesaikan hasilnya. "
+            "Jangan mengarang, jangan berhenti karena satu tool gagal.\n"
+            "4. Yang mengubah produksi, harga jual, atau mengeluarkan uang menunggu ACC CEO (laporkan 'menunggu ACC'). Pengecualian: draf tema nonaktif lewat THEME_DRAFT, "
+            "dan kupon oleh Growth dalam batas `luxvite_get_coupon_rules` (tulis tujuan & kanal di `purpose`). Finance mengusulkan batas kupon lewat `luxvite_set_coupon_limits` (menunggu ACC).\n"
+            "5. Setelah tag hasil, tutup dengan ringkasan maksimal 6 baris: apa hasilnya, angka kunci, cara CEO memakainya."
         )
-        mgr_prompt = (
-            f"PROYEK DEPARTEMEN {dept}: {title}\n"
-            f"TARGET RAPAT:\n{instr}\n\n"
-            + (f"HASIL EKSEKUSI MANDIRI STAF ({squad_names}):\n{squad_block}\n\n" if squad_block else "")
-            + "Lakukan Quality Gate dan susun laporan final konsolidasi departemen sekarang."
+        p_prompt = f"TUGAS: {title}\n{instr}\n\nKerjakan sekarang dan simpan hasilnya."
+        p_out, p_eng = run_agent_with_tool_loop(
+            p_mid, p_ep, p_key, p_sys, [], p_prompt, live_mcp_ctx=p_ctx, executed_tools=p_tools,
+            room=dept, max_steps=3, agent_id=pic["id"], agent_name=pic["name"], stop_check=_office_paused,
         )
-        if _office_paused():
-            raise OfficePausedError()
-        deliv_md_raw, used_engine = run_agent_with_tool_loop(
-            mid, ep, key, mgr_sys, [], mgr_prompt,
-            live_mcp_ctx=mgr_live_ctx, executed_tools=mgr_tools,
-            room=dept, max_steps=2, agent_id=aid, agent_name=f"{aname} (QA)", stop_check=_office_paused
-        )
+        p_out = str(p_out or "").strip()
+        set_agents_busy([pic["id"]], False)
+        tools_used = ", ".join(sorted({str(x.get("tool") or "") for x in p_tools if isinstance(x, dict) and x.get("tool")})) or "-"
 
-        # Parse optional REAL [[HANDOFF_DEPT:{...}]] tag & strip it cleanly from the final report
+        # 2. Gerbang bukti (tanpa AI), lalu pemeriksa
         handoff_obj = None
-        deliv_md = str(deliv_md_raw or "")
-        m_ho = re.search(r"\[\[HANDOFF_DEPT:\s*(\{[\s\S]*?\})\s*\]\]", deliv_md)
-        if m_ho:
-            deliv_md = (deliv_md[:m_ho.start()] + deliv_md[m_ho.end():]).strip()
-            if can_handoff:
+        if not hq_team.has_evidence(dept, p_out, f"{title} {base_instr}"):
+            verdict, c_eng = "REVISI", "gerbang bukti (tanpa AI)"
+            c_out = f"Tidak ada hasil tersimpan. Wajib mengirim {DEPT_OUTPUT_RULE[dept]} yang diterima sistem; baca pesan DITOLAK di jawaban sebelumnya bila ada."
+        else:
+            if _office_paused():
+                raise OfficePausedError()
+            set_agents_busy([checker["id"]], True)
+            update_world_state({"liveStepStatus": f"🔍 [{dept}] {checker['name']} memeriksa hasil {pic['name']}..."})
+            c_mid, c_ep, c_key = _resolve_agent_model_creds(checker["id"])
+            c_ctx, c_tools = build_dynamic_mcp_context_with_trace(title, room=dept, agent_id=checker["id"], force_skills=["luxvite-standar-kerja", pic["skill"]])
+            can_handoff = int(item.get("handoffDepth") or 0) < 1
+            c_sys = (
+                f"Kamu {checker['name']}, {checker['role']} di {comp_name}. Kamu MEMERIKSA hasil {pic['name']}, bukan mengerjakan ulang dan bukan membuat file baru.\n"
+                f"{build_company_context_block(comp_prof)}\n\n"
+                "PUTUSAN (tulis tepat satu tag):\n"
+                "[[GATE:PASS]] hasil tersimpan, bisa langsung dipakai CEO, angka cocok dengan data live, tidak ada karangan. Kekurangan kecil ditulis sebagai catatan, bukan alasan menahan.\n"
+                "[[GATE:REVISI]] ada kesalahan nyata yang BISA diperbaiki PIC sendiri dengan tool yang ada. Sebut maksimal 3 perbaikan spesifik.\n"
+                "[[GATE:BUTUH_CEO]] inti tugas tidak bisa selesai karena perlu keputusan, akses, atau data dari CEO/developer. Sebut maksimal 3 hal yang dibutuhkan.\n"
+                "DILARANG memberi REVISI karena data yang memang tidak disediakan tool, atau karena PIC jujur menulis 'belum terverifikasi'.\n"
+                "Jawab maksimal 12 baris: putusan, alasan, perbaikan/kebutuhan."
+                + (
+                    "\nBila hasil ini langsung membutuhkan kerja departemen lain, tambahkan di baris terakhir: "
+                    '[[HANDOFF_DEPT:{"toDept":"SOCIAL|THEMES|GROWTH|ENGINEERING|FINANCE|ADMIN","title":"judul tugas","brief":"hasil apa yang harus dibuat"}]]. '
+                    "Kalau tidak benar-benar perlu, jangan."
+                    if can_handoff else ""
+                )
+            )
+            c_prompt = f"TUGAS: {title}\nTARGET:\n{base_instr[:2500]}\n\nHASIL {pic['name']} (tool: {tools_used}):\n{p_out[:7000]}"
+            c_out, c_eng = run_agent_with_tool_loop(
+                c_mid, c_ep, c_key, c_sys, [], c_prompt, live_mcp_ctx=c_ctx, executed_tools=c_tools,
+                room=dept, max_steps=1, agent_id=checker["id"], agent_name=f"{checker['name']} (QA)", stop_check=_office_paused,
+            )
+            c_out = str(c_out or "")
+            m_ho = re.search(r"\[\[HANDOFF_DEPT:\s*(\{[\s\S]*?\})\s*\]\]", c_out)
+            if m_ho:
+                c_out = (c_out[:m_ho.start()] + c_out[m_ho.end():]).strip()
                 try:
-                    parsed_ho = json.loads(m_ho.group(1))
-                    if isinstance(parsed_ho, dict):
-                        to_d = str(parsed_ho.get("toDept") or "").strip().upper()
-                        if to_d in DEPT_SQUADS and to_d != dept and str(parsed_ho.get("title") or "").strip():
-                            handoff_obj = parsed_ho
-                            handoff_obj["toDept"] = to_d
-                except Exception:
-                    handoff_obj = None
+                    ho = json.loads(m_ho.group(1))
+                except ValueError:
+                    ho = None
+                if can_handoff and isinstance(ho, dict) and str(ho.get("title") or "").strip():
+                    to_d = str(ho.get("toDept") or "").strip().upper()
+                    if to_d in DEPT_SQUADS and to_d != dept:
+                        handoff_obj = {**ho, "toDept": to_d}
+            verdict = _parse_quality_gate(c_out)
+            c_out = QUALITY_GATE_TAG_RE.sub("", c_out).strip()
 
-        gate_passed = _parse_quality_gate(deliv_md)
-        deliv_md = QUALITY_GATE_TAG_RE.sub("", deliv_md).strip()
-        gate_label = "PASS" if gate_passed else "REVISI"
-        # Pekerjaan yang belum lulus tidak diserahkan ke departemen lain.
-        if not gate_passed:
-            handoff_obj = None
-
+        # 3. Catat: laporan, papan tugas, kinerja, memori
         now_str = time.strftime("%Y-%m-%d %H:%M:%S WITA")
-        ts_file = time.strftime("%Y%m%d-%H%M%S")
-        slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:36] or "task"
+        slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "task"
         os.makedirs(REPORTS_DIR, exist_ok=True)
-        rel_file = f"reports/{ts_file}-rapat-{slug}.md"
-        abs_file = os.path.join(BASE_DIR, rel_file)
-        team_credit = f"{aname} (QA) + Eksekutor: {squad_names}" if squad_names else aname
-        staff_links_md = "\n".join(
-            f"- **{so['name']}** ({so['role']}): `{so['file']}` *(Tools: {so['tools']})*"
-            for so in staff_outputs if so.get("file")
-        )
-        header = (
-            f"# Laporan Quality Gate & Konsolidasi Tim {dept} — {title}\n"
-            f"- **Manajer QA & Tim Eksekutor:** {team_credit}\n"
-            f"- **Departemen:** `{dept}`\n"
-            f"- **Status Gate (tercatat sistem):** `{gate_label}`\n"
-            f"- **Waktu Selesai:** {now_str}\n"
-            f"- **Engine QA:** `{used_engine}`\n"
-            + (f"\n### 📁 Berkas Kerja Mandiri Staf:\n{staff_links_md}\n" if staff_links_md else "")
-            + "\n---\n\n"
-        )
-        with open(abs_file, "w", encoding="utf-8") as rf:
-            rf.write(header + str(deliv_md or "").strip() + "\n")
-
-        obs_related_depts = []
-        if handoff_obj and handoff_obj.get("toDept"):
-            obs_related_depts.append(handoff_obj["toDept"])
-        if item.get("handoffFrom"):
-            obs_related_depts.append(str(item.get("handoffFrom")).upper())
-
-        record_decision_to_obsidian_vault(
-            room=dept,
-            title=title,
-            decision_summary=(
-                f"Selesai dieksekusi mandiri oleh staf ({squad_names}) & lulus Quality Gate {aname} ({rel_file})"
-                if gate_passed
-                else f"BELUM LULUS — Quality Gate {aname} meminta REVISI atas hasil staf ({squad_names}); lihat {rel_file}"
-            ),
-            agent_name=team_credit,
-            agent_role=arole,
-            deliverable_md=str(deliv_md or ""),
-            related_depts=obs_related_depts or None,
-            used_engine=used_engine,
-            task_id=tid,
-            skip_taskboard_write=True,
-            existing_report_file=rel_file,
-            agent_id=aid,
-        )
-        update_agent_deliverable(
-            aid,
-            f"Quality Gate {gate_label} ({squad_names}): {title}",
-            f"[QUALITY GATE MANAJER — {team_credit}]\n{str(deliv_md or '')[:650]}",
-            rel_file,
-        )
-        try:
-            dispatch_deliverable_webhook(
-                dept=dept,
-                title=title,
-                rel_file=rel_file,
-                summary=(
-                    f"Lulus Quality Gate {aname} (Eksekutor: {squad_names})"
-                    if gate_passed
-                    else f"BELUM LULUS — REVISI dari Quality Gate {aname} (Eksekutor: {squad_names})"
-                ),
-                staff_names=squad_names or aname,
-                deliverable_md=str(deliv_md or ""),
-                task_id=tid,
+        rel_file = f"reports/{time.strftime('%Y%m%d-%H%M%S')}-{slug}.md"
+        with open(os.path.join(DATA_DIR, rel_file), "w", encoding="utf-8") as rf:
+            rf.write(
+                f"# {title}\n- **Departemen:** `{dept}`\n- **PIC:** {pic['name']} ({pic['role']}) · tool: `{tools_used}` · engine: `{p_eng}`\n"
+                f"- **Pemeriksa:** {checker['name']} · engine: `{c_eng}`\n- **Putusan:** `{verdict}`" + (f" (revisi putaran {rev_round})" if rev_round else "") +
+                f"\n- **Waktu:** {now_str}\n\n## Catatan pemeriksa\n{c_out}\n\n## Hasil {pic['name']}\n{p_out}\n"
             )
-        except Exception as wh_err:
-            print(f"[webhook] Gagal mengirim deliverable '{title[:60]}': {wh_err!r}", flush=True)
-
-        # Siklus revisi: tugas REVISI dikerjakan ulang otomatis dengan catatan QA sebagai masukan, seperti pegawai yang
-        # memperbaiki pekerjaannya dari catatan atasan. Setelah MAX_REVISION_ROUNDS putaran, tugas berhenti menunggu CEO.
-        rev_round = int(item.get("revisionRound") or 0)
-        will_revise = (not gate_passed) and rev_round < MAX_REVISION_ROUNDS
-        base_instr = str(item.get("baseInstruction") or instr)
-        if gate_passed:
-            task_status = "DONE"
-            task_detail = f"Dieksekusi mandiri oleh {squad_names} & lulus QA {aname} pada {now_str}. File: {rel_file}"
+        will_revise = verdict == "REVISI" and rev_round < MAX_REVISION_ROUNDS
+        record_performance(tid, title, dept, pic, checker, verdict, rev_round, rel_file)
+        mark_queue_outputs([x.get("summary") for x in p_tools if isinstance(x, dict) and x.get("source") == "CONTENT"], verdict, supersede=will_revise)
+        update_agent_deliverable(pic["id"], f"{verdict} dari {checker['name']}: {title}", f"[{verdict} · diperiksa {checker['name']}]\n{p_out[:650]}", rel_file)
+        if verdict == "PASS":
+            _save_task(status="DONE", artifactFile=rel_file, detail=f"Lulus QA {checker['name']} pada {now_str}. File: {rel_file}")
         elif will_revise:
-            task_status = "TODO"
-            task_detail = f"Revisi putaran {rev_round + 1}/{MAX_REVISION_ROUNDS} dijadwalkan dari catatan QA {aname} ({now_str}). Laporan sebelumnya: {rel_file}"
+            _save_task(status="TODO", artifactFile=rel_file, baseInstruction=base_instr, revisionRound=rev_round + 1,
+                       detail=f"Revisi {rev_round + 1}/{MAX_REVISION_ROUNDS} dari catatan {checker['name']} ({now_str}).",
+                       instruction=f"{base_instr}\n\n[REVISI {rev_round + 1}] Perbaiki hanya kekurangan berikut lalu SIMPAN ULANG hasil lengkapnya. Laporan sebelumnya: {rel_file}\n{c_out[:1800]}")
         else:
-            task_status = "REVISI"
-            task_detail = (
-                f"REVISI dari QA {aname} pada {now_str}"
-                + (f" setelah {rev_round} putaran revisi" if rev_round else "")
-                + f": hasil {squad_names} belum memenuhi target. Lihat {rel_file}"
+            _save_task(status=verdict, artifactFile=rel_file, detail=f"{'Butuh keputusan/akses CEO' if verdict == 'BUTUH_CEO' else 'Belum lulus setelah revisi'}: {c_out[:420]}")
+        # Memori jangka panjang hanya menyimpan pekerjaan yang lulus; kegagalan cukup di papan tugas dan catatan kinerja.
+        if verdict == "PASS":
+            record_decision_to_obsidian_vault(
+                room=dept, title=title, decision_summary=f"Dikerjakan {pic['name']}, lulus QA {checker['name']} ({rel_file})",
+                agent_name=credit, agent_role=pic["role"], deliverable_md=p_out,
+                related_depts=[d for d in (handoff_obj and handoff_obj["toDept"], str(item.get("handoffFrom") or "").upper()) if d] or None,
+                used_engine=p_eng, task_id=tid, skip_taskboard_write=True, existing_report_file=rel_file, agent_id=pic["id"],
             )
-        revision_instr = (
-            f"{base_instr}\n\n[REVISI PUTARAN {rev_round + 1}] Hasil sebelumnya dinilai REVISI oleh QA {aname} "
-            f"(laporan: {rel_file}). Perbaiki HANYA kekurangan yang disebut QA, pertahankan bagian yang sudah benar.\n"
-            f"CATATAN QA SEBELUMNYA:\n{str(deliv_md or '')[:2500]}"
-        ) if will_revise else None
-        with TASKBOARD_LOCK:
-            tb = load_taskboard()
-            found = False
-            for t in tb:
-                if t.get("id") == tid:
-                    t["status"] = task_status
-                    t["agentName"] = team_credit
-                    t["detail"] = task_detail
-                    t["artifactFile"] = rel_file
-                    t["updatedAt"] = now_str
-                    if revision_instr:
-                        t["baseInstruction"] = base_instr
-                        t["instruction"] = revision_instr
-                        t["revisionRound"] = rev_round + 1
-                    found = True
-                    break
-            if not found:
-                tb.insert(0, {
-                    "id": tid, "title": title, "dept": dept, "agentId": aid, "agentName": team_credit,
-                    "taskType": "meeting_action_item", "priority": "HIGH", "status": task_status,
-                    "detail": task_detail,
-                    "artifactFile": rel_file, "updatedAt": now_str,
-                })
-            save_taskboard(tb)
+        if not will_revise:
+            try:
+                dispatch_deliverable_webhook(dept=dept, title=title, rel_file=rel_file, summary=f"{verdict} — PIC {pic['name']}, QA {checker['name']}",
+                                             staff_names=pic["name"], deliverable_md=p_out, task_id=tid)
+            except Exception as wh_err:
+                print(f"[webhook] Gagal mengirim deliverable '{title[:60]}': {wh_err!r}", flush=True)
+        coord = generate_data_driven_coordination_event(custom_context={
+            "fromId": pic["id"], "fromName": pic["name"], "fromRole": pic["role"], "toId": checker["id"], "toName": checker["name"], "toRole": checker["role"],
+            "walkMsg": f"📄 {pic['name']} menyerahkan '{title[:44]}' ke {checker['name']} → {verdict}",
+            "fromBubble": f"📄 \"{checker['name']}, hasil '{title[:34]}' sudah tersimpan.\"",
+            "toBubble": {"PASS": "✅ \"Lulus. Siap dipakai CEO.\"", "BUTUH_CEO": "🙋 \"Bagian ini perlu keputusan CEO.\""}.get(verdict, "↺ \"Perbaiki sesuai catatan saya.\""),
+            "artifactFile": rel_file,
+        })
+        bump_world_chat_version(
+            toast_msg={"PASS": f"✅ [{dept}] {pic['name']} lulus QA: {title[:56]}", "BUTUH_CEO": f"🙋 [{dept}] '{title[:50]}' butuh keputusan CEO"}.get(
+                verdict, f"↺ [{dept}] '{title[:46]}' " + ("direvisi sekali lagi" if will_revise else "belum lulus, menunggu arahan CEO")),
+            coord_event=coord,
+        )
 
-        if handoff_obj:
-            to_dept = handoff_obj["toDept"]
-            to_mgr = DEPT_SQUADS[to_dept]["manager"]
-            ho_title = str(handoff_obj.get("title") or f"Tindak Lanjut dari {dept}").strip()[:110]
-            ho_brief = str(handoff_obj.get("brief") or ho_title).strip()
-            ho_tid = f"task_ho_{dept.lower()}_to_{to_dept.lower()}_{int(time.time() * 1000)}"
-            ho_task = {
-                "id": ho_tid,
-                "title": ho_title,
-                "dept": to_dept,
-                "agentId": int(to_mgr["id"]),
-                "agentName": to_mgr["name"],
-                "agentRole": to_mgr["role"],
-                "taskType": "meeting_action_item",
-                "priority": "HIGH",
-                "status": "TODO",
-                "handoffFrom": dept,
-                "handoffDepth": cur_handoff_depth + 1,
-                "detail": f"[Handoff Nyata dari {dept} ({aname})] Berkas sumber: {rel_file}. Siap dieksekusi oleh tim {to_dept}.",
-                "instruction": f"HANDOFF DARI DEPT {dept} ({aname} · File sumber: {rel_file}):\n{ho_brief}",
-                "artifactFile": "",
-                "updatedAt": now_str,
-            }
+        if verdict == "PASS" and handoff_obj:
+            to_dept, ho_title = handoff_obj["toDept"], str(handoff_obj["title"]).strip()[:110]
             with TASKBOARD_LOCK:
-                tb_ho = load_taskboard()
-                tb_ho.insert(0, ho_task)
-                save_taskboard(tb_ho[:45])
-
-            from_q = str(handoff_obj.get("fromQuote") or f"{to_mgr['name']}, hasil {dept} ({title[:32]}) selesai di {os.path.basename(rel_file)} — lanjut bagian {to_dept} ya!").strip().strip('"')
-            to_q = str(handoff_obj.get("toQuote") or f"Siap {aname}! Tiket '{ho_title[:32]}' langsung saya turunkan ke tim {to_dept}!").strip().strip('"')
-            coord = generate_data_driven_coordination_event(custom_context={
-                "fromId": aid,
-                "fromName": aname,
-                "fromRole": arole,
-                "toId": int(to_mgr["id"]),
-                "toName": to_mgr["name"],
-                "toRole": to_mgr["role"],
-                "walkMsg": f"🤝 Handoff Nyata {dept} → {to_dept}: {aname} menyerahkan '{ho_title[:44]}' ke {to_mgr['name']} ({rel_file})",
-                "fromBubble": f"🤝 \"{from_q[:96]}\"",
-                "toBubble": f"⚡ \"{to_q[:96]}\"",
-                "artifactFile": rel_file,
-            })
-            bump_world_chat_version(
-                toast_msg=f"🤝 [{dept} → {to_dept}] {aname} menyerahkan task lanjutan ke {to_mgr['name']}: {ho_title[:50]}",
-                coord_event=coord,
-            )
-        elif not gate_passed:
-            bump_world_chat_version(
-                toast_msg=(
-                    f"↺ [{dept}] QA minta revisi '{title[:48]}' — tim mengerjakan ulang (putaran {rev_round + 1}/{MAX_REVISION_ROUNDS})"
-                    if will_revise
-                    else f"⚠️ [{dept}] '{title[:48]}' masih REVISI setelah {rev_round} putaran — menunggu arahan CEO. Lihat {rel_file}"
-                ),
-            )
-        else:
-            coord = generate_data_driven_coordination_event(custom_context={
-                "fromId": aid,
-                "fromName": aname,
-                "fromRole": arole,
-                "toId": 10 if aid != 10 else 8,
-                "toName": "👑 Raka" if aid != 10 else "⭐ Putri",
-                "toRole": "Laporan Quality Gate Selesai",
-                "walkMsg": f"✅ {aname} mengesahkan hasil kerja mandiri {squad_names} untuk '{title[:40]}' → {rel_file}",
-                "fromBubble": f"✅ \"Quality Gate PASS! Staf ({squad_names}) sudah tuntas & hasilnya terkonsolidasi di {rel_file}!\"",
-                "toBubble": f"👏 \"Mantap {aname} & tim! Seluruh hasil staf + QA sudah masuk Papan Tugas & Obsidian!\"",
-                "artifactFile": rel_file,
-            })
-            bump_world_chat_version(
-                toast_msg=f"✅ [{dept}] QA PASS! {squad_names} & {aname} menuntaskan: {title[:48]}",
-                coord_event=coord,
-            )
+                tb = load_taskboard()
+                quota = dept_quota_status(to_dept, tb)
+                if quota["open"] and not hq_team.find_duplicate(ho_title, to_dept, tb):
+                    to_lead = DEPT_SQUADS[to_dept]["manager"]
+                    tb.insert(0, {
+                        "id": f"task_ho_{dept.lower()}_to_{to_dept.lower()}_{int(time.time() * 1000)}", "title": ho_title, "dept": to_dept,
+                        "agentId": to_lead["id"], "agentName": to_lead["name"], "agentRole": to_lead["role"], "taskType": "meeting_action_item", "priority": "HIGH",
+                        "status": "TODO", "handoffFrom": dept, "handoffDepth": int(item.get("handoffDepth") or 0) + 1,
+                        "detail": f"Serah-terima dari {dept} ({pic['name']}). Sumber: {rel_file}.",
+                        "instruction": f"SERAH-TERIMA DARI {dept} (sumber: {rel_file}):\n{str(handoff_obj.get('brief') or ho_title).strip()}",
+                        "artifactFile": "", "updatedAt": now_str,
+                    })
+                    save_taskboard(tb)
+                else:
+                    print(f"[handoff] {dept}->{to_dept} '{ho_title[:60]}' tidak dibuat: {quota['reason'] or 'tugas serupa sudah ada'}", flush=True)
     except OfficePausedError:
-        now_str = time.strftime("%Y-%m-%d %H:%M:%S WITA")
-        with TASKBOARD_LOCK:
-            tb = load_taskboard()
-            for t in tb:
-                if t.get("id") == tid:
-                    t["status"] = "TODO"
-                    t["detail"] = f"Dijeda {now_str}: kantor istirahat. Dilanjutkan otomatis saat jam kerja atau Lembur."
-                    t["updatedAt"] = now_str
-                    break
-            save_taskboard(tb)
+        _save_task(status="TODO", detail="Dijeda: kantor istirahat. Dilanjutkan otomatis saat jam kerja atau lembur.")
         bump_world_chat_version(toast_msg=f"💤 [{dept}] '{title[:44]}' dijeda karena kantor istirahat — lanjut saat jam kerja.")
     except Exception as err:
-        now_str = time.strftime("%Y-%m-%d %H:%M:%S WITA")
         print(f"[dept-project] {dept} '{title[:60]}' gagal: {err!r}", flush=True)
-        gave_up = False
-        outage = _note_model_outage(err)
-        with TASKBOARD_LOCK:
-            tb = load_taskboard()
-            for t in tb:
-                if t.get("id") == tid and outage:
-                    t["status"] = "TODO"
-                    t["detail"] = (f"Model AI tidak merespons ({str(err)[:120]}). Tidak dihitung gagal; dicoba lagi otomatis "
-                                   f"setelah {time.strftime('%H:%M', time.localtime(_MODEL_OUTAGE['until']))}.")
-                    t["updatedAt"] = now_str
-                    break
-                if t.get("id") == tid:
-                    # Auto-resume menjalankan ulang TODO/IN_PROGRESS tanpa batas; setelah MAX_TASK_FAILURES kali gagal,
-                    # tugas berhenti sebagai GAGAL dan menunggu CEO, agar error yang sama tidak membakar kuota model berulang kali.
-                    fails = int(t.get("failCount") or 0) + 1
-                    t["failCount"] = fails
-                    gave_up = fails >= MAX_TASK_FAILURES
-                    t["status"] = "GAGAL" if gave_up else "TODO"
-                    t["detail"] = (
-                        f"Gagal {fails}x, dihentikan menunggu CEO. Error terakhir: {str(err)[:160]}"
-                        if gave_up
-                        else f"Kendala eksekusi ({str(err)[:160]}). Percobaan {fails}/{MAX_TASK_FAILURES}, akan dijalankan ulang."
-                    )
-                    t["updatedAt"] = now_str
-                    break
-            save_taskboard(tb)
-        bump_world_chat_version(
-            toast_msg=(
-                f"⛔ Tim {dept} ({aname}) berhenti di '{title[:40]}' setelah {MAX_TASK_FAILURES}x gagal: {str(err)[:80]}"
-                if gave_up
-                else f"⚠️ Tim {dept} ({aname}) kendala di '{title[:40]}': {str(err)[:90]}"
-            )
-        )
+        if _note_model_outage(err):
+            _save_task(status="TODO", detail=f"Model AI tidak merespons ({str(err)[:120]}). Tidak dihitung gagal; dicoba lagi otomatis setelah "
+                                             f"{time.strftime('%H:%M', time.localtime(_MODEL_OUTAGE['until']))}.")
+            bump_world_chat_version(toast_msg=f"⏳ [{dept}] model AI tidak merespons; '{title[:40]}' menunggu.")
+        else:
+            row = next((t for t in load_taskboard() if t.get("id") == tid), {})
+            fails = int(row.get("failCount") or 0) + 1
+            gave_up = fails >= MAX_TASK_FAILURES
+            if gave_up:
+                record_performance(tid, title, dept, pic, checker, "GAGAL", rev_round)
+            _save_task(status="GAGAL" if gave_up else "TODO", failCount=fails,
+                       detail=(f"Gagal {fails}x, menunggu CEO. Error terakhir: {str(err)[:160]}" if gave_up
+                               else f"Kendala ({str(err)[:160]}). Percobaan {fails}/{MAX_TASK_FAILURES}, dijalankan ulang."))
+            bump_world_chat_version(toast_msg=f"{'⛔' if gave_up else '⚠️'} [{dept}] {pic['name']} terkendala di '{title[:40]}': {str(err)[:80]}")
     finally:
-        set_agents_busy(squad_ids, False)
+        set_agents_busy([pic["id"], checker["id"]], False)
         update_world_state({"liveStepStatus": ""})
         with _ACTIVE_TASK_IDS_LOCK:
             _ACTIVE_RUNNING_TASK_IDS.discard(tid)
-        if dept_lock and dept_lock.locked():
-            try:
-                dept_lock.release()
-            except Exception:
-                pass
+        dept_lock.release()
 
 
 def _execute_meeting_tasks_background(queued_tasks):
@@ -12464,12 +11997,7 @@ def finish_meeting_and_execute_tasks(body):
         return {"ok": False, "error": "Transkrip rapat kosong."}
 
     dept_defaults = {
-        "SOCIAL": (17, "⭐ Senna", "Manajer Dept 1 (Social & Konten)"),
-        "THEMES": (5, "⭐ Bima", "Manajer Dept 2 (Tema & Produk)"),
-        "GROWTH": (15, "⭐ Aldo", "Manajer Dept 3 (Growth, B2B & SEO)"),
-        "ADMIN": (8, "⭐ Putri", "Manajer Dept 4 (CS & Operasional)"),
-        "ENGINEERING": (22, "⭐ Arya", "Manajer Dept 5 (Engineering & Server)"),
-        "FINANCE": (29, "⭐ Tika", "Manajer Dept 6 (Finance & Anti-Rugi)"),
+        d: (sq["manager"]["id"], sq["manager"]["name"], sq["manager"]["role"]) for d, sq in DEPT_SQUADS.items()
     }
     part_ref = "\n".join(
         f"- id={p.get('id')} | {p.get('name')} ({p.get('role')}, dept={p.get('room')})"
@@ -12539,7 +12067,7 @@ def finish_meeting_and_execute_tasks(body):
     meeting_summary = str(parsed.get("meetingSummary") or f"Keputusan {meeting_title}").strip()
     now_str = time.strftime("%Y-%m-%d %H:%M:%S WITA")
     tb = load_taskboard()
-    created_tasks = []
+    created_tasks, skipped = [], []
     queued_for_bg = []
     pending_approvals_added = []
 
@@ -12570,6 +12098,15 @@ def finish_meeting_and_execute_tasks(body):
         if prio not in ("HIGH", "MEDIUM", "LOW"):
             prio = "HIGH"
         risk = str(raw_item.get("riskLevel") or "INTERNAL_SAFE").strip().upper()
+        dup = hq_team.find_duplicate(title, dept, tb)
+        if dup:
+            skipped.append(f"{title} (sama dengan '{dup.get('title')}' [{dup.get('status')}])")
+            continue
+        if body.get("auto"):
+            quota = dept_quota_status(dept, tb)
+            if not quota["open"]:
+                skipped.append(f"{title} ({dept}: {quota['reason']})")
+                continue
         tid = f"task_mtg_{int(time.time() * 1000)}_{idx_a}"
 
         is_safe = (risk != "NEEDS_CEO_APPROVAL")
@@ -12650,6 +12187,7 @@ def finish_meeting_and_execute_tasks(body):
         "ok": True,
         "meetingSummary": meeting_summary,
         "createdTasks": created_tasks,
+        "skippedTasks": skipped,
         "queuedCount": len(queued_for_bg),
         "approvalCount": len(pending_approvals_added),
         "taskboard": load_taskboard(),
@@ -12788,7 +12326,11 @@ def create_social_week_plan(start_date=None):
     reel_ids = {t["id"] for t in reel_ok}
     now_str = time.strftime("%Y-%m-%d %H:%M:%S WITA")
     tasks, cal_lines = [], ["| Tanggal | Format | Sudut | Metrik | Jam |", "|---|---|---|---|---|"]
+    quota = dept_quota_status("SOCIAL")
+    remaining = max(0, quota["target"] - quota["passed"])
     for i, day in enumerate(plan["days"][:7]):
+        if len(tasks) >= remaining:
+            break
         d_iso = str(day.get("date") or "").strip()
         if d_iso not in valid_dates or d_iso in queue_dates:
             continue
@@ -12806,7 +12348,7 @@ def create_social_week_plan(start_date=None):
             "id": f"task_week_{d_iso}_{int(time.time() * 1000)}_{i}",
             "title": f"Konten {_DAY_ID[valid_dates[d_iso].weekday()]} {d_iso}: {angle}"[:110],
             "dept": "SOCIAL", "agentId": int(mgr["id"]), "agentName": mgr["name"], "agentRole": mgr["role"],
-            "taskType": "meeting_action_item", "priority": "HIGH", "status": "TODO",
+            "taskType": "meeting_action_item", "priority": "HIGH", "status": "TODO", "picId": 1 if fmt == "reel" else 2,
             "detail": f"Rencana Konten 7 Hari ({now_str}) — mengejar metrik {metric}.",
             "instruction": f"KONTEN TAYANG {post_time} — sudut: {angle}. Metrik: {metric}.\n{how}\nHasil = file siap unggah di antrean Siap Posting, bukan rencana.",
             "artifactFile": "", "updatedAt": now_str, "dueDate": d_iso,
@@ -12832,7 +12374,7 @@ def social_week_plan_due():
     soon = {(datetime.now() + timedelta(days=i)).date().isoformat() for i in range(1, 4)}
     covered = {str(x.get("postDate") or "") for x in load_content_queue() if x.get("status") == "SIAP_POSTING"}
     pending = any(str(t.get("dept") or "").upper() == "SOCIAL" and t.get("status") in ("TODO", "IN_PROGRESS") and t.get("dueDate") for t in load_taskboard())
-    return not pending and not soon.issubset(covered)
+    return not pending and not soon.issubset(covered) and dept_quota_status("SOCIAL")["open"]
 
 
 AUTO_MEETING_STATE_FILE = os.path.join(CONFIG_DIR, "auto_meeting_state.json")
@@ -12849,17 +12391,13 @@ def _load_auto_meeting_state():
 
 
 def auto_meeting_due(cfg, tb):
-    """Rapat koordinasi diadakan sekali di awal hari kerja, lalu lagi bila semua tim kosong dan jeda minimum sudah lewat."""
+    """Rapat koordinasi diadakan sekali di awal hari kerja. Tim yang kosong mengikuti kuota mingguan, bukan rapat lagi."""
     if not cfg.get("autoMeeting", True):
         return False
     st = _load_auto_meeting_state()
     if st.get("lastDate") != time.strftime("%Y-%m-%d"):
         return True
-    has_active = any(str(t.get("status") or "").upper() in ("TODO", "IN_PROGRESS") for t in tb)
-    with _AUTO_DEPT_STATE_LOCK:
-        depts_busy = bool(_AUTO_DEPT_RUNNING)
-    interval = max(30, int(cfg.get("autoMeetingIntervalMinutes") or 120)) * 60
-    return (not has_active) and (not depts_busy) and (time.time() - float(st.get("lastTs") or 0)) >= interval
+    return False
 
 
 def run_auto_coordination_meeting():
@@ -12904,9 +12442,14 @@ def run_auto_coordination_meeting():
             week_res = create_social_week_plan() if social_week_plan_due() else None
             if week_res and not week_res.get("ok"):
                 print(f"[auto-meeting] rencana konten 7 hari gagal: {week_res.get('error')}", flush=True)
-            proposal_depts = [d for d in DEPT_SQUADS if not (d == "SOCIAL" and week_res and week_res.get("ok"))]
+            # Social bekerja dari kalender, pekerjaan rutin dibuat sistem; rapat hanya untuk tim yang kuotanya terbuka.
+            proposal_depts = [d for d in DEPT_SQUADS if d != "SOCIAL" and dept_quota_status(d, tb)["open"]
+                              and not hq_team.routine_due(d, load_performance_log(), tb)]
             proposals = [f.result() for f in [pool.submit(_proposal, d) for d in proposal_depts]]
 
+        if not proposals:
+            print("[auto-meeting] dilewati: semua tim sudah punya pekerjaan atau kuota minggu ini penuh.", flush=True)
+            return {"ok": True, "createdTasks": [], "queuedCount": 0, "skipped": True}
         history = [{
             "sender": "👑 Raka (GM)",
             "text": (
@@ -12917,7 +12460,7 @@ def run_auto_coordination_meeting():
         }] + [{"sender": f"{mgr['name']} ({dept})", "text": text[:900]} for dept, mgr, text in proposals if text]
         participants = [{"id": int(m["id"]), "name": m["name"], "role": m["role"], "room": d} for d, m, _ in proposals]
         res = finish_meeting_and_execute_tasks({
-            "meetingTitle": f"Rapat Koordinasi Otomatis {time.strftime('%d %b %H:%M')}",
+            "meetingTitle": f"Rapat Koordinasi Otomatis {time.strftime('%d %b %H:%M')}", "auto": True,
             "history": history,
             "participants": participants,
         })
@@ -12932,7 +12475,7 @@ def run_auto_coordination_meeting():
         _AUTO_MEETING_LOCK.release()
 
 
-# ===== Ekosistem target: rapat diskusi 2 putaran, rencana bulanan/mingguan, pemantau laju & rapat darurat =====
+# ===== Ekosistem target: rapat 1 putaran, rencana bulanan/mingguan, pemantau laju & rapat darurat =====
 TARGET_PLAN_FILE = os.path.join(CONFIG_DIR, "target_plan.json")
 
 
@@ -12999,7 +12542,7 @@ def target_meeting_due(cfg):
     if plan.get("weekKey") != week:
         return "mingguan", f"awal minggu {week}"
     last_esc = float(plan.get("lastEscalationTs") or plan.get("createdTs") or 0)
-    if time.time() - last_esc >= 24 * 3600:
+    if time.time() - last_esc >= 72 * 3600:
         pace = target_pace_status()
         if pace["behind"]:
             return "darurat", "target tertinggal: " + "; ".join(pace["behind"])
@@ -13022,7 +12565,7 @@ def _week_review_text():
 
 
 def run_target_meeting(kind="bulanan", reason=""):
-    """Rapat target: putaran 1 tiap manajer mengusulkan kontribusi & permintaan ke dept lain, putaran 2 saling menanggapi,
+    """Rapat target: tiap lead mengusulkan satu kontribusi & permintaan ke dept lain,
     lalu GM (playbook strategi) memutuskan rencana + target mingguan per dept, dan notulis membuat tugas bertanggal."""
     import concurrent.futures
     if not _AUTO_MEETING_LOCK.acquire(blocking=False):
@@ -13042,30 +12585,21 @@ def run_target_meeting(kind="bulanan", reason=""):
         review = _week_review_text() if kind in ("mingguan", "darurat") else ""
         context = f"JENIS RAPAT: {label}. ALASAN: {reason}\n{targets_block}\n{prev_plan}\n{review}".strip()
 
-        def _speak(dept, round_no, transcript=""):
+        def _speak(dept):
             mgr = DEPT_SQUADS[dept]["manager"]
             mid, ep, key = _resolve_agent_model_creds(int(mgr["id"]))
-            if round_no == 1:
-                sys_p = (
-                    f"Kamu {mgr['name']} ({mgr['role']}) di rapat target perusahaan. Usulkan kontribusi timmu untuk mencapai target: "
-                    "maksimal 2 tugas dengan OUTPUT JADI (konten/file/draf, bukan rencana) dan metrik yang dikejar. Bila timmu butuh hasil dari "
-                    "departemen lain, tulis baris 'PERMINTAAN → <DEPT>: <apa yang dibutuhkan dan kapan>'. Maksimal 120 kata."
-                )
-                prompt = context
-            else:
-                sys_p = (
-                    f"Kamu {mgr['name']} ({mgr['role']}). Baca usulan semua manajer. Tanggapi singkat: setujui/koreksi usulan yang terkait timmu, "
-                    "jawab setiap PERMINTAAN yang ditujukan ke timmu (sanggup/tidak + kapan), lalu FINALKAN maksimal 2 tugas timmu. Maksimal 120 kata."
-                )
-                prompt = f"{context}\n\nUSULAN PUTARAN 1:\n{transcript}"
+            sys_p = (
+                f"Kamu {mgr['name']} ({mgr['role']}) di rapat target perusahaan. Usulkan kontribusi timmu untuk mencapai target: "
+                "maksimal 1 tugas dengan OUTPUT JADI (konten/file/draf, bukan rencana) dan metrik yang dikejar. Bila timmu butuh hasil dari "
+                "departemen lain, tulis baris 'PERMINTAAN → <DEPT>: <apa yang dibutuhkan dan kapan>'. Maksimal 80 kata."
+            )
+            prompt = context
             text, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], prompt, live_mcp_ctx="", agent_id=int(mgr["id"]), room=dept, agent_name=f"{mgr['name']} ({label})")
             return dept, mgr, str(text or "").strip()
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
-            round1 = [f.result() for f in [pool.submit(_speak, d, 1) for d in DEPT_SQUADS]]
-            r1_text = "\n".join(f"[{d}] {m['name']}: {t[:700]}" for d, m, t in round1 if t)
-            round2 = [f.result() for f in [pool.submit(_speak, d, 2, r1_text) for d in DEPT_SQUADS]]
-        r2_text = "\n".join(f"[{d}] {m['name']}: {t[:700]}" for d, m, t in round2 if t)
+            round1 = [f.result() for f in [pool.submit(_speak, d) for d in DEPT_SQUADS]]
+        r1_text = "\n".join(f"[{d}] {m['name']}: {t[:700]}" for d, m, t in round1 if t)
 
         mid, ep, key = _resolve_agent_model_creds(10)
         gm_sys = (
@@ -13074,7 +12608,7 @@ def run_target_meeting(kind="bulanan", reason=""):
             '"THEMES":"...","GROWTH":"...","ADMIN":"...","ENGINEERING":"...","FINANCE":"..."},"decision":"keputusan GM untuk notulis: tugas mana yang dikerjakan duluan"}\n\n'
             f"PLAYBOOK:\n{playbook}"
         )
-        gm_raw, _ = run_agent_llm_unified(mid, ep, key, gm_sys, [], f"{context}\n\nPUTARAN 1:\n{r1_text}\n\nPUTARAN 2:\n{r2_text}",
+        gm_raw, _ = run_agent_llm_unified(mid, ep, key, gm_sys, [], f"{context}\n\nUSULAN LEAD:\n{r1_text}",
                                           live_mcp_ctx="", agent_id=10, room="TOWNHALL", agent_name=f"Raka ({label})")
         gm = _extract_json_block(gm_raw)
         if not isinstance(gm, dict) or not gm.get("summary"):
@@ -13099,17 +12633,16 @@ def run_target_meeting(kind="bulanan", reason=""):
 
         history = (
             [{"sender": "👑 Raka (GM)", "text": f"{label}. {reason}\n{targets_block}"}]
-            + [{"sender": f"{m['name']} ({d}) — putaran 1", "text": t[:900]} for d, m, t in round1 if t]
-            + [{"sender": f"{m['name']} ({d}) — putaran 2", "text": t[:900]} for d, m, t in round2 if t]
+            + [{"sender": f"{m['name']} ({d})", "text": t[:900]} for d, m, t in round1 if t]
             + [{"sender": "👑 Raka (GM) — keputusan", "text": f"{gm['summary']}\n{gm.get('decision', '')}\nTarget mingguan: {json.dumps(plan['weeklyTargets'], ensure_ascii=False)}"}]
         )
         participants = [{"id": int(m["id"]), "name": m["name"], "role": m["role"], "room": d} for d, m, _ in round1]
-        res = finish_meeting_and_execute_tasks({"meetingTitle": f"{label} {time.strftime('%d %b %H:%M')}", "history": history, "participants": participants})
+        res = finish_meeting_and_execute_tasks({"meetingTitle": f"{label} {time.strftime('%d %b %H:%M')}", "history": history, "participants": participants, "auto": True})
         notulen = (
             f"# {label} — {time.strftime('%Y-%m-%d %H:%M')} WITA\n\n**Alasan:** {reason}\n\n## Keputusan GM\n{gm['summary']}\n\n{gm.get('decision', '')}\n\n"
             "## Target mingguan per departemen\n" + "\n".join(f"- **{k}**: {v}" for k, v in plan["weeklyTargets"].items())
             + "\n\n## Tugas yang dibuat\n" + "\n".join(f"- [{t.get('dept')}] {t.get('title')}" + (f" (diminta {t['requestedBy']})" if t.get("requestedBy") else "") for t in (res.get("createdTasks") or []))
-            + f"\n\n## Diskusi putaran 1\n{r1_text}\n\n## Diskusi putaran 2\n{r2_text}\n"
+            + f"\n\n## Usulan lead\n{r1_text}\n"
         )
         save_output_file({"title": f"Notulen {label} {time.strftime('%d %b %Y')}", "format": "md",
                           "purpose": "Keputusan rapat, target mingguan tiap departemen, dan tugas yang dibuat otomatis.", "content": notulen},
@@ -13144,6 +12677,31 @@ def run_autonomous_department_self_plan(dept_key):
     try:
         if check_daily_token_budget().get("exceeded"):
             return
+        if not dept_quota_status(dept)["open"]:
+            return
+        if dept == "SOCIAL":
+            # Social hanya bekerja dari kalender 7 hari.
+            if social_week_plan_due():
+                create_social_week_plan()
+            return
+        perf_log = load_performance_log()
+        routine = hq_team.routine_due(dept, perf_log, load_taskboard())
+        if routine:
+            pic, r_title, r_instr = routine
+            now_str = time.strftime("%Y-%m-%d %H:%M:%S WITA")
+            task_obj = {
+                "id": f"task_rutin_{dept.lower()}_{int(time.time() * 1000)}", "title": r_title, "dept": dept, "agentId": aid, "agentName": aname,
+                "agentRole": arole, "picId": pic["id"], "picName": pic["name"], "taskType": "meeting_action_item", "priority": "HIGH",
+                "status": "IN_PROGRESS", "detail": f"Pekerjaan wajib minggu ini ({pic['name']}).", "instruction": r_instr, "artifactFile": "", "updatedAt": now_str,
+            }
+            with TASKBOARD_LOCK:
+                save_taskboard([task_obj] + load_taskboard())
+            _execute_single_department_project(task_obj, 1, 1)
+            return
+        open_makers = hq_team.underfilled_makers(dept, perf_log)
+        if not open_makers:
+            return
+        pic_next = max(open_makers, key=lambda m: m["kpi"]["target"] - hq_team.delivered_by_pic(perf_log).get(m["id"], 0))
         world_now = load_world_state()
         if world_now.get("officeOff"):
             return
@@ -13175,12 +12733,11 @@ def run_autonomous_department_self_plan(dept_key):
             "1. Tanpa menunggu perintah CEO, baca roadmap & catatan Memory Obsidian departemenmu di bawah.\n"
             "2. Rancang TEPAT 1 tugas operasional lanjutan yang BARU, konkret, dan TIDAK mengulang tugas yang sudah DONE. "
             "Pilih tugas yang paling mungkin menggerakkan angka TARGET BISNIS di bawah, dan tulis di instruksi metrik mana yang dikejar dan bagaimana hasilnya dipakai.\n"
-            "3. Definisi selesai = ada OUTPUT jadi, bukan rencana: SOCIAL = paket slide (POST_PACKAGE) atau video Reels (REEL_REQUEST); "
-            "THEMES = draf tema terkirim (THEME_DRAFT); GROWTH, ADMIN, ENGINEERING, FINANCE = file siap pakai (OUTPUT_FILE) seperti artikel utuh, "
-            "template pesan siap kirim, laporan dengan angka live, atau CSV. Ikuti skill departemenmu untuk pembagian output per staf.\n"
+            f"3. Tugas ini dikerjakan SATU orang: {pic_next['name']} ({pic_next['role']}). Hasilnya: {pic_next['output']}. Satu tugas = satu hasil jadi, "
+            "bisa diselesaikan hanya dengan tool yang tersedia (baca data live, simpan hasil). Jangan meminta akses yang tidak ada.\n"
             "4. Untuk tugas berisiko produksi live di luar Draft atau pengeluaran dana, jangan dipilih (pilih kerja internal aman).\n"
             "BALAS HANYA DENGAN JSON VALID:\n"
-            '{"status":"CREATE_TASK"|"IDLE","title":"Judul task baru yang spesifik & belum pernah dikerjakan","instruction":"Instruksi kerja konkret untuk tim staf departemenmu","priority":"HIGH"|"MEDIUM"}'
+            '{"status":"CREATE_TASK"|"IDLE","title":"Judul task baru yang spesifik & belum pernah dikerjakan","instruction":"Instruksi kerja konkret dan ukuran selesai","priority":"HIGH"|"MEDIUM"}'
         )
         user_prompt = (
             f"DEPARTEMEN: {dept}\n"
@@ -13189,7 +12746,7 @@ def run_autonomous_department_self_plan(dept_key):
             + f"\n\n{build_business_targets_block()}"
             + f"\n{target_plan_context(dept)}"
             + f"\n\nMEMORI & ROADMAP DEPARTEMEN:\n{obs_ctx[:2600]}\n\n"
-            "Tentukan 1 task lanjutan paling berdampak untuk langsung dieksekusi oleh staf departemenmu sekarang."
+            f"Tentukan 1 tugas paling berdampak untuk {pic_next['name']}. Bila tidak ada yang benar-benar perlu, balas status IDLE."
         )
         raw_plan, _ = run_agent_llm_unified(
             mid, ep, key, sys_prompt, [], user_prompt,
@@ -13201,6 +12758,10 @@ def run_autonomous_department_self_plan(dept_key):
 
         new_title = str(plan.get("title")).strip()[:110]
         new_instr = str(plan.get("instruction") or new_title).strip()
+        dup = hq_team.find_duplicate(new_title, dept, load_taskboard())
+        if dup:
+            print(f"[auto-plan] {dept} '{new_title[:60]}' ditolak: mengulang '{str(dup.get('title'))[:60]}' [{dup.get('status')}]", flush=True)
+            return
         prio = str(plan.get("priority") or "HIGH").strip().upper()
         if prio not in ("HIGH", "MEDIUM", "LOW"):
             prio = "HIGH"
@@ -13216,7 +12777,9 @@ def run_autonomous_department_self_plan(dept_key):
             "taskType": "meeting_action_item",
             "priority": prio,
             "status": "IN_PROGRESS",
-            "detail": f"[Otonom Dept {dept}] {aname} merencanakan & memulai eksekusi bersama tim staf pada {now_str}.",
+            "picId": pic_next["id"],
+            "picName": pic_next["name"],
+            "detail": f"[Otonom {dept}] {aname} merencanakan; {pic_next['name']} mengerjakan sejak {now_str}.",
             "instruction": new_instr,
             "artifactFile": "",
             "updatedAt": now_str,
@@ -13224,9 +12787,9 @@ def run_autonomous_department_self_plan(dept_key):
         with TASKBOARD_LOCK:
             tb_now = load_taskboard()
             tb_now.insert(0, task_obj)
-            save_taskboard(tb_now[:45])
+            save_taskboard(tb_now)
 
-        bump_world_chat_version(toast_msg=f"🧠 [{dept}] {aname} otomatis membuat task baru & menggerakkan staf: {new_title[:60]}")
+        bump_world_chat_version(toast_msg=f"🧠 [{dept}] tugas baru untuk {pic_next['name']}: {new_title[:60]}")
         # Immediately run the full 3-Phase Manager -> Autonomous Tool-Enabled Staff -> Manager QA workflow!
         _execute_single_department_project(task_obj, 1, 1)
     except Exception as plan_err:
@@ -13313,6 +12876,8 @@ def _run_gm_autopilot_background_loop():
                                         is_busy = cand in _AUTO_DEPT_RUNNING
                                         last_ts = float(_AUTO_DEPT_LAST_RUN.get(cand) or 0)
                                     d_lock = _DEPT_EXEC_LOCKS.get(cand)
+                                    if not dept_quota_status(cand)["open"]:
+                                        continue
                                     if not is_busy and (not d_lock or not d_lock.locked()) and (now_ts - last_ts) >= cooldown_sec:
                                         picked_dept = cand
                                         rot_idx = (rot_idx + offset + 1) % len(_AUTO_DEPT_ROTATION)
@@ -13542,6 +13107,10 @@ def build_executive_daily_report_text():
     hit_pct = float(u_sum.get("cacheHitPct") or 0)
     bad_models = [k for k, v in mh.items() if isinstance(v, dict) and v.get("ok") is False]
 
+    board = build_performance_scoreboard(with_business=False)
+    perf_lines = "\n".join(f"• {r['name']}: {r['done']}/{r['target']} {r['status']}" + (f" · {r['waitingCeo']} menunggu CEO" if r["waitingCeo"] else "")
+                           for r in board["rows"] if r["scope"] == "pic")
+
     return (
         f"🏢 *LAPORAN HARIAN — {comp_name}*\n"
         f"🕒 {clk['dateStr']} · {clk['hhmm']} {clk['tzLabel']} ({clk['phaseLabel']})\n\n"
@@ -13550,6 +13119,7 @@ def build_executive_daily_report_text():
         f"• Task Berjalan / Antre: *{len(inprog_tasks)}*\n"
         f"• Handoff Lintas-Dept: *{len(handoffs)}*\n"
         f"• Menunggu ACC CEO: *{len(pending_apvs)}*\n\n"
+        f"🎯 *Kinerja Minggu Ini ({board['summary']['done']}/{board['summary']['target']} hasil lulus QA)*\n{perf_lines}\n\n"
         f"⚡ *Pemakaian AI Hari Ini*\n"
         f"• Total Request: *{calls}* | Token: *{tot_tok:,}*\n"
         f"• Cached Tokens: *{cached_tok:,}* ({hit_pct:.1f}%)\n"
@@ -14018,6 +13588,78 @@ def run_office_housekeeping(force=False, archive_after_days=30, max_note_lines=1
     return {"ok": True, "skipped": False, "housekeeping": get_housekeeping_status()}
 
 
+TEAM_RELEASE = "tim-inti-11"
+TEAM_RELEASE_FILE = os.path.join(CONFIG_DIR, "team_release.json")
+
+
+def apply_team_release():
+    """Sekali jalan saat server pertama kali memakai Tim Inti: formasi lama ditutup rapi. Tidak ada yang dihapus —
+    tugas lama pindah ke taskboard_archive.json, hasil lama berstatus ARSIP, catatan gagal pindah ke memory/arsip/."""
+    try:
+        with open(TEAM_RELEASE_FILE, "r", encoding="utf-8") as f:
+            if json.load(f).get("release") == TEAM_RELEASE:
+                return None
+    except (FileNotFoundError, ValueError):
+        pass
+    done = {"release": TEAM_RELEASE, "appliedAt": time.strftime("%Y-%m-%d %H:%M:%S")}
+    apply_roster_template("inti")
+
+    with AUTOPILOT_LOCK:
+        cfg = load_autopilot_config()
+        cfg.update(intervalMinutes=240, maxDailyRuns=2, deptCooldownMinutes=120, maxConcurrentDepts=2, gmAgentId=hq_team.GM_ID,
+                   gmAgentName=hq_team.GM["name"], gmAgentRole=hq_team.GM["role"])
+        _save_autopilot_config_unlocked(cfg)
+
+    with TASKBOARD_LOCK:
+        tb = load_taskboard()
+        if tb:
+            old = []
+            if os.path.exists(TASKBOARD_ARCHIVE_FILE):
+                with open(TASKBOARD_ARCHIVE_FILE, "r", encoding="utf-8") as f:
+                    old = json.load(f) or []
+            with open(TASKBOARD_ARCHIVE_FILE, "w", encoding="utf-8") as f:
+                json.dump(([{**t, "closedBy": TEAM_RELEASE} for t in tb] + old)[:500], f, indent=2, ensure_ascii=False)
+            save_taskboard([])
+        done["tasksArchived"] = len(tb)
+
+    with CONTENT_QUEUE_LOCK:
+        q, kept, parked = load_content_queue(), {}, 0
+        for it in q:
+            if it.get("status") != "SIAP_DIPAKAI":
+                continue
+            d = str(it.get("dept") or "")
+            kept[d] = kept.get(d, 0) + 1
+            if kept[d] > 3:
+                it["status"], it["ceoNote"] = "ARSIP", "Dirapikan saat pindah ke Tim Inti; tiga hasil terbaru tiap tim tetap di meja CEO."
+                parked += 1
+        save_content_queue(q)
+        done["outputsParked"] = parked
+
+    moved = 0
+    vault = get_active_memory_dir()
+    for fn in sorted(os.listdir(vault)) if os.path.isdir(vault) else []:
+        if fn != "00-INDEX.md" and not re.fullmatch(r"DEPT-[A-Z]+\.md", fn):
+            continue
+        path = os.path.join(vault, fn)
+        with open(path, "r", encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        bad = [ln for ln in lines if ln.startswith("- ") and "BELUM LULUS" in ln]
+        if bad:
+            _archive_memory_bullets(fn[:-3], "Belum lulus QA (tim lama)", bad)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("\n".join(ln for ln in lines if ln not in bad).rstrip() + "\n")
+            moved += len(bad)
+    done["memoryNotesMoved"] = moved
+
+    deliv = load_agent_deliverables()
+    save_agent_deliverables({k: v for k, v in deliv.items() if k.isdigit() and int(k) in hq_team.TEAM_BY_ID})
+    update_world_state({"inTownHallMeeting": False, "replaceAgentWorkStates": {str(m["id"]): "WORKING" for m in hq_team.TEAM}})
+    with open(TEAM_RELEASE_FILE, "w", encoding="utf-8") as f:
+        json.dump(done, f, indent=2)
+    print(f"[team-release] {done}", flush=True)
+    return done
+
+
 def create_hq_server(host=None, port=None, start_heartbeat=True):
     try:
         ensure_obsidian_vault_seeded()
@@ -14032,6 +13674,7 @@ def create_hq_server(host=None, port=None, start_heartbeat=True):
         sync_office_schedule_state(force=False)
     except Exception:
         pass
+    apply_team_release()
     _init_cfg = load_saved_config()
     if _init_cfg.get("agy_verified"):
         AGY_AUTH_SESSION["verified"] = True

@@ -2,7 +2,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY server.py index.html three.min.js .env.example ./
+COPY server.py hq_team.py index.html three.min.js .env.example ./
 COPY config/company_profile.example.json ./config/company_profile.example.json
 
 RUN mkdir -p /app/config /app/memory /app/skills /app/reports /app/daily-content /app/uploads

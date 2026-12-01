@@ -316,7 +316,7 @@
           </div>
           <div class="leading-tight min-w-0">
             <div id="sidebar-brand-name" class="font-semibold text-sm text-white tracking-tight truncate">AI Virtual HQ</div>
-            <div id="sidebar-brand-sub" class="text-[10px] text-slate-400 truncate">35 AI Workforce</div>
+            <div id="sidebar-brand-sub" class="text-[10px] text-slate-400 truncate">11 Staf AI</div>
           </div>
         </div>
         <button onclick="toggleSidebar()" title="Sembunyikan Panel Kiri" class="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center text-xs transition cursor-pointer shrink-0">
@@ -351,6 +351,10 @@
           <span>Ringkasan CEO</span>
           <span id="sidebar-attention-badge" class="hidden px-1.5 py-0.5 rounded-md bg-amber-500/30 border border-amber-400/40 text-[9.5px] text-amber-100 font-bold leading-none" title="Menunggu keputusan Anda">0</span>
         </a>
+        <a href="#" onclick="openPerformanceModal(); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-white/5 hover:text-white transition">
+          <span>Kinerja Tim</span>
+          <span id="sidebar-performance-badge" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-300 font-mono leading-none" title="Hasil lulus QA minggu ini / target">–</span>
+        </a>
         <div class="px-2.5 pt-2 pb-0.5 text-[9.5px] uppercase tracking-wider text-slate-500">Kerja</div>
         <a href="#" onclick="selectRoom('ALL')" id="nav-dashboard" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/10 text-white font-medium">
           <span>Kampus HQ</span>
@@ -379,7 +383,7 @@
         <div class="px-2.5 pt-2 pb-0.5 text-[9.5px] uppercase tracking-wider text-slate-500">Pengaturan</div>
         <a href="#" onclick="switchView('table')" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
           <span>Kelola Tim</span>
-          <span id="sidebar-team-count" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-300 font-mono leading-none">35/35</span>
+          <span id="sidebar-team-count" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-300 font-mono leading-none">11/11</span>
         </a>
         <a href="#" onclick="openExpandHqModal()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
           <span>Tambah Gedung</span>
@@ -405,7 +409,7 @@
     <!-- Staff Directory List -->
     <div class="flex-1 flex flex-col min-h-0 px-3 pt-2 border-t border-white/5">
       <div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-500 uppercase mb-1.5 px-1">
-        <span id="sidebar-room-filter-label">SEMUA RUANGAN (35)</span>
+        <span id="sidebar-room-filter-label">SEMUA RUANGAN (11)</span>
         <button onclick="openHireModal()" class="text-slate-400 hover:text-white lowercase font-normal cursor-pointer">+ rekrut</button>
       </div>
       <div id="sidebar-agents-list" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
@@ -529,7 +533,7 @@
       <div class="max-w-5xl w-full mx-auto space-y-4 mt-12">
         <div class="flex items-center justify-between">
           <div>
-            <h2 id="hq-table-title" class="text-xl font-bold text-white">Daftar 35 Karyawan AI (Kompleks 4 Gedung · 6 Departemen)</h2>
+            <h2 id="hq-table-title" class="text-xl font-bold text-white">Daftar 11 Karyawan AI (Kompleks 4 Gedung · 6 Departemen)</h2>
             <p id="hq-table-subtitle" class="text-xs text-slate-400">Universal 3D AI Virtual HQ · Terhubung ke Multi-Provider LLM &amp; Multi-Remote MCP</p>
           </div>
           <button onclick="switchView('3d')" class="px-4 py-2 rounded-lg bg-[#C9A227] text-slate-950 text-xs font-bold cursor-pointer">
@@ -633,7 +637,7 @@
           </div>
           <div class="p-3.5 rounded-xl bg-[#1c1c28] border border-emerald-500/30">
             <div class="text-[10.5px] text-slate-400 uppercase">Produktivitas Tim AI</div>
-            <div id="kpi-workforce-total" class="text-2xl font-extrabold text-emerald-400 mt-1">35 / 35</div>
+            <div id="kpi-workforce-total" class="text-2xl font-extrabold text-emerald-400 mt-1">11 / 11</div>
             <div id="kpi-workforce-sub" class="text-[10.5px] text-emerald-300 mt-0.5">● 6 Departemen · 4 Gedung Kampus</div>
           </div>
           <div class="p-3.5 rounded-xl bg-[#1c1c28] border border-sky-500/30">
@@ -897,7 +901,7 @@
         <div>
           <div class="flex items-center gap-2">
             <span>📁</span>
-            <h3 id="res-modal-title" class="font-bold text-sm text-white">Pusat Hasil Pekerjaan Departemen & Laporan Penuh (35 Karyawan AI)</h3>
+            <h3 id="res-modal-title" class="font-bold text-sm text-white">Pusat Hasil Pekerjaan Departemen & Laporan Penuh</h3>
           </div>
           <p id="res-modal-sub" class="text-[11px] text-slate-400 mt-0.5 font-mono">
             Filter berdasarkan Departemen atau lihat seluruh laporan nyata hasil kerja tim AI.
@@ -954,6 +958,19 @@
     </div>
   </div>
 
+  <div id="modal-performance" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-4xl rounded-2xl bg-[#191923] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-[#14141d]">
+        <div>
+          <h3 class="font-bold text-sm text-white">Kinerja Tim</h3>
+          <p id="performance-sub" class="text-[11px] text-slate-400 mt-0.5">Dihitung dari hasil yang lulus QA dan keputusan Anda, bukan dari laporan staf.</p>
+        </div>
+        <button onclick="closeModals()" class="text-slate-400 hover:text-white text-sm cursor-pointer px-1" aria-label="Tutup">✕</button>
+      </div>
+      <div id="performance-body" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs text-slate-200"></div>
+    </div>
+  </div>
+
   <div id="modal-finance" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
     <div class="w-full max-w-5xl rounded-2xl bg-[#191923] border border-amber-500/40 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
       <div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between bg-[#14141d]">
@@ -961,7 +978,7 @@
           <div class="flex items-center gap-2">
             <span>💰</span>
             <h3 class="font-bold text-sm text-white">Departemen 6 Keuangan — Analisis Arus Kas, OPEX, Margin & Anti-Rugi (BEP)</h3>
-            <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-mono">⭐ Mgr Tika · Nanda · Reza · Sinta</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-mono">Tika</span>
           </div>
           <p class="text-[11px] text-slate-400 mt-0.5">Pos OPEX diisi CEO; harga paket, kupon aktif, dan potongan harga mitra dibaca live dari luxvite.id lewat MCP</p>
         </div>
@@ -1350,7 +1367,7 @@
                 <span id="company-profile-status-pill" class="px-2 py-0.5 rounded-full bg-slate-500/20 text-slate-300 border border-white/10 text-[10px] font-mono">Memuat...</span>
               </div>
               <p class="text-[10.5px] text-slate-400 mt-0.5">
-                Ubah nama perusahaan, industri, website, dan brief bisnis di sini — seluruh 35 Karyawan AI &amp; branding 3D HQ otomatis menyesuaikan.
+                Ubah nama perusahaan, industri, website, dan brief bisnis di sini — seluruh karyawan AI &amp; branding 3D HQ otomatis menyesuaikan.
               </p>
             </div>
             <button id="btn-toggle-company-form" onclick="toggleCompanyProfileForm()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-amber-200 border border-amber-500/35 text-[10.5px] font-bold cursor-pointer shrink-0">
@@ -1395,7 +1412,7 @@
             </div>
 
             <div>
-              <label class="block text-[10px] text-amber-300 font-semibold mb-1">Brief Bisnis, Produk Utama &amp; SOP Umum (Otomatis Dibaca 35 Karyawan AI):</label>
+              <label class="block text-[10px] text-amber-300 font-semibold mb-1">Brief Bisnis, Produk Utama &amp; SOP Umum (Otomatis Dibaca Semua Karyawan AI):</label>
               <textarea id="cp-brief" rows="3" placeholder="Jelaskan produk utama, target market, gaya komunikasi, dan fokus bisnis perusahaan Anda..." class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]"></textarea>
             </div>
 
@@ -1433,7 +1450,7 @@
                 <span id="roster-template-badge" class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-200 border border-purple-500/30 text-[10px] font-mono">Memuat...</span>
               </div>
               <p class="text-[10.5px] text-slate-400 mt-0.5">
-                Pilih template jumlah staf sesuai kebutuhan bisnis Anda, atau susun mandiri lewat tombol Rekrut / Kelola Tim / HQ Architect.
+                Satu orang memegang satu jenis hasil dan satu target mingguan. Staf tambahan lewat Rekrut hanya untuk diskusi; tugas otomatis tetap dikerjakan Tim Inti.
               </p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -1446,26 +1463,11 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <button type="button" id="tpl-btn-starter" onclick="applyRosterTemplateUI('starter')" class="text-left p-2.5 rounded-lg bg-[#181824] hover:bg-white/10 border border-white/10 transition cursor-pointer">
-              <div class="text-[11px] font-semibold text-white">Starter Core</div>
-              <div class="text-[10px] text-amber-300 font-mono">3 Staf · Default</div>
-              <div class="text-[9.5px] text-slate-400 mt-0.5">GM, Finance, Admin/Ops</div>
-            </button>
-            <button type="button" id="tpl-btn-growth" onclick="applyRosterTemplateUI('growth')" class="text-left p-2.5 rounded-lg bg-[#181824] hover:bg-white/10 border border-white/10 transition cursor-pointer">
-              <div class="text-[11px] font-semibold text-white">Growth &amp; Konten</div>
-              <div class="text-[10px] text-emerald-300 font-mono">8 Staf</div>
-              <div class="text-[9.5px] text-slate-400 mt-0.5">+ Social, Video, Sales, CS</div>
-            </button>
-            <button type="button" id="tpl-btn-tech" onclick="applyRosterTemplateUI('tech')" class="text-left p-2.5 rounded-lg bg-[#181824] hover:bg-white/10 border border-white/10 transition cursor-pointer">
-              <div class="text-[11px] font-semibold text-white">Tech / Agency</div>
-              <div class="text-[10px] text-sky-300 font-mono">15 Staf</div>
-              <div class="text-[9.5px] text-slate-400 mt-0.5">+ Eng, UI/UX, QA, DevOps</div>
-            </button>
-            <button type="button" id="tpl-btn-enterprise" onclick="applyRosterTemplateUI('enterprise')" class="text-left p-2.5 rounded-lg bg-[#181824] hover:bg-white/10 border border-white/10 transition cursor-pointer">
-              <div class="text-[11px] font-semibold text-white">Full Enterprise</div>
-              <div class="text-[10px] text-purple-300 font-mono">35 Staf</div>
-              <div class="text-[9.5px] text-slate-400 mt-0.5">6 Departemen Penuh</div>
+          <div class="grid grid-cols-1 gap-2">
+            <button type="button" id="tpl-btn-inti" onclick="applyRosterTemplateUI('inti')" class="text-left p-2.5 rounded-lg bg-[#181824] hover:bg-white/10 border border-white/10 transition cursor-pointer">
+              <div class="text-[11px] font-semibold text-white">Tim Inti · 11 staf</div>
+              <div class="text-[10px] text-slate-300 mt-0.5">GM Raka · Konten: Senna, Cleo, Arka · Tema: Bima, Vino · Growth: Aldo, Tara · CS: Putri · Engineering: Arya · Keuangan: Tika</div>
+              <div class="text-[9.5px] text-slate-400 mt-0.5">Klik untuk mengembalikan nama, peran, dan staf ke susunan ini.</div>
             </button>
           </div>
         </div>
@@ -1879,7 +1881,7 @@
 
         <div class="rounded-xl bg-[#13131b] border border-white/10 p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-bold text-slate-200 uppercase tracking-wider text-[11px]">3. Atur Model &amp; API Key per Karyawan AI (35 Staf)</span>
+            <span class="font-bold text-slate-200 uppercase tracking-wider text-[11px]">3. Atur Model &amp; API Key per Karyawan AI</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <select id="bulk-model-select" class="px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-amber-500/40 text-amber-300 font-mono text-[11px] min-w-[230px] max-w-[300px] cursor-pointer"></select>
               <button onclick="applyModelToAllAgents()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer">
@@ -2562,7 +2564,7 @@
                 <option value="1000000">1M tokens / hari</option>
                 <option value="2000000">2M tokens / hari</option>
                 <option value="5000000">5M tokens / hari</option>
-                <option value="10000000">10M tokens / hari (Rekomendasi 35 Staf)</option>
+                <option value="10000000">10M tokens / hari (lebih dari cukup untuk Tim Inti)</option>
                 <option value="20000000">20M tokens / hari (Aktif Penuh)</option>
               </select>
             </div>
@@ -2593,7 +2595,7 @@
         <div class="rounded-xl bg-[#13131b] border border-white/10 p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div class="font-bold text-slate-200 text-xs">🎯 Smart Model Tiering (1-Klik Atur 35 Staf)</div>
+              <div class="font-bold text-slate-200 text-xs">🎯 Smart Model Tiering (1-Klik Atur Semua Staf)</div>
               <div class="text-[10.5px] text-slate-400">Sesuaikan tingkat model (Low / Medium / High / XHigh) berdasarkan jabatan agar tidak semua staf memakai XHigh.</div>
             </div>
             <button onclick="switchSettingsTab('USAGE')" class="px-2.5 py-1 rounded-lg bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/35 text-orange-300 font-bold text-[10.5px] cursor-pointer">
@@ -2839,15 +2841,15 @@
             <span class="text-[10px] text-emerald-300/80 font-mono">CEO cukup memantau</span>
           </div>
           <p class="text-[10.5px] text-slate-300">
-            Begitu aplikasi berjalan (Autopilot ON), tiap Kepala Departemen otomatis membaca roadmap Memory Obsidian, membuat task baru tanpa menunggu perintah CEO, mengerahkan 3 staf spesialisnya secara paralel, lalu melakukan Quality Gate.
+            Begitu aplikasi berjalan (Autopilot ON), tiap Kepala Departemen otomatis membaca roadmap Memory Obsidian, membuat task baru tanpa menunggu perintah CEO, menugaskan satu penanggung jawab, lalu melakukan Quality Gate.
           </p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <div>
               <label class="block text-[10.5px] text-slate-400 mb-1">Dept Aktif Paralel Bersamaan</label>
               <select id="ap-max-conc-depts" onchange="saveAutopilotSettings()" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-xs cursor-pointer">
-                <option value="1">1 Departemen (Hemat Token · ~4 orang kerja)</option>
-                <option value="2" selected>2 Departemen (Ideal · ~6–8 orang kerja)</option>
-                <option value="3">3 Departemen (Agresif · ~9–12 orang kerja)</option>
+                <option value="1">1 departemen (paling hemat)</option>
+                <option value="2" selected>2 departemen (disarankan)</option>
+                <option value="3">3 departemen</option>
               </select>
             </div>
             <div>
@@ -2855,9 +2857,10 @@
               <select id="ap-dept-cooldown" onchange="saveAutopilotSettings()" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-xs cursor-pointer">
                 <option value="5">5 menit (Sangat Aktif)</option>
                 <option value="10">10 menit (Aktif)</option>
-                <option value="15" selected>15 menit (Rekomendasi)</option>
+                <option value="15">15 menit</option>
                 <option value="30">30 menit (Hemat)</option>
-                <option value="60">60 menit (Santai)</option>
+                <option value="60">60 menit</option>
+                <option value="120" selected>120 menit (disarankan)</option>
               </select>
             </div>
           </div>
@@ -2940,7 +2943,7 @@
             </div>
           </div>
           <p class="text-[10px] text-slate-400">
-            Saat jam istirahat/tutup, seluruh 35 karyawan otomatis berjalan ke Gedung D (Mess) &amp; Autopilot berhenti sementara (0 token). Jika CEO menekan <b>Aktifkan</b> secara manual (lembur), jadwal otomatis menghormati keputusan CEO hingga sesi berikutnya.
+            Saat jam istirahat/tutup, seluruh karyawan otomatis berjalan ke Gedung D (Mess) &amp; Autopilot berhenti sementara (0 token). Jika CEO menekan <b>Aktifkan</b> secara manual (lembur), jadwal otomatis menghormati keputusan CEO hingga sesi berikutnya.
           </p>
         </div>
 
@@ -3045,15 +3048,15 @@
     let hoveredAgentId = null;
 
     const ROOM_CENTERS = {
-      ALL:         { x: 1.0,   y: 0.8, z: -4.0,  radius: 68.0, theta: -0.52, phi: 0.86, title: "🏘️ Kompleks Kampus Luxvite HQ (4 Gedung Terpisah · 1 Lantai · 35 Agen)" },
+      ALL:         { x: 1.0,   y: 0.8, z: -4.0,  radius: 68.0, theta: -0.52, phi: 0.86, title: "🏘️ Kompleks Kampus Luxvite HQ (4 Gedung Terpisah · 1 Lantai)" },
       CEO_OFFICE:  { x: 0.0,   y: 0.7, z: -24.5, radius: 19.5, theta: -0.45, phi: 0.82, title: "👔 Gedung C · Paviliun Eksekutif CEO (Ruang Pribadi & Briefing)" },
       TOWNHALL:    { x: 0.0,   y: 0.7, z: -2.8,  radius: 20.5, theta: -0.55, phi: 0.82, title: "🏛️ Gedung A · Ruang Rapat Utama (Town Hall · 36 Kursi)" },
-      SOCIAL:      { x: -10.0, y: 0.6, z: 5.8,   radius: 18.0, theta: -0.62, phi: 0.84, title: "📱 Gedung A · Dept 1: Social Media & Content Studio (7 Agen)" },
-      THEMES:      { x: -10.0, y: 0.6, z: -5.8,  radius: 18.5, theta: -0.62, phi: 0.84, title: "🎨 Gedung A · Dept 2: Theme Product & Builder Lab (7 Agen)" },
-      GROWTH:      { x: 10.0,  y: 0.6, z: -5.8,  radius: 18.0, theta: -0.70, phi: 0.84, title: "🤝 Gedung A · Dept 3: Growth, Ads, B2B Affiliate & SEO (7 Agen)" },
-      ADMIN:       { x: 10.0,  y: 0.6, z: 5.8,   radius: 18.0, theta: -0.68, phi: 0.84, title: "🛡️ Gedung A · Dept 4: Client Ops, Admin & CS Support (4 Agen)" },
-      ENGINEERING: { x: 33.5,  y: 0.6, z: -6.0,  radius: 20.5, theta: -0.62, phi: 0.84, title: "💻 Gedung B · Dept 5: Engineering, Coding & Server Lab (6 Agen)" },
-      FINANCE:     { x: 34.0,  y: 0.6, z: 6.2,   radius: 20.5, theta: -0.62, phi: 0.84, title: "💰 Gedung B · Dept 6: Keuangan, OPEX, Margin & Anti-Rugi (4 Agen)" },
+      SOCIAL:      { x: -10.0, y: 0.6, z: 5.8,   radius: 18.0, theta: -0.62, phi: 0.84, title: "📱 Gedung A · Dept 1: Social Media & Content Studio (3 Agen)" },
+      THEMES:      { x: -10.0, y: 0.6, z: -5.8,  radius: 18.5, theta: -0.62, phi: 0.84, title: "🎨 Gedung A · Dept 2: Theme Product & Builder Lab (2 Agen)" },
+      GROWTH:      { x: 10.0,  y: 0.6, z: -5.8,  radius: 18.0, theta: -0.70, phi: 0.84, title: "🤝 Gedung A · Dept 3: Growth, Ads, B2B Affiliate & SEO (2 Agen)" },
+      ADMIN:       { x: 10.0,  y: 0.6, z: 5.8,   radius: 18.0, theta: -0.68, phi: 0.84, title: "🛡️ Gedung A · Dept 4: Client Ops, Admin & CS Support (2 Agen)" },
+      ENGINEERING: { x: 33.5,  y: 0.6, z: -6.0,  radius: 20.5, theta: -0.62, phi: 0.84, title: "💻 Gedung B · Dept 5: Engineering, Coding & Server Lab (1 Agen)" },
+      FINANCE:     { x: 34.0,  y: 0.6, z: 6.2,   radius: 20.5, theta: -0.62, phi: 0.84, title: "💰 Gedung B · Dept 6: Keuangan, OPEX, Margin & Anti-Rugi (1 Agen)" },
       REST_MESS:   { x: -36.5, y: 0.7, z: 0.0,   radius: 31.5, theta: -0.58, phi: 0.84, title: "🛏️ Gedung D · Mess & Asrama Istirahat Karyawan (36 Tempat Tidur)" }
     };
 
@@ -3070,7 +3073,7 @@
       { key: "REST_MESS",   label: "🛏️ Gedung Mess",    accent: "amber" }
     ];
 
-    // Gedung D (Mess Barat Diperluas: X -50..-23, Z -13..+13) — 36 Cozy Single Beds (4 Baris × 9 Kasur) untuk seluruh 35+ Karyawan AI!
+    // Gedung D (Mess Barat Diperluas: X -50..-23, Z -13..+13) — 36 Cozy Single Beds (4 Baris × 9 Kasur) untuk seluruh karyawan AI
     const MESS_BEDS = [];
     [-10.2, -4.2, 4.2, 10.2].forEach(bz => {
       for (let col = 0; col < 9; col++) {
@@ -3100,294 +3103,106 @@
       { x:  3.6, y: 0, z: -21.8, rotY: Math.PI + 0.45 }
     ];
 
-    // All 35 Agents safely positioned inside [-15.5..+15.5, -11.5..+11.5] within the huge [-18..+18, -13..+13] floor!
+    // Tim Inti. Sumber pembagian tugas: hq_team.py (server mengirim roster yang sama lewat /api); di sini hanya posisi meja.
     const agents = [
-      // ==================== RUANG 1: SOCIAL MEDIA & CONTENT STUDIO (X: -15..-5, Z: +2..+10) ====================
       {
-        id: 0, room: "SOCIAL", name: "Nadia", shortPill: "Nadia · Riset Tren",
-        role: "Spesialis Riset Tren & Kompetitor", deskLabel: "Ruang 1 (Social Studio) · Meja S1",
-        model: "Gemini 4 Argon (High)", dotColor: "#facc15", shirtColor: 0x38bdf8, hairColor: 0x1c1917,
-        pos: { x: -12.4, z: 3.8, rotY: Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 1 (Social Media Studio). Selesai memindai profil @luxvite.id & kompetitor undangan digital.",
-        resultOutput: `[HASIL RISET NADIA — RUANG 1: SOCIAL MEDIA STUDIO]\n• Audit Akun @luxvite.id & Kompetitor:\n  - 6 Reels terakhir sudah menampilkan tema (Artisan, Valente, Candani, Kalandra, Bugis, Lagaligo).\n  - Peluang Emas: Calon pengantin Gen-Z butuh edukasi tentang fitur "Studio Mandiri" & "Guest Camera Analog" (5 filter film + live layar gedung).`
-      },
-      {
-        id: 1, room: "SOCIAL", name: "Arka", shortPill: "Arka · Skrip Reels",
-        role: "Spesialis Skrip Reels & TikTok", deskLabel: "Ruang 1 (Social Studio) · Meja S2",
-        model: "Gemini 4 Argon (High)", dotColor: "#a855f7", shirtColor: 0x9333ea, hairColor: 0x292524,
-        pos: { x: -12.4, z: 7.4, rotY: Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 1 (Social Media Studio). Meracik Skrip Video Reels/TikTok 25 detik bergaya Gen-Z Editorial.",
-        resultOutput: `[SKRIP REELS / TIKTOK 25 DETIK — OLEH ARKA (Ruang 1: Social Studio)]\n• 00–03s (HOOK): "Satu hal yang bikin persiapan nikah jauh lebih tenang..."\n• 03–09s (STUDIO MANDIRI): "Bikin & revisi undangan sendiri, detik itu juga langsung jadi."\n• 09–16s (DESAIN MAJALAH): "Desain rapi sekelas halaman majalah. Nama tamu WA otomatis satu-satu."\n• 16–22s (QR & GUEST CAMERA): "Meja tamu pakai QR Check-in + Kamera Saku Analog buat semua tamu."\n• 22–25s (CTA): "Mulai Rp99 ribu. Coba demonya di luxvite.id/demo"`
-      },
-      {
-        id: 2, room: "SOCIAL", name: "Cleo", shortPill: "Cleo · Carousel IG",
-        role: "Spesialis Carousel Editorial", deskLabel: "Ruang 1 (Social Studio) · Meja S3",
-        model: "Gemini 4 Argon (High)", dotColor: "#34d399", shirtColor: 0xf472b6, hairColor: 0x451a03,
-        pos: { x: -9.0, z: 3.8, rotY: -Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 1 (Social Media Studio), berhadapan dengan Nadia. Menyusun 6 Slide Carousel Instagram Editorial.",
-        resultOutput: `[DRAF CAROUSEL 6 SLIDE EDITORIAL — OLEH CLEO (Ruang 1: Social Studio)]\n• Slide 1: Bukan Sekadar Link Undangan.\n• Slide 2: 01 / Desain Standar Majalah & Adat.\n• Slide 3: 02 / Studio Mandiri (Live Sync).\n• Slide 4: 03 / Meja Tamu Tanpa Antrean (QR Check-in).\n• Slide 5: 04 / Guest Camera (5 Filter Film Analog).\n• Slide 6: Mulai Rp99 Ribu (Serenade 99K · Symphony 149K · Eternity 249K).`
-      },
-      {
-        id: 3, room: "SOCIAL", name: "Sora", shortPill: "Sora · Caption & Bio",
-        role: "Spesialis Caption & Bio IG", deskLabel: "Ruang 1 (Social Studio) · Meja S4",
-        model: "Gemini 4 Argon (High)", dotColor: "#a855f7", shirtColor: 0x2dd4bf, hairColor: 0x27272a,
-        pos: { x: -9.0, z: 7.4, rotY: -Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 1 (Social Media Studio), berhadapan dengan Arka. Merangkai Bio Instagram @luxvite.id & Caption.",
-        resultOutput: `[OPTIMASI BIO IG & CAPTION — OLEH SORA (Ruang 1: Social Studio)]\n• Display Name: Luxvite — Undangan Digital & Resepsionis Pernikahan\n• Bio: Your story, beautifully invited. ✨ Undangan digital bergaya majalah & adat Nusantara. 🪄 Studio Mandiri 📸 Guest Camera Analog & QR Check-in.`
-      },
-      {
-        id: 7, room: "SOCIAL", name: "Maya", shortPill: "Maya · Upload & Publish IG",
-        role: "Spesialis Upload & Jadwal Konten", deskLabel: "Ruang 1 (Social Studio) · Meja S5",
-        model: "Gemini 3.8 Flash (High)", dotColor: "#f43f5e", shirtColor: 0xe11d48, hairColor: 0x18181b,
-        pos: { x: -6.2, z: 5.6, rotY: -Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 1 (Social Media Studio). 6 Slide Carousel PNG (1080x1350) Hari 1 sudah siap di-upload ke Instagram @luxvite.id!",
-        resultOutput: `[SOP UPLOAD & PUBLIKASI OTOMATIS — OLEH MAYA (Ruang 1: Social Studio)]\n• File Siap Upload: uploads/daily-carousel/slide-01.png s/d slide-06.png`
-      },
-
-      // ==================== RUANG 2: THEME PRODUCT & BUILDER LAB (X: -15..-5, Z: -10..-2) ====================
-      {
-        id: 11, room: "THEMES", name: "Elena", shortPill: "Elena · Riset Tema Web",
-        role: "Spesialis Riset Tren Tema Undangan Internet", deskLabel: "Ruang 2 (Theme Lab) · Meja T1",
-        model: "Gemini 4 Argon (High)", dotColor: "#f472b6", shirtColor: 0xec4899, hairColor: 0x292524,
-        pos: { x: -12.8, z: -7.8, rotY: 0 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 2 (Theme Product Lab). Meriset tren tema undangan digital di internet (Pinterest, Behance, Paperless Post) untuk 3 Mode Acara (WEDDING, PERSONAL, EVENT + subEvent dinamis).",
-        resultOutput: `[LAPORAN RISET TEMA INTERNET — OLEH ELENA (Ruang 2: Theme Lab)]\n• Memetakan tren baru di atas 81 tema master fisik (34 WEDDING, 37 PERSONAL, 10 EVENT): Fine-Art Botanical Arch, Editorial Magazine Split, Modern Heritage Nusantara, & Pastel Non-Wedding.`
-      },
-      {
-        id: 12, room: "THEMES", name: "Kael", shortPill: "Kael · Arsitek Desain Tema",
-        role: "Perencana Desain, Palet :root & Blueprint Tema", deskLabel: "Ruang 2 (Theme Lab) · Meja T2",
-        model: "Gemini 4 Argon (High)", dotColor: "#facc15", shirtColor: 0xd97706, hairColor: 0x1c1917,
-        pos: { x: -9.6, z: -7.8, rotY: 0 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 2 (Theme Product Lab). Merancang 3 Blueprint Mandiri (themes/_blueprints/{wedding,personal,event}/), 11 MediaSlot, & Token :root (Zero Hardcode).",
-        resultOutput: `[BLUEPRINT PERENCANAAN DESAIN TEMA — OLEH KAEL (Ruang 2: Theme Lab)]\n• 2 Jalur Editor Resmi: Editor Master (/admin/master-editor?id=<id>) & Theme Builder Unlimited 3.0 (/admin/theme-builder?id=<id> atau ?from=<id>).\n• 11 MediaSlot terisolasi (GROOM_PHOTO/BRIDE_PHOTO, PROFILE_PHOTO untuk PERSONAL, EVENT_PHOTO untuk EVENT).`
-      },
-      {
-        id: 4, room: "THEMES", name: "Damar", shortPill: "Damar · Visual & Mockup",
-        role: "Spesialis Visual, Aset & Thumbnail Retina", deskLabel: "Ruang 2 (Theme Lab) · Meja T3",
-        model: "Imagen 3 + Argon (High)", dotColor: "#34d399", shirtColor: 0xfb923c, hairColor: 0x1c1917,
-        pos: { x: -6.4, z: -7.8, rotY: 0 }, hasDesk: true,
-        progressMsg: "Berada di Ruang 2 (Theme Product Lab). Menyiapkan aset ornamen tema, thumbnail Retina (400x800 & 1280x800 WebP), & render Carousel PNG.",
-        resultOutput: `[PANDUAN VISUAL & THUMBNAIL — OLEH DAMAR (Ruang 2: Theme Lab)]\n• Menyiapkan ornamen tema, thumbnail Retina Ganda, dan render 6 Slide Carousel 1080x1350 PNG.`
-      },
-      {
-        id: 13, room: "THEMES", name: "Vino", shortPill: "Vino · Master & Builder Dev",
-        role: "Developer Master Tema HTML & Theme Builder 3.0", deskLabel: "Ruang 2 (Theme Lab) · Meja T4",
-        model: "Gemini 4 Argon (High)", dotColor: "#a855f7", shirtColor: 0x7c3aed, hairColor: 0x0f172a,
-        pos: { x: -12.8, z: -4.0, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Berada di Ruang 2 (Theme Product Lab), berhadapan dengan Elena. Mengeksekusi Tema Master baru (Handcrafted HTML, Editor Master, maupun Theme Builder 3.0).",
-        resultOutput: `[PIPELINE PRODUKSI TEMA MASTER & BUILDER — OLEH VINO (Ruang 2: Theme Lab)]\n• Merakit Master HTML di themes/{wedding,personal,event}/{minimalist,modern,traditional}/{id}.html dari 3 blueprint mandiri atau via /admin/theme-builder -> tokenize-masters -> themes:sync.`
-      },
-      {
-        id: 14, room: "THEMES", name: "Zaki", shortPill: "Zaki · QA Tester & Audit",
-        role: "Spesialis QA Tester Tema & Pengalaman Tamu", deskLabel: "Ruang 2 (Theme Lab) · Meja T5",
-        model: "Gemini 4 Argon (High)", dotColor: "#34d399", shirtColor: 0x059669, hairColor: 0x18181b,
-        pos: { x: -9.6, z: -4.0, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Berada di Ruang 2 (Theme Product Lab), berhadapan dengan Kael. Menguji 81 tema di Mobile (375px) & Desktop (1440px), audit kontras WCAG AA, & 11 MediaSlot.",
-        resultOutput: `[7 CHECKLIST GERBANG QA — OLEH ZAKI (Ruang 2: Theme Lab)]\n• Audit Kontras Piksel Nyata, Zero-Hardcode :root, Dual-Viewport 375px & 1440px, Audio Autoplay openInvitation(), & Token 3 Mode (WEDDING, PERSONAL, EVENT + subEvent).`
-      },
-      {
-        id: 5, room: "THEMES", name: "Bima", shortPill: "⭐ Bima · Mgr Dept Themes",
-        role: "Manajer Departemen 2 (Theme Product & Portfolio)", deskLabel: "Ruang 2 (Theme Lab) · Meja Manajer (@bima_creative)",
-        model: "Gemini 4 Argon (High)", dotColor: "#facc15", shirtColor: 0xe879f9, hairColor: 0x18181b,
-        pos: { x: -6.4, z: -4.0, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Manajer Departemen 2 (Theme Product Lab). Memimpin 5 Staf (Elena, Kael, Vino, Damar, Zaki) dan mengelola 81 Tema Master Fisik via MCP Luxvite & @bima_creative.",
-        resultOutput: `[MANAJER DEPARTEMEN 2: ⭐ BIMA (@bima_creative)]\n• Bawahan di Ruang 2: Elena (Riset), Kael (Arsitek :root & 3 Blueprint), Vino (Editor Master & Builder 3.0), Damar (Visual), Zaki (QA Tester).\n• Mengelola 81 Tema Fisik (34 WEDDING, 37 PERSONAL, 10 EVENT) terhubung langsung ke MCP Luxvite (luxvite_list_themes_catalog & luxvite_audit_theme_zero_hardcode)!`
-      },
-
-      // ==================== RUANG 3: GROWTH, B2B AFFILIATE & SEO (X: +5..+15, Z: -10..-2) ====================
-      {
-        id: 15, room: "GROWTH", name: "Aldo", shortPill: "⭐ Aldo · Mgr Dept Growth",
-        role: "Manajer Departemen 3 (Growth, B2B & SEO)", deskLabel: "Ruang 3 (Growth & B2B) · Meja Manajer G1",
-        model: "Gemini 4 Argon (High)", dotColor: "#facc15", shirtColor: 0xeab308, hairColor: 0x1c1917,
-        pos: { x: 6.8, z: -7.4, rotY: 0 }, hasDesk: true,
-        progressMsg: "Manajer Departemen 3 (Growth & B2B). Memimpin 4 Staf (Tara, Laras, Gita, Rendy) untuk kemitraan B2B WO/MUA & Portal Mitra (/partner via Email+OTP).",
-        resultOutput: `[MANAJER DEPARTEMEN 3: ⭐ ALDO (Head of Growth & B2B)]\n• Bawahan di Ruang 3: Tara (Funnel & Draf Gratis 14 Hari), Laras (SEO Web), Gita (Kurator Musik & Kutipan Doa 3 Mode), Rendy (Outreach Mitra WO/Fotografer & Portal Mitra).`
-      },
-      {
-        id: 6, room: "GROWTH", name: "Tara", shortPill: "Tara · Staf Funnel",
-        role: "Staf Optimasi Konversi, Draf Gratis & PromoHold", deskLabel: "Ruang 3 (Growth & B2B) · Meja G2",
-        model: "Gemini 4 Argon (High)", dotColor: "#34d399", shirtColor: 0x38bdf8, hairColor: 0x1c1917,
-        pos: { x: 9.8, z: -7.4, rotY: 0 }, hasDesk: true,
-        progressMsg: "Staf Departemen 3 (melapor ke Mgr Aldo). Mengoptimalkan konversi pengunjung dari @luxvite.id ke /demo, Draf Gratis 14 Hari, hingga pelunasan paket.",
-        resultOutput: `[STRATEGI KONVERSI & FUNNEL — OLEH TARA (Ruang 3: Growth)]\n• Funnel Pengunjung: Reels/Carousel/SEO -> luxvite.id/demo -> Daftar Email+OTP -> Coba Draf Gratis 14 Hari (3 foto, ber-watermark) -> Checkout PromoHold -> PAID otomatis mengaktifkan draf!`
-      },
-      {
-        id: 16, room: "GROWTH", name: "Laras", shortPill: "Laras · Staf SEO Web",
-        role: "Staf Spesialis SEO Pencarian & Artikel", deskLabel: "Ruang 3 (Growth & B2B) · Meja G3",
-        model: "Gemini 4 Argon (High)", dotColor: "#38bdf8", shirtColor: 0x0ea5e9, hairColor: 0x292524,
-        pos: { x: 12.8, z: -7.4, rotY: 0 }, hasDesk: true,
-        progressMsg: "Staf Departemen 3 (melapor ke Mgr Aldo). Menyusun optimasi SEO organik agar luxvite.id mendominasi halaman 1 pencarian undangan digital.",
-        resultOutput: `[STRATEGI SEO ORGANIK — OLEH LARAS (Ruang 3: Growth)]\n• Optimasi Kata Kunci SEO ('undangan pernikahan digital mewah', 'undangan adat bugis digital', 'undangan resepsionis qr').`
-      },
-      {
-        id: 18, room: "GROWTH", name: "Gita", shortPill: "Gita · Staf Musik & Doa",
-        role: "Staf Kurator Musik & Kalimat Undangan 3 Mode Acara", deskLabel: "Ruang 3 (Growth & B2B) · Meja G4",
-        model: "Gemini 4 Argon (High)", dotColor: "#f472b6", shirtColor: 0xf43f5e, hairColor: 0x1c1917,
-        pos: { x: 8.2, z: -3.8, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Departemen 3 (melapor ke Mgr Aldo). Meracik pustaka kutipan doa/ayat (openingQuote), Template WA, & kurasi lagu latar (MusicPreset) lintas 3 Mode + subEvent.",
-        resultOutput: `[KURASI MUSIK & KALIMAT UNDANGAN — OLEH GITA (Ruang 3: Growth)]\n• Menyusun koleksi openingQuote & Template Pesan Pengantar WhatsApp untuk 3 Mode Struktural (WEDDING, PERSONAL, EVENT) + ragam subEvent dinamis (Ultah, Khitanan, Aqiqah, Wisuda, Corporate, Reuni, dll.).`
-      },
-      {
-        id: 19, room: "GROWTH", name: "Rendy", shortPill: "Rendy · Staf Outreach WO",
-        role: "Staf Akuisisi Mitra WO, MUA & Studio Foto", deskLabel: "Ruang 3 (Growth & B2B) · Meja G5",
-        model: "Gemini 4 Argon (High)", dotColor: "#34d399", shirtColor: 0x14b8a6, hairColor: 0x18181b,
-        pos: { x: 11.4, z: -3.8, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Departemen 3 (melapor ke Mgr Aldo). Menghubungi vendor WO, MUA & Fotografer untuk bergabung ke PartnerAffiliate & Portal Mitra (/partner via Email+OTP).",
-        resultOutput: `[OUTREACH MITRA VENDOR — OLEH RENDY (Ruang 3: Growth)]\n• Mengirimkan penawaran kemitraan B2B, aktivasi Portal Mitra (/partner dengan Email + Kata Sandi + OTP 6-digit), & membuatkan voucher diskon khusus vendor di ?tab=marketing.`
-      },
-
-      // ==================== RUANG 4: ADMIN CONTROL, ANALYTICS & SERVER ROOM (X: +5..+15, Z: +2..+10) ====================
-      {
-        id: 8, room: "ADMIN", name: "Putri", shortPill: "⭐ Putri · Mgr Dept Ops/CS",
-        role: "Manajer Departemen 4 (Client Ops & Admin)", deskLabel: "Ruang 4 (Admin & Server) · Meja Manajer (@putri_cs)",
-        model: "Gemini 4 Argon (High)", dotColor: "#facc15", shirtColor: 0x10b981, hairColor: 0x1c1917,
-        pos: { x: 6.8, z: 3.2, rotY: 0 }, hasDesk: true,
-        progressMsg: "Manajer Departemen 4 (Client Ops & Support @putri_cs). Memimpin 3 Staf (Dinda, Fajar, Hermes) serta mengoperasikan Remote Klien (via proxy.ts) & MCP Luxvite.",
-        resultOutput: `[MANAJER DEPARTEMEN 4: ⭐ PUTRI (@putri_cs)]\n• Bawahan di Ruang 4: Dinda (Staf CS Fast-Response & Draf Gratis), Fajar (Staf Custom Domain & QR Hari-H), Hermes (@hermes-admin · VPS Sentinel).`
-      },
-      {
-        id: 9, room: "ENGINEERING", name: "Hermes", shortPill: "Hermes · Staf VPS & MCP",
-        role: "Staf DevOps, MCP Server & Server Watchdog", deskLabel: "Gedung B · Dept 5 Engineering · Meja E2 (DevOps & MCP)",
-        model: "Gemini 3.8 Flash (High)", dotColor: "#34d399", shirtColor: 0x6366f1, hairColor: 0x0f172a,
-        pos: { x: 31.5, y: 0, z: -8.2, rotY: 0 }, hasDesk: true,
-        progressMsg: "Staf Dept 5 Engineering (Gedung B). Mengawasi kesehatan server produksi, Remote MCP API, dan infrastruktur cloud.",
-        resultOutput: `[AKUN ADMIN AKTIF: @hermes-admin — AGENT HERMES (Gedung B · Dept 5: Engineering)]\n• Menjalankan luxvite-mcp v1.1.0 (luxvite_get_platform_health) & memantau PM2, Next.js 16 (proxy.ts), PostgreSQL 16, Caddy SSL, R2, & Cron Cleanup/Backup.`
-      },
-      {
-        id: 20, room: "ADMIN", name: "Dinda", shortPill: "Dinda · Staf CS Mempelai",
-        role: "Staf CS Fast-Response, OTP & Draf Gratis 14 Hari", deskLabel: "Ruang 4 (Admin & Server) · Meja A3",
-        model: "Gemini 4 Argon (High)", dotColor: "#38bdf8", shirtColor: 0x06b6d4, hairColor: 0x292524,
-        pos: { x: 13.0, z: 3.2, rotY: 0 }, hasDesk: true,
-        progressMsg: "Staf Departemen 4 (melapor ke Mgr Putri). Memandu pendaftaran klien (Email + Kata Sandi + OTP 6-digit), Draf Gratis 14 Hari, & Studio Editor 16 Seksi.",
-        resultOutput: `[CS FAST-RESPONSE — OLEH DINDA (Ruang 4: Admin & CS)]\n• Memandu klien baru daftar pakai Email + Kata Sandi + OTP 6-digit SMTP, mencoba Draf Gratis 14 Hari (maks 3 foto, ber-watermark), & memilih paket (Serenade 99K, Symphony 149K, Eternity 249K).`
-      },
-      {
-        id: 21, room: "ADMIN", name: "Fajar", shortPill: "Fajar · Staf Domain & QR",
-        role: "Staf Teknis DNS Custom Domain & Resepsionis QR", deskLabel: "Ruang 4 (Admin & Server) · Meja A4",
-        model: "Gemini 3.8 Flash (High)", dotColor: "#34d399", shirtColor: 0x3b82f6, hairColor: 0x18181b,
-        pos: { x: 12.2, z: 6.8, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Departemen 4 (melapor ke Mgr Putri). Memeriksa propagasi DNS domain .com/.id klien via tool MCP luxvite_check_custom_domain_dns!",
-        resultOutput: `[TEKNIS DOMAIN & OPERASIONAL — OLEH FAJAR (Ruang 4: Admin & CS)]\n• Memakai tool MCP DNS checker untuk memverifikasi konfigurasi domain & kesiapan operasional klien.`
-      },
-      {
-        id: 17, room: "SOCIAL", name: "Senna", shortPill: "⭐ Senna · Mgr Dept Social",
-        role: "Manajer Departemen 1 (Social Media & Content)", deskLabel: "Ruang 1 (Social Studio) · Meja Manajer S0",
-        model: "Gemini 4 Argon (High)", dotColor: "#facc15", shirtColor: 0xd946ef, hairColor: 0x1c1917,
+        id: 17, room: "SOCIAL", name: "Senna", shortPill: "Senna · Lead Konten & QA Social",
+        role: "Lead Konten & QA Social", deskLabel: "Ruang 1 · Social",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xa855f7, hairColor: 0x1e1b4b,
         pos: { x: -6.2, z: 2.8, rotY: -Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Manajer Departemen 1 (Social Media & Content). Memimpin 5 Staf (Nadia, Arka, Cleo, Sora, Maya) dan melapor langsung ke GM Raka & CEO.",
-        resultOutput: `[MANAJER DEPARTEMEN 1: ⭐ SENNA (Head of Social & Content)]\n• Bawahan di Ruang 1: Nadia (Riset), Arka (Reels), Cleo (Carousel), Sora (Caption/Bio), Maya (Publisher IG @luxvite.id).`
+        job: "Menyusun kalender konten 7 hari, lalu memeriksa setiap carousel dan Reels sebelum masuk Siap Posting.", kpiLabel: "Konten siap posting / minggu",
+        progressMsg: "Menyusun kalender konten 7 hari, lalu memeriksa setiap carousel dan Reels sebelum masuk Siap Posting.",
+        resultOutput: "Target: Konten siap posting / minggu. Hasil muncul di sini setelah tugas pertama selesai."
       },
       {
-        id: 22, room: "ENGINEERING", name: "Arya", shortPill: "⭐ Arya · Mgr Engineering",
-        role: "Manajer Dept 5 (Head of Engineering & Full-Stack Next.js 16)", deskLabel: "Gedung B · Dept 5 Engineering · Meja Lead E1",
-        model: "Gemini 4 Argon (High)", dotColor: "#facc15", shirtColor: 0x0f766e, hairColor: 0x0f172a,
+        id: 2, room: "SOCIAL", name: "Cleo", shortPill: "Cleo · Pembuat Carousel & Caption",
+        role: "Pembuat Carousel & Caption", deskLabel: "Ruang 1 · Social",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xf43f5e, hairColor: 0x3b0764,
+        pos: { x: -9.0, z: 3.8, rotY: -Math.PI / 2 }, hasDesk: true,
+        job: "Membuat carousel jadi (slide PNG + caption + hashtag + jam tayang) dari kalender Senna.", kpiLabel: "Carousel lulus QA / minggu",
+        progressMsg: "Membuat carousel jadi (slide PNG + caption + hashtag + jam tayang) dari kalender Senna.",
+        resultOutput: "Target: Carousel lulus QA / minggu. Hasil muncul di sini setelah tugas pertama selesai."
+      },
+      {
+        id: 1, room: "SOCIAL", name: "Arka", shortPill: "Arka · Pembuat Reels & TikTok",
+        role: "Pembuat Reels & TikTok", deskLabel: "Ruang 1 · Social",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xec4899, hairColor: 0xf172a,
+        pos: { x: -12.4, z: 7.4, rotY: Math.PI / 2 }, hasDesk: true,
+        job: "Membuat video Reels dari demo tema asli (MP4 + caption tanpa harga + jam tayang).", kpiLabel: "Reels lulus QA / minggu",
+        progressMsg: "Membuat video Reels dari demo tema asli (MP4 + caption tanpa harga + jam tayang).",
+        resultOutput: "Target: Reels lulus QA / minggu. Hasil muncul di sini setelah tugas pertama selesai."
+      },
+      {
+        id: 5, room: "THEMES", name: "Bima", shortPill: "Bima · Lead Produk Tema & Kurator Desain",
+        role: "Lead Produk Tema & Kurator Desain", deskLabel: "Ruang 2 · Theme Lab",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xf97316, hairColor: 0x1c1917,
+        pos: { x: -6.4, z: -4.0, rotY: Math.PI }, hasDesk: true,
+        job: "Meriset tren dari sumber web, memilih konsep yang belum ada di katalog, dan mengkritik tampilan draf sampai lolos.", kpiLabel: "Draf tema lolos / minggu",
+        progressMsg: "Meriset tren dari sumber web, memilih konsep yang belum ada di katalog, dan mengkritik tampilan draf sampai lolos.",
+        resultOutput: "Target: Draf tema lolos / minggu. Hasil muncul di sini setelah tugas pertama selesai."
+      },
+      {
+        id: 13, room: "THEMES", name: "Vino", shortPill: "Vino · Desainer & Pengembang Tema",
+        role: "Desainer & Pengembang Tema", deskLabel: "Ruang 2 · Theme Lab",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0x6366f1, hairColor: 0x1e293b,
+        pos: { x: -12.8, z: -4.0, rotY: Math.PI }, hasDesk: true,
+        job: "Menulis brief per seksi dan master tema baru di Theme Atelier sampai masuk Draft Themes.", kpiLabel: "Draf tema terkirim / minggu",
+        progressMsg: "Menulis brief per seksi dan master tema baru di Theme Atelier sampai masuk Draft Themes.",
+        resultOutput: "Target: Draf tema terkirim / minggu. Hasil muncul di sini setelah tugas pertama selesai."
+      },
+      {
+        id: 15, room: "GROWTH", name: "Aldo", shortPill: "Aldo · Lead Growth & Mitra WO",
+        role: "Lead Growth & Mitra WO", deskLabel: "Ruang 3 · Growth",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0x10b981, hairColor: 0x1e293b,
+        pos: { x: 6.8, z: -7.4, rotY: 0 }, hasDesk: true,
+        job: "Menyiapkan paket penawaran mitra (WO, MUA, fotografer, venue) siap kirim dan kupon kampanye dalam batas Finance.", kpiLabel: "Paket outreach mitra / minggu",
+        progressMsg: "Menyiapkan paket penawaran mitra (WO, MUA, fotografer, venue) siap kirim dan kupon kampanye dalam batas Finance.",
+        resultOutput: "Target: Paket outreach mitra / minggu. Hasil muncul di sini setelah tugas pertama selesai."
+      },
+      {
+        id: 6, room: "GROWTH", name: "Tara", shortPill: "Tara · Funnel, SEO & Konversi",
+        role: "Funnel, SEO & Konversi", deskLabel: "Ruang 3 · Growth",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0x14b8a6, hairColor: 0xf172a,
+        pos: { x: 9.8, z: -7.4, rotY: 0 }, hasDesk: true,
+        job: "Mencari kebocoran funnel dari angka live lalu menulis perbaikannya, dan menerbitkan artikel SEO utuh.", kpiLabel: "Artikel + laporan funnel / minggu",
+        progressMsg: "Mencari kebocoran funnel dari angka live lalu menulis perbaikannya, dan menerbitkan artikel SEO utuh.",
+        resultOutput: "Target: Artikel + laporan funnel / minggu. Hasil muncul di sini setelah tugas pertama selesai."
+      },
+      {
+        id: 8, room: "ADMIN", name: "Putri", shortPill: "Putri · CS & Operasional Klien",
+        role: "CS & Operasional Klien", deskLabel: "Ruang 4 · Operasional",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xea5e9, hairColor: 0x1e293b,
+        pos: { x: 6.8, z: 3.2, rotY: 0 }, hasDesk: true,
+        job: "Menyiapkan jawaban WhatsApp, panduan OTP/pembayaran/domain/QR hari-H, dan kalimat undangan untuk klien.", kpiLabel: "Panduan/balasan CS siap pakai / minggu",
+        progressMsg: "Menyiapkan jawaban WhatsApp, panduan OTP/pembayaran/domain/QR hari-H, dan kalimat undangan untuk klien.",
+        resultOutput: "Target: Panduan/balasan CS siap pakai / minggu. Hasil muncul di sini setelah tugas pertama selesai."
+      },
+      {
+        id: 22, room: "ENGINEERING", name: "Arya", shortPill: "Arya · Engineering & Kesehatan Server",
+        role: "Engineering & Kesehatan Server", deskLabel: "Gedung B · Engineering",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xef4444, hairColor: 0xf172a,
         pos: { x: 26.5, y: 0, z: -8.2, rotY: 0 }, hasDesk: true,
-        progressMsg: "Head of Engineering (Gedung B · Dept 5). Memimpin Rian, Niko, Kevin, Dika & Hermes menjaga kode produksi Luxenary-Invite (Next.js 16, proxy.ts, 129 API route) & sinkronisasi 81 tema VPS.",
-        resultOutput: `[MANAJER DEPARTEMEN 5: ARYA (Head of Engineering · Gedung B)]\n• Bawahan Engineering & Server: Rian (Backend & Database), Niko (Security & Bug-Fix), Kevin (Frontend UI), Dika (Testing/CI), Hermes (DevOps & Remote MCP).\n• Prioritas: Menjaga kestabilan produksi, keamanan, dan integrasi API.`
+        job: "Memeriksa kesehatan produksi, log pembayaran, dan backup dari tool live, lalu menulis temuan yang bisa langsung dikerjakan developer.", kpiLabel: "Laporan kesehatan sistem / minggu",
+        progressMsg: "Memeriksa kesehatan produksi, log pembayaran, dan backup dari tool live, lalu menulis temuan yang bisa langsung dikerjakan developer.",
+        resultOutput: "Target: Laporan kesehatan sistem / minggu. Hasil muncul di sini setelah tugas pertama selesai."
       },
       {
-        id: 23, room: "ENGINEERING", name: "Rian", shortPill: "Rian · Backend & DB Dev",
-        role: "Senior Backend, PostgreSQL 16 (Prisma 7) & Payment Dev", deskLabel: "Gedung B · Dept 5 Engineering · Meja E3",
-        model: "Gemini 4 Argon (High)", dotColor: "#38bdf8", shirtColor: 0x1d4ed8, hairColor: 0x18181b,
-        pos: { x: 36.5, y: 0, z: -8.2, rotY: 0 }, hasDesk: true,
-        progressMsg: "Staf Engineering (Gedung B · melapor ke Mgr Arya). Menjaga 28 model PostgreSQL 16, Midtrans Core API QRIS + SSE LISTEN/NOTIFY, OTP 6-digit SMTP & Cloudflare R2.",
-        resultOutput: `[BACKEND & DATABASE ENGINEERING — OLEH RIAN (Dept 5: Engineering · Gedung B)]\n• Fokus: Integritas DB Prisma 7 (28 model, 17 enum), pelunasan otomatis Draf Gratis 14 Hari, dan stabilitas webhook Midtrans.`
-      },
-      {
-        id: 24, room: "ENGINEERING", name: "Niko", shortPill: "Niko · Security & Bug-Fix",
-        role: "Security, Performance, Test Suite & Bug-Fix Engineer", deskLabel: "Gedung B · Dept 5 Engineering · Meja E4",
-        model: "Gemini 4 Argon (High)", dotColor: "#f43f5e", shirtColor: 0xbe123c, hairColor: 0x1c1917,
-        pos: { x: 26.5, y: 0, z: -3.2, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Engineering (Gedung B · melapor ke Mgr Arya). Menjaga keamanan CSP Nonce, enkripsi AES-256-GCM PIN panitia, rate-limiter, serta memperbaiki bug & error produksi.",
-        resultOutput: `[SECURITY & BUG-FIX ENGINEERING — OLEH NIKO (Dept 5: Engineering · Gedung B)]\n• Fokus: Audit keamanan endpoint /api/*, validasi magic bytes upload, & npx tsc --noEmit (0 error).`
-      },
-      {
-        id: 25, room: "SOCIAL", name: "Kiki", shortPill: "Kiki · Community & DM",
-        role: "Staf Community, Balas Komentar & DM Engagement", deskLabel: "Ruang 1 (Social Studio) · Meja S6",
-        model: "Gemini 3.8 Flash (High)", dotColor: "#f472b6", shirtColor: 0xf472b6, hairColor: 0x1c1917,
-        pos: { x: -12.4, z: 9.6, rotY: Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Staf Dept 1 (melapor ke Mgr Senna). Membalas komentar Reels/TikTok & DM @luxvite.id dengan cepat dan mengarahkan calon pengantin ke luxvite.id/demo.",
-        resultOutput: `[COMMUNITY & DM ENGAGEMENT — OLEH KIKI (Dept 1: Social)]\n• SLA balas komentar & DM < 5 menit -> Arahkan ke /demo & Draf Gratis 14 Hari.`
-      },
-      {
-        id: 26, room: "THEMES", name: "Bela", shortPill: "Bela · Demo & Portfolio",
-        role: "Staf Kurator Mock Data 3 Mode & Portfolio Showcase", deskLabel: "Ruang 2 (Theme Lab) · Meja T6",
-        model: "Gemini 4 Argon (High)", dotColor: "#c084fc", shirtColor: 0xa855f7, hairColor: 0x292524,
-        pos: { x: -15.0, z: -6.0, rotY: Math.PI / 2 }, hasDesk: true,
-        progressMsg: "Staf Dept 2 (melapor ke Mgr Bima). Mengelola demo-data realistis untuk 81 tema (34 WEDDING, 37 PERSONAL, 10 EVENT), 11 MediaSlot, & kloning /portfolio.",
-        resultOutput: `[KURATOR DEMO & PORTFOLIO — OLEH BELA (Dept 2: Themes)]\n• Memastikan seluruh 81 tema punya foto demo tajam (PROFILE_PHOTO, EVENT_PHOTO, GROOM/BRIDE) & halaman /portfolio menarik.`
-      },
-      {
-        id: 27, room: "GROWTH", name: "Bagas", shortPill: "Bagas · Meta/TikTok Ads",
-        role: "Staf Performance Ads (Meta Pixel, TikTok & Google Ads)", deskLabel: "Ruang 3 (Growth & Ads) · Meja G6",
-        model: "Gemini 4 Argon (High)", dotColor: "#f59e0b", shirtColor: 0xd97706, hairColor: 0x0f172a,
-        pos: { x: 14.8, z: -3.8, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Dept 3 (melapor ke Mgr Aldo). Merancang iklan Meta/TikTok/Google Ads terhubung ke Pixel & GA4 luxvite.id untuk mengejar trafik & order perdana.",
-        resultOutput: `[PERFORMANCE ADS — OLEH BAGAS (Dept 3: Growth)]\n• Menyiapkan kampanye iklan konversi ke /demo & Draf Gratis 14 Hari dengan pelacakan metaPixelId & tiktokPixelId.`
-      },
-      {
-        id: 28, room: "GROWTH", name: "Hana", shortPill: "Hana · Analytics & Trial",
-        role: "Staf Data Analytics & Retention Draf Gratis 14 Hari", deskLabel: "Ruang 3 (Growth & Ads) · Meja G7",
-        model: "Gemini 4 Argon (High)", dotColor: "#10b981", shirtColor: 0x059669, hairColor: 0x1c1917,
-        pos: { x: 15.2, z: -7.4, rotY: 0 }, hasDesk: true,
-        progressMsg: "Staf Dept 3 (melapor ke Mgr Aldo). Memantau rasio konversi pengunjung -> Daftar Email+OTP -> Draf Gratis 14 Hari -> PAID agar tidak ada prospek lepas.",
-        resultOutput: `[ANALYTICS & RETENTION TRIAL — OLEH HANA (Dept 3: Growth)]\n• Memantau cohort pengguna Draf Gratis 14 Hari & menyiapkan pengingat upgrade sebelum hari ke-14.`
-      },
-      {
-        id: 29, room: "FINANCE", name: "Tika", shortPill: "⭐ Tika · Mgr Keuangan",
-        role: "Manajer Dept 6 (Head of Finance, Cashflow & Profitability)", deskLabel: "Gedung B · Dept 6 Keuangan · Meja Lead F1",
-        model: "Gemini 4 Neon (XHigh)", dotColor: "#facc15", shirtColor: 0xca8a04, hairColor: 0x292524,
+        id: 29, room: "FINANCE", name: "Tika", shortPill: "Tika · Keuangan & Anti-Rugi",
+        role: "Keuangan & Anti-Rugi", deskLabel: "Gedung B · Keuangan",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xeab308, hairColor: 0x292524,
         pos: { x: 34.0, y: 0, z: 3.4, rotY: 0 }, hasDesk: true,
-        progressMsg: "Manajer Dept 6 Keuangan (Gedung B Sayap Selatan). Memimpin Nanda, Reza & Sinta menjaga arus kas, OPEX server/domain/ads, guardrail diskon+mitra, & Break-Even Point (BEP) agar Luxvite tidak pernah rugi.",
-        resultOutput: `[MANAJER DEPT 6 KEUANGAN — ⭐ TIKA (Head of Finance & Profitability · Gedung B)]\n• Memimpin 3 Spesialis: Nanda (Unit Economics & BEP), Reza (OPEX & PPh 0,5%), Sinta (Kasir, Midtrans & rekonsiliasi order).\n• Fokus Anti-Rugi: memantau potongan terbesar yang aktif (kupon atau potongan harga mitra, tidak pernah digabung) dan biaya custom domain agar margin tiap paket tetap aman.`
+        job: "Menjawab satu pertanyaan tiap minggu: bisnis sehat atau tidak, berapa order lagi menuju BEP, dan batas kupon yang aman.", kpiLabel: "Laporan kesehatan keuangan / minggu",
+        progressMsg: "Menjawab satu pertanyaan tiap minggu: bisnis sehat atau tidak, berapa order lagi menuju BEP, dan batas kupon yang aman.",
+        resultOutput: "Target: Laporan kesehatan keuangan / minggu. Hasil muncul di sini setelah tugas pertama selesai."
       },
       {
-        id: 30, room: "ENGINEERING", name: "Kevin", shortPill: "Kevin · Frontend Studio Dev",
-        role: "Staf Frontend UI/UX Next.js 16 & Studio Editor 16 Seksi", deskLabel: "Gedung B · Dept 5 Engineering · Meja E5",
-        model: "Gemini 4 Argon (High)", dotColor: "#38bdf8", shirtColor: 0x0284c7, hairColor: 0x18181b,
-        pos: { x: 31.5, y: 0, z: -3.2, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Dept 5 Engineering (Gedung B · melapor ke Mgr Arya). Menjaga kode Frontend React/Next.js 16, Studio Editor 16 Seksi, Setup Wizard 4 Langkah, & Guest Camera Analog 5 filter.",
-        resultOutput: `[FRONTEND & STUDIO EDITOR DEV — OLEH KEVIN (Dept 5: Engineering · Gedung B)]\n• Menjaga kelancaran UX klien di /setup, /dashboard/invitation/[id], /sharemoment, & /memories.`
-      },
-      {
-        id: 31, room: "ENGINEERING", name: "Dika", shortPill: "Dika · Test & CI/CD Backup",
-        role: "Staf Automated Testing, CI/CD Deploy & Backup PostgreSQL", deskLabel: "Gedung B · Dept 5 Engineering · Meja E6",
-        model: "Gemini 3.8 Flash (High)", dotColor: "#34d399", shirtColor: 0x0d9488, hairColor: 0x0f172a,
-        pos: { x: 36.5, y: 0, z: -3.2, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Dept 5 Engineering (Gedung B · melapor ke Mgr Arya). Menjalankan test suite (__tests__/unit/themeFolders.test.ts), memverifikasi cron backup 03:00, & zero-downtime deploy.sh.",
-        resultOutput: `[AUTOMATED TEST, CI/CD & BACKUP — OLEH DIKA (Dept 5: Engineering · Gedung B)]\n• Menjaga 0 error build & memverifikasi snapshot backup PostgreSQL .dump setiap 03:00 WITA.`
-      },
-      {
-        id: 32, room: "FINANCE", name: "Nanda", shortPill: "Nanda · Analis Margin & BEP",
-        role: "Staf Unit Economics, Harga, Diskon, Margin Mitra & BEP", deskLabel: "Gedung B · Dept 6 Keuangan · Meja F2",
-        model: "gh/gpt-4.1", dotColor: "#fbbf24", shirtColor: 0xd97706, hairColor: 0x1c1917,
-        pos: { x: 27.5, y: 0, z: 8.6, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Dept 6 Keuangan (Gedung B · melapor ke Mgr Tika). Menghitung margin bersih tiap paket dari harga live, potongan terbesar (kupon atau potongan harga mitra), biaya custom domain, & target BEP bulanan.",
-        resultOutput: `[UNIT ECONOMICS & ANTI-RUGI — OLEH NANDA (Dept 6: Finance · Gedung B)]\n• Menjaga guardrail margin bersih >= 35% per transaksi & memberi peringatan merah otomatis jika kombinasi diskon + mitra + domain membuat margin tipis/negatif.`
-      },
-      {
-        id: 33, room: "FINANCE", name: "Reza", shortPill: "Reza · OPEX & Pajak PPh",
-        role: "Staf Pengendalian OPEX (VPS, Domain, R2, Ads) & PPh 0,5%", deskLabel: "Gedung B · Dept 6 Keuangan · Meja F3",
-        model: "gh/gpt-4o-mini", dotColor: "#f59e0b", shirtColor: 0xb45309, hairColor: 0x0f172a,
-        pos: { x: 34.0, y: 0, z: 8.6, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Dept 6 Keuangan (Gedung B · melapor ke Mgr Tika). Memantau seluruh biaya rutin server, domain, storage, AI, ads, & pencadangan pajak.",
-        resultOutput: `[OPEX CONTROLLER & PAJAK — OLEH REZA (Dept 6: Finance · Gedung B)]\n• Memastikan seluruh biaya tetap tercatat di config/finance_ledger.json & menyisihkan PPh Final 0,5% (PP 55/2022) dari setiap omzet bruto.`
-      },
-      {
-        id: 34, room: "FINANCE", name: "Sinta", shortPill: "Sinta · Kasir & Midtrans",
-        role: "Staf Rekonsiliasi Pendapatan (Midtrans/Transfer) & Arus Kas", deskLabel: "Gedung B · Dept 6 Keuangan · Meja F4",
-        model: "gh/gpt-4o-mini", dotColor: "#fde047", shirtColor: 0xeab308, hairColor: 0x292524,
-        pos: { x: 40.5, y: 0, z: 8.6, rotY: Math.PI }, hasDesk: true,
-        progressMsg: "Staf Dept 6 Keuangan (Gedung B · melapor ke Mgr Tika). Memverifikasi invoice Midtrans QRIS (MDR 0,7%), bukti transfer manual, pencairan AffiliateCommission WO, & pembukuan kas masuk/keluar.",
-        resultOutput: `[KASIR, MIDTRANS & REKONSILIASI — OLEH SINTA (Dept 6: Finance · Gedung B)]\n• Menjaga rekonsiliasi 100% cocok antara order PAID di PostgreSQL dan mutasi Midtrans/rekening, termasuk order klien mitra yang mendapat potongan harga langsung (tanpa komisi ke mitra).`
-      },
-      {
-        id: 10, room: "ADMIN", name: "Raka", shortPill: "👑 Raka · GM / COO (@raka_ops)",
-        role: "General Manager / COO & Koordinator 6 Departemen", deskLabel: "Lantai 1 · Dept 4 Executive Briefing · @raka_ops",
-        model: "Gemini 4 Neon (XHigh)", dotColor: "#34d399", shirtColor: 0x0284c7, hairColor: 0x1e293b,
+        id: 10, room: "ADMIN", name: "Raka", shortPill: "Raka · General Manager",
+        role: "General Manager", deskLabel: "Ruang 4 · Operasional",
+        model: "Gemini 4 Neon (High)", dotColor: "#34d399", shirtColor: 0xf59e0b, hairColor: 0x1c1917,
         pos: { x: 8.8, y: 0, z: 7.4, rotY: -Math.PI / 3 }, hasDesk: false,
-        progressMsg: "General Manager (COO). Memantau omzet, OPEX, BEP & menuntut eksekusi terukur ke 6 Manajer Dept & 28 Staf (Total 35 Karyawan AI).",
-        resultOutput: `[GENERAL MANAGER / COO: 👑 RAKA (@raka_ops) — 35 KARYAWAN AI · 6 DEPARTEMEN]\n• Kondisi Real-Time: Fase Awal Rilis -> Menagih eksekusi & solusi nyata ke 6 Manajer Departemen:\n  1) ⭐ Senna (Dept 1: Social Media & Content · Lantai 1)\n  2) ⭐ Bima (@bima_creative · Dept 2: Theme Product Lab · Lantai 1)\n  3) ⭐ Aldo (Dept 3: Growth, Ads, B2B & SEO · Lantai 1)\n  4) ⭐ Putri (@putri_cs · Dept 4: Client Ops & CS · Lantai 1)\n  5) ⭐ Arya (Dept 5: Engineering, Coding, Testing & Server · Lantai 2 Barat)\n  6) ⭐ Tika (Dept 6: Finance, OPEX, Margin & Anti-Rugi · Lantai 2 Timur)`
+        job: "Menetapkan 3 prioritas mingguan dari angka live dan memeriksa hasil lead yang bekerja sendiri.", kpiLabel: "Order lunas & omzet bulan ini vs target CEO",
+        progressMsg: "Menetapkan 3 prioritas mingguan dari angka live dan memeriksa hasil lead yang bekerja sendiri.",
+        resultOutput: "Target: Order lunas & omzet bulan ini vs target CEO. Hasil muncul di sini setelah tugas pertama selesai."
       }
     ];
 
@@ -3527,7 +3342,7 @@
       ctx.fillText(`● VPS HTTP ${httpCode} (${latency}ms · ${ver})`, 505, 44);
 
       // 3 Real KPI Boxes
-      const teamCnt = (typeof agents !== "undefined" && Array.isArray(agents)) ? agents.length : 35;
+      const teamCnt = (typeof agents !== "undefined" && Array.isArray(agents)) ? agents.length : 0;
       const kpis = [
         { x: 28, title: "KATALOG DISK vs API", val: `${totalThemes} / ${prodCount} TEMA`, sub: `${cm.wedding || 34} Wed · ${cm.personal || 37} Pers · ${cm.event || 10} Evt`, col: "#facc15" },
         { x: 286, title: "OPEX & TARGET BEP", val: `BEP ${bepOrders} ORDER`, sub: `OPEX Rp ${(totalOpex / 1000).toFixed(0)}K/bln · Kas Rp ${(totalInc / 1000).toFixed(0)}K`, col: "#38bdf8" },
@@ -3733,7 +3548,7 @@
     const finWallTex = makeTextCanvasTexture("#0a1f1a", "#facc15", [
       { text: "💰 GEDUNG B · DEPT 6 KEUANGAN & ANTI-RUGI", y: 78, font: "bold 30px sans-serif", color: "#facc15" },
       { text: "OPEX · Margin Guard · Midtrans · PPh 0,5%", y: 158, font: "bold 31px sans-serif", color: "#ffffff" },
-      { text: "⭐ Mgr Tika · Nanda (BEP) · Reza · Sinta", y: 232, font: "bold 26px monospace", color: "#34d399" }
+      { text: "Tika · Keuangan & Anti-Rugi", y: 232, font: "bold 26px monospace", color: "#34d399" }
     ], 720, 300);
     const finWallBoard = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.3, 8.0), new THREE.MeshBasicMaterial({ map: finWallTex }));
     finWallBoard.position.set(10.8, 2.35, 6.2);
@@ -3795,7 +3610,7 @@
     const messWallTex = makeTextCanvasTexture("#1c1932", "#a5b4fc", [
       { text: "🛏️ GEDUNG D · MESS & ASRAMA KARYAWAN", y: 78, font: "bold 32px serif", color: "#fde047" },
       { text: "36 TEMPAT TIDUR · COZY DORMITORY & LOUNGE", y: 156, font: "bold 28px sans-serif", color: "#ffffff" },
-      { text: "Seluruh 35+ Karyawan AI memiliki kasur pribadi di sini", y: 230, font: "italic 23px serif", color: "#c7d2fe" }
+      { text: "Seluruh karyawan AI memiliki kasur pribadi di sini", y: 230, font: "italic 23px serif", color: "#c7d2fe" }
     ], 720, 300);
     const messWallBoard = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.2, 0.10), new THREE.MeshBasicMaterial({ map: messWallTex }));
     messWallBoard.position.set(0, 2.3, -12.75);
@@ -4016,7 +3831,7 @@
     // Giant Town Hall Presentation Screen on Back Wall (Dynamic from Setup 1 Pintu)
     const thScreenTex = makeTextCanvasTexture("#121324", "#C9A227", [
       { text: "AI VIRTUAL HQ — GRAND TOWN HALL", y: 70, font: "bold 32px serif", color: "#facc15" },
-      { text: "RUANG RAPAT CEO & 35 KARYAWAN AI", y: 150, font: "bold 36px sans-serif", color: "#ffffff" },
+      { text: "RUANG RAPAT CEO & TIM INTI", y: 150, font: "bold 36px sans-serif", color: "#ffffff" },
       { text: "3D Multi-Agent Workforce & Operations", y: 235, font: "italic 26px serif", color: "#a7f3d0" }
     ], 720, 320);
     const thScreen = new THREE.Mesh(
@@ -4447,7 +4262,7 @@
       smile.position.set(0, -0.065, 0.192);
       head.add(smile);
 
-      // Four hair styles picked from the agent id for visual variety across 35 staff.
+      // Four hair styles picked from the agent id for visual variety across staff.
       const hairStyle = look % 4;
       const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.218, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat);
       hairCap.scale.set(1.0, 0.95, 1.02);
@@ -8621,6 +8436,29 @@
 
       const filtered = AVAILABLE_MODELS.map((m, idx) => ({ m, idx })).filter(({ m }) => {
         if (MODEL_LIST_FILTER === "AGY" && !isAgyNativeModel(m)) return false;
+        if (MODEL_LIST_FILTER === "API" && !m.endpoint) return false;
+        if (q) {
+          const hay = `${m.id || ""} ${m.agyId || ""} ${m.tag || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        modelsListEl.innerHTML = `<div class="col-span-full py-6 text-center text-[11px] text-slate-400 italic">Tidak ada model yang cocok dengan filter "${q || MODEL_LIST_FILTER}".</div>`;
+        return;
+      }
+
+      modelsListEl.innerHTML = filtered.map(({ m, idx }) => {
+        const isAgy = isAgyNativeModel(m);
+        const tierMatch = String(m.id || "").match(/\((Low|Medium|High|XHigh)\)/i);
+        const tier = tierMatch ? tierMatch[1].toUpperCase() : "";
+        const tierCls = tier === "XHIGH"
+          ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+          : tier === "HIGH"
+          ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+          : tier === "MEDIUM"
+          ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
           : tier === "LOW"
           ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
           : "";
@@ -10249,7 +10087,7 @@
       const sbBrandEl = document.getElementById("sidebar-brand-name");
       if (sbBrandEl) sbBrandEl.textContent = cname;
       const sbSubEl = document.getElementById("sidebar-brand-sub");
-      if (sbSubEl) sbSubEl.textContent = industry || "35 AI Workforce";
+      if (sbSubEl) sbSubEl.textContent = industry || `${agents.length} Staf AI`;
       const sbCeoEl = document.getElementById("sidebar-ceo-label");
       if (sbCeoEl) sbCeoEl.textContent = ceoName;
       const hostClean = website ? website.replace(/^https?:\/\//, "").replace(/\/.*$/, "") : "";
@@ -10282,7 +10120,7 @@
           const subLine = [tagline, hostClean].filter(Boolean).join(" • ").slice(0, 48) || "3D Multi-Agent Operations";
           thScreen.material.map = makeTextCanvasTexture("#121324", "#C9A227", [
             { text: `${nameUp} — GRAND TOWN HALL`, y: 70, font: "bold 30px serif", color: "#facc15" },
-            { text: "RUANG RAPAT CEO & 35 KARYAWAN AI", y: 150, font: "bold 34px sans-serif", color: "#ffffff" },
+            { text: "RUANG RAPAT CEO & TIM INTI", y: 150, font: "bold 34px sans-serif", color: "#ffffff" },
             { text: subLine, y: 235, font: "italic 25px serif", color: "#a7f3d0" }
           ], 720, 320);
           thScreen.material.needsUpdate = true;
@@ -10296,7 +10134,7 @@
         }
       } catch (e) {}
       const tblTitle = document.getElementById("hq-table-title");
-      if (tblTitle) tblTitle.textContent = `Daftar 35 Karyawan AI ${cname} (Kompleks 4 Gedung · 6 Departemen)`;
+      if (tblTitle) tblTitle.textContent = `Daftar ${agents.length} Karyawan AI ${cname} (Kompleks 4 Gedung · 6 Departemen)`;
       const tblSub = document.getElementById("hq-table-subtitle");
       if (tblSub) tblSub.textContent = `${industry || "AI Virtual HQ"}${website ? " • " + website : ""} • Multi-Provider LLM & Multi-Remote MCP`;
 
@@ -10576,7 +10414,7 @@
         if (data && data.ok && data.company_profile) {
           applyCompanyProfileUI(data.company_profile);
           toggleCompanyProfileForm(false);
-          updateToast(`✅ Profil bisnis "${companyName}" tersimpan! Seluruh 35 Karyawan AI & branding HQ langsung menyesuaikan.`);
+          updateToast(`✅ Profil bisnis "${companyName}" tersimpan! Seluruh karyawan AI & branding HQ langsung menyesuaikan.`);
         }
       } catch (e) {
         updateToast("⚠️ Gagal menyimpan profil bisnis.");
@@ -11112,12 +10950,13 @@
             </div>
           </div>
           <p class="text-xs text-slate-300">${ag.progressMsg}</p>
+          ${ag.kpiLabel ? `<p class="text-[11px] text-emerald-300/90">Target: ${escapeHtmlSafe(ag.kpiLabel)}</p>` : ""}
           <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-white/5">
             <button onclick="switchView('3d'); ${inCeo ? `dismissAgentFromCeoOffice(${ag.id})` : `summonAgentToCeoOffice(${ag.id}, true)`}" class="px-3 py-1.5 rounded-lg ${inCeo ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'} text-xs font-semibold cursor-pointer">${inCeo ? 'Kembalikan' : 'Panggil ke CEO'}</button>
             <button onclick="switchView('3d'); openProgressModal(${ag.id}, true)" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-xs text-white font-semibold cursor-pointer">Diskusi</button>
             <button onclick="switchView('3d'); openResultModal(${ag.id})" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-white cursor-pointer">Hasil</button>
             <button onclick="openEditAgentModal(${ag.id})" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-slate-200 text-xs cursor-pointer ml-auto">Edit</button>
-            <button onclick="deleteRosterAgentUI(${ag.id}, '${escapeHtmlSafe(ag.name)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-xs cursor-pointer">Hapus</button>
+            ${ag.id > 100 ? `<button onclick="deleteRosterAgentUI(${ag.id}, '${escapeHtmlSafe(ag.name)}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-xs cursor-pointer">Hapus</button>` : ""}
           </div>
         </div>
       `}).join("");
@@ -11138,12 +10977,12 @@
     }
 
     const DEPT_CATALOG = [
-      { key: "DEPT1_SOCIAL", icon: "📱", title: "Departemen 1 — Social Media & Content Studio", manager: "⭐ Senna", memberIds: [17, 0, 1, 2, 3, 7, 25], border: "border-purple-500/40", badge: "text-purple-300" },
-      { key: "DEPT2_THEMES", icon: "🎨", title: "Departemen 2 — Theme Product & Builder Lab", manager: "⭐ Bima (@bima_creative)", memberIds: [5, 11, 12, 13, 4, 14, 26], border: "border-amber-500/40", badge: "text-amber-300" },
-      { key: "DEPT3_GROWTH", icon: "🤝", title: "Departemen 3 — Growth, Ads, B2B Affiliate & SEO", manager: "⭐ Aldo", memberIds: [15, 6, 16, 18, 19, 27, 28], border: "border-emerald-500/40", badge: "text-emerald-300" },
-      { key: "DEPT4_OPS",    icon: "🛡️", title: "Departemen 4 — Client Ops & CS Support", manager: "⭐ Putri (@putri_cs) · 👑 GM Raka", memberIds: [10, 8, 20, 21], border: "border-sky-500/40", badge: "text-sky-300" },
-      { key: "DEPT5_ENG",    icon: "💻", title: "Departemen 5 — Engineering, Coding, Testing & Server", manager: "⭐ Arya", memberIds: [22, 23, 24, 30, 31, 9], border: "border-rose-500/40", badge: "text-rose-300" },
-      { key: "DEPT6_FIN",    icon: "💰", title: "Departemen 6 — Keuangan, OPEX, Margin & Anti-Rugi", manager: "⭐ Tika", memberIds: [29, 32, 33, 34], border: "border-yellow-500/40", badge: "text-yellow-300" }
+      { key: "DEPT1_SOCIAL", icon: "📱", title: "Departemen 1 — Social Media & Content Studio", manager: "Senna", memberIds: [17, 2, 1], border: "border-purple-500/40", badge: "text-purple-300" },
+      { key: "DEPT2_THEMES", icon: "🎨", title: "Departemen 2 — Theme Product & Builder Lab", manager: "Bima", memberIds: [5, 13], border: "border-amber-500/40", badge: "text-amber-300" },
+      { key: "DEPT3_GROWTH", icon: "🤝", title: "Departemen 3 — Growth, Ads, B2B Affiliate & SEO", manager: "Aldo", memberIds: [15, 6], border: "border-emerald-500/40", badge: "text-emerald-300" },
+      { key: "DEPT4_OPS",    icon: "🛡️", title: "Departemen 4 — Client Ops & CS Support", manager: "Putri · GM Raka", memberIds: [10, 8], border: "border-sky-500/40", badge: "text-sky-300" },
+      { key: "DEPT5_ENG",    icon: "💻", title: "Departemen 5 — Engineering, Coding, Testing & Server", manager: "Arya", memberIds: [22], border: "border-rose-500/40", badge: "text-rose-300" },
+      { key: "DEPT6_FIN",    icon: "💰", title: "Departemen 6 — Keuangan, OPEX, Margin & Anti-Rugi", manager: "Tika", memberIds: [29], border: "border-yellow-500/40", badge: "text-yellow-300" }
     ];
 
     let cachedDeptReports = {};
@@ -11221,7 +11060,7 @@
         : DEPT_CATALOG.filter(d => d.key === deptKey);
 
       document.getElementById("res-modal-title").textContent = deptKey === "ALL"
-        ? "🏢 Laporan Hasil Pekerjaan Penuh — Seluruh 6 Departemen (35 Karyawan AI)"
+        ? "🏢 Laporan Hasil Pekerjaan Penuh — Seluruh 6 Departemen"
         : `${targetDepts[0].icon} Hasil Pekerjaan ${targetDepts[0].title}`;
       document.getElementById("res-modal-sub").textContent = deptKey === "ALL"
         ? "Terstruktur per Departemen: Berkas Laporan Nyata di Disk + Ringkasan Output Setiap Staf"
@@ -11550,17 +11389,12 @@
       updateToast(`🏗️ Gedung terpisah "${name}" berhasil dibangun di Kompleks Luxvite!`);
     }
 
-    var ENTERPRISE_PRESET_SNAPSHOT = null;
-    var CURRENT_ROSTER_TEMPLATE = "enterprise";
+    var CORE_TEAM_SNAPSHOT = null;
+    var CURRENT_ROSTER_TEMPLATE = "inti";
 
-    function _ensureEnterpriseSnapshot() {
-      if (!ENTERPRISE_PRESET_SNAPSHOT && Array.isArray(agents) && agents.length > 0) {
-        ENTERPRISE_PRESET_SNAPSHOT = agents.map(a => ({
-          ...a,
-          pos: { ...(a.pos || { x: 0, y: 0, z: 0, rotY: 0 }) },
-          homePos: { ...(a.homePos || a.pos || { x: 0, y: 0, z: 0, rotY: 0 }) },
-          meetingPos: a.meetingPos ? { ...a.meetingPos } : undefined,
-        }));
+    function _ensureCoreTeamSnapshot() {
+      if (!CORE_TEAM_SNAPSHOT && Array.isArray(agents) && agents.length > 0) {
+        CORE_TEAM_SNAPSHOT = agents.map(a => ({ ...a, pos: { ...a.pos }, homePos: { ...(a.homePos || a.pos) } }));
       }
     }
 
@@ -11586,23 +11420,14 @@
 
     function applyRosterFromServer(roster) {
       if (!roster || typeof roster !== "object") return;
-      _ensureEnterpriseSnapshot();
-      CURRENT_ROSTER_TEMPLATE = roster.template || "starter";
+      _ensureCoreTeamSnapshot();
+      CURRENT_ROSTER_TEMPLATE = roster.template || "inti";
 
       let nextAgents = [];
-      if (roster.useEnterprisePreset && Array.isArray(ENTERPRISE_PRESET_SNAPSHOT)) {
-        nextAgents = ENTERPRISE_PRESET_SNAPSHOT.map(a => ({
-          ...a,
-          pos: { ...a.pos },
-          homePos: { ...a.homePos },
-          targetPos: { ...a.homePos },
-          meetingPos: a.meetingPos ? { ...a.meetingPos } : getBoardroomSeat(a.id),
-          isWalking: false,
-        }));
-      } else if (Array.isArray(roster.agents) && roster.agents.length > 0) {
+      if (Array.isArray(roster.agents) && roster.agents.length > 0) {
         const roomIdxCounter = {};
         nextAgents = roster.agents.map((raw, i) => {
-          const matched = (ENTERPRISE_PRESET_SNAPSHOT || []).find(e => String(e.id) === String(raw.id));
+          const matched = (CORE_TEAM_SNAPSHOT || []).find(e => String(e.id) === String(raw.id));
           const room = raw.room || (matched && matched.room) || "ADMIN";
           const idxInRoom = roomIdxCounter[room] || 0;
           roomIdxCounter[room] = idxInRoom + 1;
@@ -11615,7 +11440,9 @@
             name,
             shortPill: `${name} · ${role.split(" ").slice(0, 2).join(" ")}`,
             role,
-            deskLabel: `Dept ${room} · Meja #${idxInRoom + 1}`,
+            deskLabel: (matched && matched.deskLabel) || `Dept ${room} · Meja #${idxInRoom + 1}`,
+            job: raw.job || (matched && matched.job) || "",
+            kpiLabel: raw.kpiLabel || (matched && matched.kpiLabel) || "",
             model: raw.model || (matched && matched.model) || (AVAILABLE_MODELS[0]?.id || "Gemini 3.8 Flash (High)"),
             dotColor: "#34d399",
             shirtColor: raw.shirtColor !== undefined ? raw.shirtColor : (matched ? matched.shirtColor : 0x38bdf8),
@@ -11623,11 +11450,11 @@
             pos: { ...coord },
             homePos: { ...coord },
             targetPos: { ...coord },
-            meetingPos: getBoardroomSeat(i),
+            meetingPos: getBoardroomSeat(raw.id === 10 ? 10 : (i > 0 && i <= 10 ? i - 1 : i)),
             isWalking: false,
             activeBubbleText: "",
-            hasDesk: true,
-            progressMsg: `${role} di Departemen ${room}. Siap menerima instruksi CEO.`,
+            hasDesk: matched ? matched.hasDesk : true,
+            progressMsg: raw.job || `${role} di Departemen ${room}. Siap menerima instruksi CEO.`,
             resultOutput: (matched && matched.resultOutput) || `[${name.toUpperCase()} — ${role}]\nDepartemen: ${room}\nStatus: Aktif.`,
           };
         });
@@ -11653,7 +11480,7 @@
       // Update Setup 1 Pintu template badge & active button highlights
       const badge = document.getElementById("roster-template-badge");
       if (badge) badge.textContent = `${agents.length} Staf (${CURRENT_ROSTER_TEMPLATE})`;
-      ["starter", "growth", "tech", "enterprise"].forEach(k => {
+      ["inti"].forEach(k => {
         const b = document.getElementById(`tpl-btn-${k}`);
         if (!b) return;
         const isSel = CURRENT_ROSTER_TEMPLATE === k;
@@ -11673,7 +11500,7 @@
     }
 
     async function applyRosterTemplateUI(templateKey) {
-      const labels = { starter: "Starter Core (3 Staf)", growth: "Growth & Konten (8 Staf)", tech: "Tech / Agency (15 Staf)", enterprise: "Full Enterprise (35 Staf)" };
+      const labels = { inti: "Tim Inti" };
       if (!confirm(`Ganti formasi tim saat ini ke template "${labels[templateKey] || templateKey}"?`)) return;
       try {
         const res = await fetch("/api/roster/apply-template", {
@@ -11920,12 +11747,12 @@
           <div class="p-3 rounded-xl bg-[#13131b] border border-sky-500/30 grid grid-cols-1 md:grid-cols-12 gap-2">
             <input id="new-task-title" type="text" placeholder="Tulis tugas baru untuk tim AI (contoh: Buat SOP Follow-up WhatsApp Mitra WO Baru)..." class="md:col-span-6 px-3 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-white focus:outline-none focus:border-sky-400" />
             <select id="new-task-dept" class="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-slate-200">
-              <option value="DEPT1_SOCIAL">📱 Dept 1 · Social Media (Mgr Senna)</option>
-              <option value="DEPT2_THEMES">🎨 Dept 2 · Theme Lab (Mgr Bima)</option>
-              <option value="DEPT3_GROWTH">🤝 Dept 3 · Growth & B2B (Mgr Aldo)</option>
-              <option value="DEPT4_OPS">🛡️ Dept 4 · Client Ops & CS (Mgr Putri)</option>
-              <option value="DEPT5_ENG">💻 Dept 5 · Engineering & VPS (Mgr Arya)</option>
-              <option value="DEPT6_FIN">💰 Dept 6 · Keuangan & Anti-Rugi (Mgr Tika)</option>
+              <option value="DEPT1_SOCIAL">📱 Dept 1 · Konten (Senna)</option>
+              <option value="DEPT2_THEMES">🎨 Dept 2 · Theme Lab (Bima)</option>
+              <option value="DEPT3_GROWTH">🤝 Dept 3 · Growth & Mitra (Aldo)</option>
+              <option value="DEPT4_OPS">🛡️ Dept 4 · CS & Klien (Putri)</option>
+              <option value="DEPT5_ENG">💻 Dept 5 · Engineering (Arya)</option>
+              <option value="DEPT6_FIN">💰 Dept 6 · Keuangan (Tika)</option>
             </select>
             <button onclick="addTaskboardItem()" class="md:col-span-3 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer transition">➕ Tambah Tugas Baru</button>
           </div>
@@ -11945,9 +11772,11 @@
                     ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">↺ REVISI · belum lulus QA</span>`
                     : (isGagal
                       ? `<span class="px-2 py-0.5 rounded-full bg-rose-600/30 text-rose-200 border border-rose-500/60 text-[10px] font-bold">⛔ GAGAL · menunggu CEO</span>`
-                      : `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">📌 TODO</span>`)));
-              const ag = agents.find(a => a.id === t.assigneeId);
-              const agLabel = ag ? `${ag.name} (${ag.role})` : (t.assigneeName || "Tim AI");
+                      : (t.status === "BUTUH_CEO"
+                        ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 text-[10px] font-bold">🙋 BUTUH CEO</span>`
+                        : `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">📌 TODO</span>`))));
+              const ag = agents.find(a => a.id === (t.picId ?? t.assigneeId));
+              const agLabel = ag ? `${ag.name} (PIC)${t.checkerName ? ` · QA ${t.checkerName}` : ""}` : (t.agentName || t.assigneeName || "Tim AI");
               return `
                 <div class="p-3.5 rounded-xl bg-[#13131b] border ${bdr} space-y-2">
                   <div class="flex flex-wrap items-start justify-between gap-2">
@@ -12003,26 +11832,24 @@
         updateToast("⚠️ Tulis judul tugas baru terlebih dahulu.");
         return;
       }
-      const deptMgrMap = {
-        DEPT1_SOCIAL: { id: 17, name: "Senna (Mgr Social Media)" },
-        DEPT2_THEMES: { id: 5,  name: "Bima (Mgr Theme Lab)" },
-        DEPT3_GROWTH: { id: 15, name: "Aldo (Mgr Growth & B2B)" },
-        DEPT4_OPS:    { id: 8,  name: "Putri (Mgr Client Ops & CS)" },
-        DEPT5_ENG:    { id: 22, name: "Arya (Mgr Engineering)" },
-        DEPT6_FIN:    { id: 29, name: "Tika (Mgr Keuangan & Anti-Rugi)" }
-      };
-      const mgr = deptMgrMap[dept] || deptMgrMap.DEPT1_SOCIAL;
+      const roomOf = { DEPT1_SOCIAL: "SOCIAL", DEPT2_THEMES: "THEMES", DEPT3_GROWTH: "GROWTH", DEPT4_OPS: "ADMIN", DEPT5_ENG: "ENGINEERING", DEPT6_FIN: "FINANCE" };
+      const room = roomOf[dept] || "SOCIAL";
+      const leadId = { SOCIAL: 17, THEMES: 5, GROWTH: 15, ADMIN: 8, ENGINEERING: 22, FINANCE: 29 }[room];
+      const lead = agents.find(a => a.id === leadId);
+      const mgr = { name: lead ? lead.name : room };
       const newTask = {
         id: "task-" + Date.now(),
+        taskType: "meeting_action_item",
         priority: "HIGH",
-        dept,
+        dept: room,
         title,
-        detail: "Ditambahkan oleh CEO melalui Taskboard Eksekusi. Klik '⚡ Eksekusi dgn AI Sekarang' untuk menghasilkan dokumen deliverable nyata di disk.",
-        assigneeId: mgr.id,
-        assigneeName: mgr.name,
+        instruction: `TUGAS DARI CEO: ${title}`,
+        detail: "Tugas dari CEO. Dikerjakan otomatis pada jam kerja, atau klik Eksekusi sekarang.",
+        agentId: leadId,
+        agentName: mgr.name,
         status: "TODO",
         artifactFile: "",
-        updatedAt: new Date().toLocaleString("id-ID")
+        updatedAt: new Date().toLocaleString("sv-SE")
       };
       TASKBOARD_ITEMS.unshift(newTask);
       if (titleEl) titleEl.value = "";
@@ -12037,7 +11864,7 @@
       const order = ["TODO", "IN_PROGRESS", "DONE"];
       const nextIdx = (order.indexOf(item.status) + 1) % order.length;
       item.status = order[nextIdx];
-      item.updatedAt = new Date().toLocaleString("id-ID");
+      item.updatedAt = new Date().toLocaleString("sv-SE");
       renderInterDeptLogBody();
       await saveTaskboardToServer();
     }
@@ -12819,7 +12646,7 @@
     }
 
     function closeModals(fromRemoteSync = false) {
-      ["modal-analytics", "modal-progress", "modal-result", "modal-hire", "modal-settings", "modal-interdept-log", "modal-finance", "modal-expand-hq", "modal-autopilot", "modal-ceo-summary"].forEach(id => {
+      ["modal-analytics", "modal-progress", "modal-result", "modal-hire", "modal-settings", "modal-interdept-log", "modal-finance", "modal-expand-hq", "modal-autopilot", "modal-ceo-summary", "modal-performance"].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
           el.classList.add("hidden");
@@ -13028,6 +12855,7 @@
         const data = await res.json();
         if (data && data.ok) {
           if (data.server_clock) syncServerClockFromPayload(data.server_clock);
+          if (!PERFORMANCE_BOARD) fetchPerformance().catch(err => console.warn("Kinerja gagal dimuat", err));
           if (data.autopilot) {
             AUTOPILOT_STATE = data.autopilot;
             renderAutopilotBadge();
@@ -13312,6 +13140,83 @@
       }
     }
 
+    // ===== Kinerja Tim: angka per orang minggu ini (server: hq_team.build_scoreboard) =====
+    var PERFORMANCE_BOARD = null;
+
+    async function fetchPerformance() {
+      const res = await fetch("/api/performance");
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || `server menjawab ${res.status}`);
+      PERFORMANCE_BOARD = data.board;
+      const badge = document.getElementById("sidebar-performance-badge");
+      if (badge) badge.textContent = `${data.board.summary.done}/${data.board.summary.target}`;
+    }
+
+    async function openPerformanceModal() {
+      closeModals();
+      const modal = document.getElementById("modal-performance");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      renderPerformance();
+      try {
+        await fetchPerformance();
+        renderPerformance();
+      } catch (err) {
+        document.getElementById("performance-body").innerHTML = `<div class="p-3 rounded-xl border border-rose-500/40 text-rose-200">Kinerja gagal dimuat: ${escapeHtmlSafe(err.message)}</div>`;
+      }
+    }
+
+    function renderPerformance() {
+      const body = document.getElementById("performance-body");
+      const b = PERFORMANCE_BOARD;
+      if (!b) { body.innerHTML = `<div class="text-slate-400">Memuat…</div>`; return; }
+      const tone = {
+        "TERCAPAI": "bg-emerald-500/20 text-emerald-200 border-emerald-500/40", "SESUAI JALUR": "bg-sky-500/15 text-sky-200 border-sky-500/35",
+        "TERTINGGAL": "bg-rose-500/20 text-rose-200 border-rose-500/45", "MENUNGGU CEO": "bg-amber-500/20 text-amber-200 border-amber-500/40",
+      };
+      const s = b.summary;
+      const stat = (label, val, hint) => `<div class="p-3 rounded-xl bg-[#13131b] border border-white/10"><div class="text-[10.5px] text-slate-400">${label}</div><div class="text-lg font-bold text-white tabular-nums">${val}</div><div class="text-[10px] text-slate-500">${hint}</div></div>`;
+      document.getElementById("performance-sub").textContent = `Minggu mulai ${b.weekStart}. Dihitung dari hasil yang lulus QA dan keputusan Anda, bukan dari laporan staf.`;
+      const bizLabel = m => m.key === "revenueMonth" ? "Omzet" : (m.key === "paidOrdersMonth" ? "Order lunas" : "Pendaftar 7 hari");
+      const row = r => {
+        const pct = r.percent === null || r.percent === undefined ? 0 : r.percent;
+        const numbers = r.scope === "business"
+          ? (r.business || []).map(m => `${bizLabel(m)} <b class="text-white">${_ceoFmt(m.key, m.actual)}</b>${m.target ? ` / ${_ceoFmt(m.key, m.target)}` : ""}`).join(" · ")
+          : [
+              r.scope === "pic" ? (r.firstPassPct === null ? "" : `lulus pertama <b class="text-white">${r.firstPassPct}%</b>`) : `<b class="text-white">${r.checked}</b> diperiksa`,
+              `<b class="text-white">${r.used}</b> dipakai CEO`, `<b class="text-white">${r.rejected}</b> ditolak`,
+              r.waitingCeo ? `<b class="text-amber-200">${r.waitingCeo}</b> menunggu CEO` : "",
+            ].filter(Boolean).join(" · ");
+        return `
+        <div class="p-3 rounded-xl bg-[#13131b] border border-white/10">
+          <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+            <div class="min-w-0 flex-1 basis-60">
+              <div class="font-semibold text-white text-[12px]">${escapeHtmlSafe(r.name)} <span class="font-normal text-slate-400">· ${escapeHtmlSafe(r.role)}</span></div>
+              <div class="text-[10.5px] text-slate-400 mt-0.5">${escapeHtmlSafe(r.job)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${r.target ? `<span class="text-[15px] font-bold text-white tabular-nums">${r.done}<span class="text-slate-500 text-[12px]">/${r.target}</span></span>` : ""}
+              <span class="px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${tone[r.status] || "bg-white/5 text-slate-300 border-white/15"}">${escapeHtmlSafe(r.status)}</span>
+            </div>
+          </div>
+          <div class="h-1.5 rounded-full bg-white/10 overflow-hidden mt-2"><div class="h-full ${r.status === "TERTINGGAL" ? "bg-rose-400" : "bg-emerald-400"}" style="width:${pct}%"></div></div>
+          <div class="flex flex-wrap justify-between gap-x-3 text-[10.5px] text-slate-400 mt-1.5">
+            <span>${escapeHtmlSafe(r.kpi)}</span><span>${numbers}${numbers ? " · " : ""}${r.calls} panggilan AI</span>
+          </div>
+        </div>`;
+      };
+      const closed = Object.entries(b.quota || {}).filter(([, q]) => !q.open);
+      body.innerHTML = `
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          ${stat("Hasil lulus QA", `${s.done}/${s.target}`, "minggu ini")}
+          ${stat("Dipakai CEO", s.used, `${s.rejected} ditolak`)}
+          ${stat("Sesuai target", `${s.onTrack}/${s.staff}`, s.behind.length ? `tertinggal: ${escapeHtmlSafe(s.behind.join(", "))}` : "tidak ada yang tertinggal")}
+          ${stat("Panggilan AI", s.calls, s.done ? `${Math.round(s.calls / s.done)} per hasil lulus` : "belum ada hasil lulus")}
+        </div>
+        ${closed.length ? `<div class="p-3 rounded-xl bg-[#13131b] border border-white/10 text-[10.5px] text-slate-300"><div class="font-semibold text-white mb-1">Tim yang sedang berhenti</div>${closed.map(([d, q]) => `<div>${escapeHtmlSafe(d)}: ${escapeHtmlSafe(q.reason)}</div>`).join("")}</div>` : ""}
+        <div class="space-y-2">${b.rows.map(row).join("")}</div>`;
+    }
+
     // ===== Ringkasan CEO: satu tempat untuk keputusan yang menunggu, target bisnis, kerja berjalan, dan hasil terbaru =====
     var CEO_TARGETS = null;
     var CEO_PLAN = { plan: {}, pace: {}, running: false };
@@ -13319,7 +13224,7 @@
 
     function _ceoAttentionItems() {
       const apvs = (AUTOPILOT_STATE && Array.isArray(AUTOPILOT_STATE.pendingApprovals)) ? AUTOPILOT_STATE.pendingApprovals : [];
-      const stuck = (Array.isArray(TASKBOARD_ITEMS) ? TASKBOARD_ITEMS : []).filter(t => t.status === "REVISI" || t.status === "GAGAL");
+      const stuck = (Array.isArray(TASKBOARD_ITEMS) ? TASKBOARD_ITEMS : []).filter(t => ["REVISI", "GAGAL", "BUTUH_CEO"].includes(t.status));
       const posts = CONTENT_QUEUE.filter(p => p.status === "SIAP_POSTING")
         .sort((a, b) => String(a.postDate || "9999").localeCompare(String(b.postDate || "9999")));
       const files = CONTENT_QUEUE.filter(p => p.status === "SIAP_DIPAKAI");
@@ -13385,13 +13290,13 @@
       const stuckHtml = stuck.map(t => `
         <div class="${card} flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0 flex-1">
-            <div class="text-[10px] ${t.status === "GAGAL" ? "text-rose-300" : "text-orange-300"} font-semibold">${t.status === "GAGAL" ? "Gagal dieksekusi" : "Belum lulus QA"} · ${escapeHtmlSafe(t.dept || "")}</div>
+            <div class="text-[10px] ${t.status === "GAGAL" ? "text-rose-300" : "text-orange-300"} font-semibold">${t.status === "GAGAL" ? "Gagal dieksekusi" : (t.status === "BUTUH_CEO" ? "Butuh jawaban Anda" : "Belum lulus QA")} · ${escapeHtmlSafe(t.dept || "")}</div>
             <div class="font-semibold text-white text-[11.5px]">${escapeHtmlSafe(t.title || "")}</div>
             <div class="text-[10.5px] text-slate-400 mt-0.5 line-clamp-2">${escapeHtmlSafe(t.detail || "")}</div>
           </div>
           <div class="flex flex-wrap gap-1.5 shrink-0">
-            <button onclick="ceoRequeueTask('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10.5px] cursor-pointer">Kerjakan ulang</button>
-            ${t.status === "REVISI" ? `<button onclick="ceoAcceptTask('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[10.5px] cursor-pointer">Terima apa adanya</button>` : ""}
+            <button onclick="ceoRequeueTask('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[10.5px] cursor-pointer">${t.status === "BUTUH_CEO" ? "Jawab &amp; lanjutkan" : "Kerjakan ulang"}</button>
+            ${t.status !== "GAGAL" ? `<button onclick="ceoAcceptTask('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[10.5px] cursor-pointer">Terima apa adanya</button>` : ""}
             ${t.artifactFile ? `<button onclick="closeModals(); openAllOutputsModal()" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-slate-300 text-[10.5px] cursor-pointer">Lihat laporan</button>` : ""}
           </div>
         </div>`).join("");
@@ -13429,11 +13334,12 @@
         </button>`).join("");
 
       const fileUrl = (p) => `/api/content-queue/file?path=${encodeURIComponent(p)}`;
+      const qaTag = p => !p.qa ? "" : (p.qa === "PASS" ? ` · <span class="text-emerald-300">lulus QA</span>` : ` · <span class="text-amber-300">belum lulus QA</span>`);
       const postsHtml = posts.map(p => `
         <div class="${card} space-y-2">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
-              <div class="text-[10px] text-emerald-300 font-semibold">${escapeHtmlSafe(p.platform)} · ${escapeHtmlSafe(p.format)} · ${(p.slides || []).length} slide${p.postTime ? ` · tayang ${escapeHtmlSafe(p.postTime)}` : ""}</div>
+              <div class="text-[10px] text-emerald-300 font-semibold">${escapeHtmlSafe(p.platform)} · ${escapeHtmlSafe(p.format)} · ${(p.slides || []).length} slide${p.postTime ? ` · tayang ${escapeHtmlSafe(p.postTime)}` : ""}${qaTag(p)}</div>
               <div class="font-semibold text-white text-[11.5px]">${escapeHtmlSafe(p.title)}</div>
             </div>
             <div class="flex flex-wrap gap-1.5 shrink-0">
@@ -13456,7 +13362,7 @@
         <div class="${card} space-y-1.5">
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div class="min-w-0">
-              <div class="text-[10px] text-sky-300 font-semibold">${escapeHtmlSafe(p.dept)} · ${escapeHtmlSafe(p.agentName || "")} · file .${escapeHtmlSafe(p.format)}</div>
+              <div class="text-[10px] text-sky-300 font-semibold">${escapeHtmlSafe(p.dept)} · ${escapeHtmlSafe(p.agentName || "")} · file .${escapeHtmlSafe(p.format)}${qaTag(p)}</div>
               <div class="font-semibold text-white text-[11.5px]">${escapeHtmlSafe(p.title)}</div>
               <div class="text-[10.5px] text-slate-400">${escapeHtmlSafe(p.caption || "")}</div>
             </div>
@@ -13600,7 +13506,7 @@
     async function _ceoUpdateTask(taskId, patch, toastMsg) {
       const item = TASKBOARD_ITEMS.find(t => t.id === taskId);
       if (!item) return;
-      Object.assign(item, patch, { updatedAt: new Date().toLocaleString("id-ID") });
+      Object.assign(item, patch, { updatedAt: new Date().toLocaleString("sv-SE") });
       await saveTaskboardToServer();
       renderCeoSummary();
       renderCeoAttentionBadge();
@@ -13608,6 +13514,16 @@
     }
 
     function ceoRequeueTask(taskId) {
+      const item = TASKBOARD_ITEMS.find(t => t.id === taskId);
+      if (!item) return;
+      // Tanpa arahan baru, mengulang tugas yang sama hanya mengulang hasil yang sama.
+      const note = prompt(item.status === "BUTUH_CEO" ? `Jawaban Anda untuk tim:\n\n${String(item.detail || "").slice(0, 300)}` : "Arahan untuk perbaikan (apa yang harus berbeda):", "");
+      if (note === null) return;
+      if (note.trim()) {
+        const base = item.baseInstruction || item.instruction || item.title;
+        item.baseInstruction = `${base}\n\nARAHAN CEO: ${note.trim()}`;
+        item.instruction = item.baseInstruction;
+      }
       return _ceoUpdateTask(taskId, { status: "TODO", failCount: 0, revisionRound: 0, detail: "Dijadwalkan ulang oleh CEO." }, "Tugas dijadwalkan ulang. Tim mengerjakannya pada jam kerja.");
     }
 
@@ -13992,11 +13908,11 @@
       if (mode === "table") {
         overlay.classList.remove("hidden");
         overlay.classList.add("flex");
-        lbl.textContent = "3D HQ";
+        if (lbl) lbl.textContent = "3D HQ";
       } else {
         overlay.classList.add("hidden");
         overlay.classList.remove("flex");
-        lbl.textContent = "Tabel";
+        if (lbl) lbl.textContent = "Tabel";
       }
     }
 
