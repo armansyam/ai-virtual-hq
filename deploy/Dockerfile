@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY server.py hq_team.py index.html ./
+COPY server.py hq_team.py hq_visual.py index.html ./
 COPY brand/ ./brand/
 
 RUN mkdir -p config memory reports daily-content skills

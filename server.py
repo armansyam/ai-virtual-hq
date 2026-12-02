@@ -31,6 +31,7 @@ BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 import hq_team
+import hq_visual
 
 
 def _resolve_data_dir():
@@ -5025,25 +5026,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
     )
     if room_key == "SOCIAL":
         build_live_system_facts_block()
-        assets = sorted(os.listdir(os.path.join(UPLOADS_DIR, "assets"))) if os.path.isdir(os.path.join(UPLOADS_DIR, "assets")) else []
-        lines.append(
-            "HASIL KERJA SOCIAL WAJIB BERUPA KONTEN JADI (bukan rencana). Dua alat produksi:\n"
-            "1) Carousel/single: sistem merender slide jadi gambar PNG 1080x1350 ke antrean Siap Posting CEO. Format (JSON valid, satu tag per posting):\n"
-            '[[POST_PACKAGE:{"title":"Judul internal","platform":"instagram|tiktok|threads","format":"carousel|single",'
-            '"tone":"dark|light","slides":[{"layout":"cover|device|text|cta","headline":"maks 90 karakter","body":"maks 420 karakter (maks 200 bila ada mockup)",'
-            '"theme":"id tema aktif (opsional)","device":"auto|phone|laptop","image":"nama file aset opsional","image2":"aset kedua opsional","button":"teks tombol slide cta"}],'
-            '"caption":"caption final siap tempel","hashtags":["luxvite","undangandigital"],"cta":"ajakan + link","postTime":"Sel 19:00 WITA"}]]\n'
-            "2) Reels video: sistem merekam demo tema asli di luxvite.id dan menyusun video 1080x1920 (laptop + ponsel + musik berlisensi), ±2 menit:\n"
-            '[[REEL_REQUEST:{"theme":"id-tema-aktif","title":"Nama Tema","subtitle":"satu kalimat rasa tema, tanpa harga","caption":"caption final tanpa harga",'
-            '"hashtags":["luxvite","undangandigital","temaundangan"],"postTime":"Kam 19:00 WITA"}]]\n'
-            "Desain carousel: screenshot otomatis dibingkai mockup perangkat. Field theme memakai thumbnail asli tema itu dari luxvite.id "
-            "(device auto = laptop + HP berdampingan, phone = HP saja, laptop = laptop saja). Field image/image2 memakai aset UI asli; gambar tegak jadi HP, mendatar jadi laptop. "
-            "Variasikan layout: slide 1 cover dengan mockup tema, slide tengah device/text bergantian, slide terakhir cta dengan tombol. "
-            "Maksimal 2 slide text berturut-turut; carousel tanpa satu pun mockup tidak layak posting.\n"
-            "Aset gambar UI asli untuk field image: " + (", ".join(assets) or "(belum ada)") + ". "
-            "Id tema aktif untuk field theme / REEL_REQUEST: " + (", ".join(_SYSTEM_FACTS_CACHE.get("themes") or []) or "(gagal dibaca, jangan pakai field theme)") + ". "
-            "Semua angka dan fitur wajib sesuai data live luxvite.id."
-        )
+        lines.append(hq_visual.tool_guide(_SYSTEM_FACTS_CACHE.get("themes") or [], _ui_assets()))
     if room_key in ("GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "THEMES"):
         lines.append(
             "HASIL KERJA WAJIB BERUPA FILE SIAP PAKAI (bukan rencana/ringkasan). Simpan hasil lengkap dengan (JSON valid):\n"
@@ -9202,13 +9185,13 @@ def tools_readiness():
         "agy": os.path.isfile(AGY_BIN),
         "pillow": pil,
         "node": bool(node),
-        "reelFactory": os.path.isfile(os.path.join(REEL_FACTORY_DIR, "node_modules", "ffmpeg-static", "ffmpeg")),
+        "reelFactory": os.path.isfile(os.path.join(VISUAL_STUDIO_DIR, "reel.js")) and os.path.isfile(os.path.join(REEL_FACTORY_DIR, "node_modules", "ffmpeg-static", "ffmpeg")),
         "browser": any(b and os.path.exists(b) for b in browsers),
         "luxenaryEngine": bool(proj) and os.path.isfile(os.path.join(proj, "node_modules", ".bin", "tsx")),
         "sandbox": bool(shutil.which("sandbox-exec")) if sys.platform == "darwin" else bool(shutil.which("bwrap")),
         "driveArchive": bool(archive_remote()),
     }
-    uses = {"agy": "semua karyawan", "pillow": "carousel & lembar foto tema", "node": "Reels & Atelier", "reelFactory": "Reels",
+    uses = {"agy": "semua karyawan", "pillow": "carousel & lembar foto tema", "node": "Reels & Atelier", "reelFactory": "carousel & Reels",
             "browser": "Reels & foto tema", "luxenaryEngine": "render & audit tema Atelier", "sandbox": "ruang kerja aman Atelier",
             "driveArchive": "arsip konten ke Google Drive (rclone remote 'gdrive'); tanpa ini arsip disimpan lokal"}
     return [{"tool": k, "ready": v, "usedBy": uses[k]} for k, v in checks.items()]
@@ -9340,20 +9323,6 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
 CONTENT_QUEUE_DIR = os.path.join(DATA_DIR, "content-queue")
 CONTENT_QUEUE_FILE = os.path.join(CONFIG_DIR, "content_queue.json")
 CONTENT_QUEUE_LOCK = threading.Lock()
-SLIDE_W, SLIDE_H = 1080, 1350
-_BRAND = {
-    "gold": (201, 162, 39),
-    "dark": {"bg": (22, 20, 18), "bg2": (44, 36, 28), "glow": 70, "text": (245, 242, 235), "muted": (168, 162, 154), "line": (60, 56, 52)},
-    "light": {"bg": (250, 246, 240), "bg2": (236, 225, 208), "glow": 60, "text": (32, 28, 24), "muted": (115, 108, 99), "line": (222, 214, 202)},
-}
-_DEVICE = {"body": (16, 16, 18), "edge": (74, 72, 70), "base": (196, 194, 190), "base_edge": (150, 147, 142)}
-_FONT_CANDIDATES = {
-    "serif": ["/System/Library/Fonts/Supplemental/Georgia.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"],
-    "serif_bold": ["/System/Library/Fonts/Supplemental/Georgia Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"],
-    "sans": ["/System/Library/Fonts/Supplemental/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"],
-    "sans_bold": ["/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"],
-}
-
 
 def load_content_queue():
     try:
@@ -9604,46 +9573,25 @@ def run_content_archive_pass():
     return done
 
 
-def _slide_font(kind, size):
-    from PIL import ImageFont
-    for path in _FONT_CANDIDATES[kind]:
-        if os.path.exists(path):
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default(size=size)
-
-
-def _wrap_text(draw, text, font, max_w):
-    lines = []
-    for para in str(text or "").split("\n"):
-        words, cur = para.split(), ""
-        for w in words:
-            trial = f"{cur} {w}".strip()
-            if draw.textlength(trial, font=font) <= max_w:
-                cur = trial
-            else:
-                if cur:
-                    lines.append(cur)
-                cur = w
-        lines.append(cur)
-    return lines
-
-
-SLIDE_LAYOUTS = ("cover", "device", "text", "cta")
+VISUAL_STUDIO_DIR = os.path.join(BASE_DIR, "tools", "visual-studio")
+VISUAL_REF_DIR = os.path.join(BASE_DIR, "brand", "konten-acuan")  # lembar konten acuan milik CEO (tidak ikut git)
+VISUAL_MIN_SCORE = 7
+VISUAL_RENDER_LOCK = threading.Lock()
+REEL_FACTORY_DIR = os.path.join(BASE_DIR, "tools", "reel-factory")
 _THEME_ID_RE = re.compile(r"^[a-z0-9-]{2,60}$")
 
 
-def _theme_shot(theme_id, kind):
-    """Thumbnail asli tema dari luxvite.id/demo/<id>/thumbnail_<mobile|desktop>.webp, disimpan sebagai cache lokal."""
-    if not _THEME_ID_RE.match(theme_id or "") or kind not in ("mobile", "desktop"):
+def _theme_asset(theme_id, name):
+    """Gambar asli tema dari luxvite.id/demo/<id>/<name>.webp, disimpan sebagai cache lokal. '' bila tidak ada."""
+    if not _THEME_ID_RE.match(theme_id or "") or not re.fullmatch(r"[a-z0-9_]{2,30}", name or ""):
         return ""
     cache_dir = os.path.join(CONTENT_QUEUE_DIR, "_theme-shots")
-    path = os.path.join(cache_dir, f"{theme_id}-{kind}.webp")
+    path = os.path.join(cache_dir, f"{theme_id}-{name}.webp")
     if os.path.isfile(path) and os.path.getsize(path) > 0:
         return path
     os.makedirs(cache_dir, exist_ok=True)
-    url = f"https://luxvite.id/demo/{theme_id}/thumbnail_{kind}.webp"
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "LuxviteHQ-Content/1.0"})
+        req = urllib.request.Request(f"https://luxvite.id/demo/{theme_id}/{name}.webp", headers={"User-Agent": "LuxviteHQ-Content/1.0"})
         with urllib.request.urlopen(req, timeout=15) as resp:
             data = resp.read()
     except (urllib.error.URLError, OSError):
@@ -9655,385 +9603,283 @@ def _theme_shot(theme_id, kind):
     return path
 
 
-def _slide_screens(slide):
-    """Daftar (path gambar, 'phone'|'laptop') yang akan dibingkai perangkat pada slide."""
-    screens = []
-    theme_id = str(slide.get("theme") or "").strip().lower()
-    device = str(slide.get("device") or "auto").strip().lower()
-    if theme_id:
-        if device in ("auto", "duo", "laptop"):
-            screens.append((_theme_shot(theme_id, "desktop"), "laptop"))
-        if device in ("auto", "duo", "phone"):
-            screens.append((_theme_shot(theme_id, "mobile"), "phone"))
-    for key in ("image", "image2"):
-        name = str(slide.get(key) or "").strip()
-        if not name:
-            continue
-        path = os.path.join(UPLOADS_DIR, "assets", os.path.basename(name))
-        if os.path.isfile(path):
-            from PIL import Image
-            with Image.open(path) as im:
-                kind = "phone" if im.height > im.width else "laptop"
-            if device in ("phone", "laptop") and not theme_id:
-                kind = device
-            screens.append((path, kind))
-    screens = [(p, k) for p, k in screens if p]
-    screens.sort(key=lambda sc: 0 if sc[1] == "laptop" else 1)
-    return screens[:2]
+def _theme_shot(theme_id, kind):
+    return _theme_asset(theme_id, f"thumbnail_{kind}") if kind in ("mobile", "desktop") else ""
 
 
-def _slide_background(tone):
-    from PIL import Image, ImageDraw, ImageFilter
-    pal = _BRAND[tone]
-    top, bottom = pal["bg"], pal["bg2"]
-    grad = Image.new("RGB", (1, SLIDE_H))
-    for yy in range(SLIDE_H):
-        t = yy / (SLIDE_H - 1)
-        grad.putpixel((0, yy), tuple(int(top[c] + (bottom[c] - top[c]) * t) for c in range(3)))
-    img = grad.resize((SLIDE_W, SLIDE_H)).convert("RGBA")
-    glow = Image.new("RGBA", (SLIDE_W, SLIDE_H), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse([SLIDE_W - 520, -360, SLIDE_W + 360, 420], fill=_BRAND["gold"] + (pal["glow"],))
-    gd.ellipse([-420, SLIDE_H - 380, 380, SLIDE_H + 320], fill=_BRAND["gold"] + (pal["glow"] // 2,))
-    return Image.alpha_composite(img, glow.filter(ImageFilter.GaussianBlur(140)))
+def _theme_photo(theme_id, name="hero"):
+    for cand in (name, "hero", "cover", "gallery_01"):
+        p = _theme_asset(theme_id, cand)
+        if p:
+            return p
+    return ""
 
 
-def _drop_shadow(canvas, box, radius, offset=26, blur=34, alpha=150):
-    from PIL import Image, ImageDraw, ImageFilter
-    layer = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
-    x0, y0, x1, y1 = box
-    ImageDraw.Draw(layer).rounded_rectangle([x0, y0 + offset, x1, y1 + offset], radius=radius, fill=(0, 0, 0, alpha))
-    canvas.alpha_composite(layer.filter(ImageFilter.GaussianBlur(blur)))
+def _ui_assets():
+    d = os.path.join(UPLOADS_DIR, "assets")
+    return sorted(f for f in os.listdir(d) if f.lower().endswith((".webp", ".png", ".jpg"))) if os.path.isdir(d) else []
 
 
-def _paste_screen(canvas, shot_path, box, radius):
-    from PIL import Image, ImageDraw, ImageOps
-    x0, y0, x1, y1 = [int(v) for v in box]
-    with Image.open(shot_path) as raw:
-        shot = ImageOps.fit(raw.convert("RGB"), (x1 - x0, y1 - y0), method=Image.LANCZOS, centering=(0.5, 0.0))
-    mask = Image.new("L", shot.size, 0)
-    ImageDraw.Draw(mask).rounded_rectangle([0, 0, shot.width - 1, shot.height - 1], radius=radius, fill=255)
-    canvas.paste(shot, (x0, y0), mask)
+def _active_theme_meta():
+    """{id: (mode, gaya)} tema aktif dari katalog publik; kosong bila gagal dibaca (validasi tema dilewati, render tetap gagal bila 404)."""
+    build_live_system_facts_block()
+    out = {}
+    for t in _SYSTEM_FACTS_CACHE.get("themes") or []:
+        m = re.match(r"(\S+) \((\w+), (\w+)\)", t)
+        if m:
+            out[m.group(1)] = (m.group(2), m.group(3))
+    return out
 
 
-def _draw_phone(canvas, shot_path, x, y, w):
-    from PIL import ImageDraw
-    h = int(w * 2.05)
-    r = int(w * 0.16)
-    _drop_shadow(canvas, (x, y, x + w, y + h), r)
-    d = ImageDraw.Draw(canvas)
-    d.rounded_rectangle([x, y, x + w, y + h], radius=r, fill=_DEVICE["body"], outline=_DEVICE["edge"], width=3)
-    bz = max(8, int(w * 0.035))
-    _paste_screen(canvas, shot_path, (x + bz, y + bz, x + w - bz, y + h - bz), r - bz)
-    iw, ih = int(w * 0.30), int(w * 0.085)
-    d.rounded_rectangle([x + (w - iw) // 2, y + bz + int(w * 0.03), x + (w + iw) // 2, y + bz + int(w * 0.03) + ih], radius=ih // 2, fill=_DEVICE["body"])
-    return h
+def _visual_node(script, spec, out, timeout):
+    """Menjalankan perender Visual Studio. Pesan galatnya ditulis untuk dibaca PIC."""
+    node = _node_bin()
+    if not node or not os.path.isfile(os.path.join(REEL_FACTORY_DIR, "node_modules", "ffmpeg-static", "ffmpeg")):
+        raise RuntimeError("Alat visual belum terpasang di server ini (jalankan bash tools/setup.sh)")
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+        json.dump(spec, f, ensure_ascii=False)
+    try:
+        proc = subprocess.run([node, script, f.name, out], cwd=VISUAL_STUDIO_DIR, capture_output=True, text=True, timeout=timeout,
+                              env=dict(os.environ, PATH=os.pathsep.join([os.path.dirname(node), os.environ.get("PATH", "")])))
+    finally:
+        os.unlink(f.name)
+    last = (proc.stdout.strip().splitlines() or ["{}"])[-1]
+    try:
+        res = json.loads(last)
+    except ValueError:
+        res = {"ok": False, "error": (proc.stderr or proc.stdout).strip()[-300:]}
+    if not res.get("ok"):
+        raise RuntimeError(str(res.get("error") or "render gagal")[:700])
+    return res
 
 
-def _draw_laptop(canvas, shot_path, x, y, w):
-    from PIL import ImageDraw
-    lid_h = int(w * 0.655)
-    r = int(w * 0.03)
-    base_h = max(14, int(w * 0.035))
-    over = int(w * 0.07)
-    _drop_shadow(canvas, (x - over, y, x + w + over, y + lid_h + base_h), r, offset=30, blur=40)
-    d = ImageDraw.Draw(canvas)
-    d.rounded_rectangle([x, y, x + w, y + lid_h], radius=r, fill=_DEVICE["body"], outline=_DEVICE["edge"], width=3)
-    side, top = int(w * 0.025), int(w * 0.035)
-    _paste_screen(canvas, shot_path, (x + side, y + top, x + w - side, y + lid_h - int(w * 0.02)), 4)
-    d.ellipse([x + w // 2 - 4, y + top // 2 - 4, x + w // 2 + 4, y + top // 2 + 4], fill=_DEVICE["edge"])
-    d.rounded_rectangle([x - over, y + lid_h, x + w + over, y + lid_h + base_h], radius=base_h // 2, fill=_DEVICE["base"])
-    d.rectangle([x - over + 6, y + lid_h, x + w + over - 6, y + lid_h + 3], fill=_DEVICE["base_edge"])
-    notch = int(w * 0.16)
-    d.rounded_rectangle([x + (w - notch) // 2, y + lid_h, x + (w + notch) // 2, y + lid_h + base_h // 2], radius=base_h // 4, fill=_DEVICE["base_edge"])
-    return lid_h + base_h
+def critique_visual(kind, sheet, context, agent_name="Senna (Kritik visual)"):
+    """Senna MELIHAT hasil render dan membandingkannya dengan lembar acuan. None bila model penglihatan tidak tersedia."""
+    ref = os.path.join(VISUAL_REF_DIR, {"feed": "feed.jpg", "tema": "reel-tema.jpg", "alur": "reel-alur.jpg"}[kind])
+    with tempfile.TemporaryDirectory(prefix="hq-visual-") as work:
+        shutil.copy2(sheet, os.path.join(work, "hasil.jpg"))
+        has_ref = os.path.isfile(ref)
+        if has_ref:
+            shutil.copy2(ref, os.path.join(work, "acuan.jpg"))
+        what = {"feed": "slide carousel Instagram (kiri ke kanan, atas ke bawah)", "tema": "potongan waktu video Reels tema", "alur": "potongan waktu video Reels alur"}[kind]
+        prompt = (
+            f"Kamu Senna, lead konten Luxvite. Buka dan LIHAT hasil.jpg = {what}" + (" dan acuan.jpg = konten Luxvite yang sudah disetujui CEO.\n" if has_ref else ".\n")
+            + f"Brief: {context[:900]}\n"
+            + ({"tema": "Isi layar HP dan laptop adalah rekaman undangan asli: jangan menilai desain undangannya, titik berhenti scroll, atau bagian yang lewat di balik Dynamic Island. "
+                        "Yang bisa diubah PIC: foto latar (field photo), subtitle, label, caption, atau tema.\n",
+                "alur": "Yang bisa diubah PIC: judul, teks berjalan, urutan adegan, dan visual tiap adegan (tema, aset UI, atau fan).\n"}.get(kind, ""))
+            + "Nilai 1-10 hanya dari yang TERLIHAT: (1) setara acuan dalam rapi, lapang, dan editorial; (2) gambar mendukung kalimatnya (tema/foto yang tepat); "
+            "(3) slide/adegan pertama menghentikan jempol; (4) tiap kalimat spesifik, bukan klise; (5) alur nyambung sampai ajakan; "
+            "(6) tidak ada teks terpotong, bertumpuk, tidak terbaca, wajah tertutup teks, atau area kosong janggal.\n"
+            "Cacat nomor 6 = blocking hanya bila bisa diperbaiki PIC. Jangan menuntut font, warna, atau efek lain: gaya sudah dikunci; yang bisa diperbaiki PIC hanya layout, tone, tema, foto, urutan, dan kalimat.\n"
+            'Jawab HANYA JSON: {"score":0,"blocking":[],"fixes":["perbaikan spesifik, sebut nomor slide/adegan"]}'
+        )
+        try:
+            text, _ = _agy_run(prompt, work, THEME_VISION_MODELS, 240, room="SOCIAL", agent_name=agent_name)
+            res = json.loads(re.search(r"\{[\s\S]*\}", text).group(0), strict=False)
+            return {"score": int(res.get("score") or 0), "blocking": [str(x) for x in res.get("blocking") or []][:5], "fixes": [str(x) for x in res.get("fixes") or []][:6]}
+        except (RuntimeError, ValueError, AttributeError, OSError, subprocess.SubprocessError) as err:
+            print(f"[visual] kritik {kind} tidak tersedia: {err!r}", flush=True)
+            return None
 
 
-def _place_devices(canvas, screens, box):
-    x0, y0, x1, y1 = box
-    bw, bh = x1 - x0, y1 - y0
-    kinds = [k for _, k in screens]
-    if kinds == ["phone"]:
-        h = bh
-        w = min(int(h / 2.05), int(bw * 0.6))
-        _draw_phone(canvas, screens[0][0], x0 + (bw - w) // 2, y0 + (bh - int(w * 2.05)) // 2, w)
-    elif kinds == ["laptop"]:
-        w = min(int(bw * 0.86), int(bh / 0.69))
-        _draw_laptop(canvas, screens[0][0], x0 + (bw - w) // 2, y0 + (bh - int(w * 0.69)) // 2, w)
-    elif kinds == ["laptop", "phone"]:
-        w = min(int(bw * 0.78), int(bh / 0.80))
-        lh = int(w * 0.69)
-        lx = x0 + int(bw * 0.02)
-        ly = y0 + max(0, (bh - int(lh * 1.16)) // 2)
-        _draw_laptop(canvas, screens[0][0], lx, ly, w)
-        pw = int(lh * 0.98 / 2.05)
-        _draw_phone(canvas, screens[1][0], x1 - pw - int(bw * 0.02), ly + int(lh * 0.16), pw)
-    elif kinds == ["phone", "phone"]:
-        w = min(int(bh / 2.05), int(bw * 0.4))
-        gap = int(w * 0.18)
-        sx = x0 + (bw - (2 * w + gap)) // 2
-        _draw_phone(canvas, screens[0][0], sx, y0 + int(bh * 0.04), w)
-        _draw_phone(canvas, screens[1][0], sx + w + gap, y0, w)
-    else:
-        w = min(int(bw * 0.48), int(bh / 0.69))
-        for i, (path, _) in enumerate(screens):
-            _draw_laptop(canvas, path, x0 + i * (bw - w), y0 + i * int(bh * 0.3), w)
+def _critique_rejection(crit):
+    if not crit or (crit["score"] >= VISUAL_MIN_SCORE and not crit["blocking"]):
+        return ""
+    return f"kritik visual {crit['score']}/10 (lulus >= {VISUAL_MIN_SCORE}). " + " | ".join([f"[PEMBLOKIR] {b}" for b in crit["blocking"]] + crit["fixes"])
 
 
-def _render_slide(slide, idx, total, tone, out_path):
-    from PIL import ImageDraw
-    pal = _BRAND[tone]
-    screens = _slide_screens(slide)
-    layout = str(slide.get("layout") or "").strip().lower()
-    if layout not in SLIDE_LAYOUTS:
-        if idx == 1:
-            layout = "cover"
-        elif screens:
-            layout = "device"
-        elif idx == total and total > 1:
-            layout = "cta"
-        else:
-            layout = "text"
-    img = _slide_background(tone)
-    draw = ImageDraw.Draw(img)
-    margin = 84
-    content_w = SLIDE_W - 2 * margin
-    tag_font = _slide_font("sans_bold", 22)
-    draw.text((margin, 72), "LUXVITE INVITATION", fill=_BRAND["gold"], font=tag_font)
-    draw.text((SLIDE_W - margin, 72), f"{idx:02d} / {total:02d}", fill=pal["muted"], font=tag_font, anchor="ra")
-    draw.line([(margin, 118), (SLIDE_W - margin, 118)], fill=pal["line"], width=2)
-    footer_y = SLIDE_H - 115
-
-    if layout in ("cover", "device") and screens:
-        cover = layout == "cover"
-        head_font = _slide_font("serif_bold", 70 if cover else 54)
-        body_font = _slide_font("sans", 32 if cover else 31)
-        head_lines = _wrap_text(draw, slide.get("headline"), head_font, content_w)[:3]
-        body_lines = _wrap_text(draw, slide.get("body"), body_font, content_w)[:3 if cover else 4]
-        y = 168
-        if cover:
-            draw.line([(margin, y), (margin + 72, y)], fill=_BRAND["gold"], width=4)
-            y += 34
-        for line in head_lines:
-            draw.text((margin, y), line, fill=pal["text"], font=head_font)
-            y += int(head_font.size * 1.18)
-        y += 18
-        for line in body_lines:
-            draw.text((margin, y), line, fill=pal["muted"], font=body_font)
-            y += int(body_font.size * 1.42)
-        _place_devices(img, screens, (margin - 24, y + 44, SLIDE_W - margin + 24, footer_y - 40))
-        draw = ImageDraw.Draw(img)
-    elif layout == "cta":
-        head_font = _slide_font("serif_bold", 74)
-        body_font = _slide_font("sans", 36)
-        head_lines = _wrap_text(draw, slide.get("headline"), head_font, content_w)[:4]
-        body_lines = _wrap_text(draw, slide.get("body"), body_font, content_w)[:6]
-        head_lh, body_lh = int(head_font.size * 1.2), int(body_font.size * 1.45)
-        btn_h = 96
-        block_h = len(head_lines) * head_lh + 40 + len(body_lines) * body_lh + 70 + btn_h
-        y = max(170, 118 + (footer_y - 118 - block_h) // 2)
-        for line in head_lines:
-            draw.text((SLIDE_W // 2, y), line, fill=pal["text"], font=head_font, anchor="ma")
-            y += head_lh
-        y += 40
-        for line in body_lines:
-            draw.text((SLIDE_W // 2, y), line, fill=pal["muted"], font=body_font, anchor="ma")
-            y += body_lh
-        y += 70
-        btn_font = _slide_font("sans_bold", 34)
-        label = str(slide.get("button") or "luxvite.id").strip()[:28]
-        bw = int(draw.textlength(label, font=btn_font)) + 120
-        draw.rounded_rectangle([(SLIDE_W - bw) // 2, y, (SLIDE_W + bw) // 2, y + btn_h], radius=btn_h // 2, fill=_BRAND["gold"])
-        draw.text((SLIDE_W // 2, y + btn_h // 2), label, fill=_BRAND["dark"]["bg"], font=btn_font, anchor="mm")
-    else:
-        big = layout == "cover"
-        head_font = _slide_font("serif_bold", 84 if big else 72)
-        body_font = _slide_font("sans", 38)
-        head_lines = _wrap_text(draw, slide.get("headline"), head_font, content_w)[:5]
-        body_lines = _wrap_text(draw, slide.get("body"), body_font, content_w)[:12]
-        head_lh, body_lh = int(head_font.size * 1.2), int(body_font.size * 1.45)
-        block_h = len(head_lines) * head_lh + 36 + len(body_lines) * body_lh
-        y = max(190, 118 + (footer_y - 118 - block_h) // 2)
-        draw.line([(margin, y - 36), (margin + 72, y - 36)], fill=_BRAND["gold"], width=4)
-        for line in head_lines:
-            draw.text((margin, y), line, fill=pal["text"], font=head_font)
-            y += head_lh
-        y += 36
-        for line in body_lines:
-            if y > footer_y - 75:
-                break
-            draw.text((margin, y), line, fill=pal["muted"], font=body_font)
-            y += body_lh
-
-    draw.line([(margin, footer_y), (SLIDE_W - margin, footer_y)], fill=pal["line"], width=2)
-    draw.text((margin, SLIDE_H - 82), "Your story, beautifully invited.", fill=pal["muted"], font=_slide_font("serif", 24))
-    draw.text((SLIDE_W - margin, SLIDE_H - 80), "luxvite.id →", fill=_BRAND["gold"], font=_slide_font("sans_bold", 22), anchor="ra")
-    img.convert("RGB").save(out_path, "PNG", optimize=True)
+def _contact_sheet(files, out, cols=4, width=420):
+    from PIL import Image
+    ims = []
+    for p in files:
+        with Image.open(p) as im:
+            ims.append(im.convert("RGB").resize((width, int(im.height * width / im.width)), Image.LANCZOS))
+    h, rows = max(i.height for i in ims), -(-len(ims) // cols)
+    sheet = Image.new("RGB", (min(cols, len(ims)) * (width + 10), rows * (h + 10)), (136, 136, 136))
+    for k, im in enumerate(ims):
+        sheet.paste(im, ((k % cols) * (width + 10), (k // cols) * (h + 10)))
+    sheet.save(out, quality=88)
 
 
-def save_post_package(pkg, room="SOCIAL", agent_name=""):
-    """Validasi Paket Posting dari agen, render slide jadi PNG, dan masukkan ke antrean Siap Posting."""
-    title = str(pkg.get("title") or "").strip()
-    platform = str(pkg.get("platform") or "instagram").strip().lower()
-    fmt = str(pkg.get("format") or "carousel").strip().lower()
-    slides = pkg.get("slides") if isinstance(pkg.get("slides"), list) else []
-    caption = str(pkg.get("caption") or "").strip()
-    hashtags = [str(h).strip() for h in (pkg.get("hashtags") or []) if str(h).strip()][:30]
-    errors = []
-    if not title or len(title) > 90:
-        errors.append("title wajib (maks 90 karakter)")
-    if platform not in ("instagram", "tiktok", "threads"):
-        errors.append("platform harus instagram, tiktok, atau threads")
-    if fmt not in ("carousel", "single", "reel"):
-        errors.append("format harus carousel, single, atau reel")
-    if fmt in ("carousel", "single") and not (1 <= len(slides) <= 10):
-        errors.append("slides wajib 1-10 item untuk carousel/single")
-    if fmt == "reel" and not str(pkg.get("script") or "").strip():
-        errors.append("format reel wajib menyertakan script (naskah + shotlist)")
-    if not caption or len(caption) > 2200:
-        errors.append("caption final wajib (maks 2200 karakter)")
-    for i, sl in enumerate(slides, start=1):
-        if not isinstance(sl, dict) or not str(sl.get("headline") or "").strip():
-            errors.append(f"slide {i} wajib punya headline")
-        elif len(str(sl.get("headline"))) > 90 or len(str(sl.get("body") or "")) > 420:
-            errors.append(f"slide {i}: headline maks 90 dan body maks 420 karakter")
-        elif str(sl.get("layout") or "").strip().lower() not in ("",) + SLIDE_LAYOUTS:
-            errors.append(f"slide {i}: layout harus salah satu dari {', '.join(SLIDE_LAYOUTS)}")
-        elif (sl.get("theme") or sl.get("image")) and not _slide_screens(sl):
-            errors.append(f"slide {i}: tema '{sl.get('theme') or ''}' / gambar '{sl.get('image') or ''}' tidak ditemukan (pakai id tema aktif atau nama file aset)")
-        elif _slide_screens(sl) and len(str(sl.get("body") or "")) > 200:
-            errors.append(f"slide {i}: slide dengan mockup perangkat maks body 200 karakter")
-    if errors:
-        return {"ok": False, "error": "; ".join(errors)}
+def _clean_hashtags(raw):
+    return [f"#{t}" for t in (re.sub(r"[^A-Za-z0-9_]", "", str(h)) for h in raw or []) if t][:8]
 
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "konten"
-    rel_dir = f"content-queue/{stamp}-{slug}"
-    abs_dir = os.path.join(DATA_DIR, rel_dir)
-    os.makedirs(abs_dir, exist_ok=True)
-    tone = "light" if str(pkg.get("tone") or "").lower() == "light" else "dark"
-    slide_files = []
-    render_list = slides if slides else [{"headline": title, "body": str(pkg.get("hook") or "")}]
-    for i, sl in enumerate(render_list, start=1):
-        fn = f"slide-{i:02d}.png"
-        _render_slide(sl, i, len(render_list), tone if i > 1 else "dark", os.path.join(abs_dir, fn))
-        slide_files.append(f"{rel_dir}/{fn}")
-    full_caption = caption + ("\n\n" + " ".join(h if h.startswith("#") else f"#{h}" for h in hashtags) if hashtags else "")
-    with open(os.path.join(abs_dir, "caption.txt"), "w", encoding="utf-8") as f:
-        f.write(full_caption + "\n")
-    item = {
-        "id": f"post_{stamp}_{slug[:20]}",
-        "title": title,
-        "platform": platform,
-        "format": fmt,
-        "slides": slide_files,
-        "caption": full_caption,
-        "script": str(pkg.get("script") or "")[:3000],
-        "cta": str(pkg.get("cta") or "")[:200],
-        "postTime": str(pkg.get("postTime") or "")[:60],
-        "postDate": (re.search(r"\d{4}-\d{2}-\d{2}", str(pkg.get("postTime") or "")) or [""])[0],
-        "dir": rel_dir,
-        "status": "SIAP_POSTING",
-        "dept": str(room or "SOCIAL").upper(),
-        "agentName": agent_name,
-        "createdAt": time.strftime("%Y-%m-%d %H:%M:%S WITA"),
-        "ceoNote": "",
-    }
-    with open(os.path.join(abs_dir, "package.json"), "w", encoding="utf-8") as f:
-        json.dump(item, f, ensure_ascii=False, indent=2)
+
+def _queue_visual(item):
+    with open(os.path.join(DATA_DIR, item["dir"], "caption.txt"), "w", encoding="utf-8") as f:
+        f.write(item["caption"] + "\n")
     with CONTENT_QUEUE_LOCK:
         q = load_content_queue()
         q.insert(0, item)
         save_content_queue(q)
+
+
+def save_post_package(pkg, room="SOCIAL", agent_name=""):
+    """Carousel/single: validasi → render Visual Studio → kritik visual → antrean Siap Posting."""
+    title = str(pkg.get("title") or "").strip()
+    fmt = str(pkg.get("format") or "carousel").strip().lower()
+    slides = pkg.get("slides") or []
+    caption = str(pkg.get("caption") or "").strip()
+    themes, assets = _active_theme_meta(), _ui_assets()
+    if fmt not in ("carousel", "single"):
+        return {"ok": False, "error": "format harus carousel atau single (video memakai REEL_REQUEST)"}
+    errors = ([] if title else ["title wajib"]) + hq_visual.caption_errors(caption) + hq_visual.validate_slides(slides, fmt, set(themes), assets)
+    if errors:
+        return {"ok": False, "error": "; ".join(errors[:10])}
+    spec, url = [], lambda p: "file://" + urllib.parse.quote(p)
+    for i, s in enumerate(slides, start=1):
+        lay, d = s["layout"], {k: v for k, v in s.items() if not str(k).startswith("_")}
+        if lay == "phones":
+            imgs = [_theme_shot(t, "mobile") for t in s["themes"]]
+        elif lay == "duo":
+            imgs = [_theme_shot(s["theme"], "desktop"), _theme_shot(s["theme"], "mobile")]
+        elif lay in ("photo", "photofull", "polaroid"):
+            imgs = [_theme_photo(s["theme"], str(s.get("photo") or "hero"))]
+        elif lay == "ui":
+            imgs = [os.path.join(UPLOADS_DIR, "assets", s["image"])]
+            from PIL import Image
+            with Image.open(imgs[0]) as im:
+                d["_kind"] = "phone" if im.height > im.width else "laptop"
+        else:
+            imgs = []
+        if not all(imgs):
+            return {"ok": False, "error": f"slide {i}: gambar tema tidak tersedia di luxvite.id; pilih tema atau photo lain"}
+        if lay == "packages":
+            res = call_remote_mcp_tool("luxvite_get_packages_and_settings", {}, room="")
+            d["items"] = hq_visual.package_items(((res.get("result") or {}) if res.get("ok") else {}).get("packages"))
+            if not d["items"]:
+                return {"ok": False, "error": f"slide {i}: harga live tidak terbaca; ganti layout packages"}
+        spec.append({**d, "_img": [url(p) for p in imgs]})
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:40] or "konten"
+    rel_dir = f"content-queue/{stamp}-{slug}"
+    abs_dir = os.path.join(DATA_DIR, rel_dir)
+    with VISUAL_RENDER_LOCK:
+        update_world_state({"liveStepStatus": f"🖼️ {agent_name or 'Tim Social'} merender {title[:40]}..."})
+        try:
+            files = _visual_node("slides.js", {"slides": spec}, abs_dir, 180)["files"]
+        except (RuntimeError, subprocess.TimeoutExpired) as err:
+            shutil.rmtree(abs_dir, ignore_errors=True)
+            return {"ok": False, "error": str(err)}
+    slide_files = [f"{rel_dir}/{f}" for f in files]
+    sheet = os.path.join(abs_dir, "lembar.jpg")
+    _contact_sheet([os.path.join(DATA_DIR, f) for f in slide_files], sheet)
+    crit = critique_visual("feed", sheet, f"{title}. Caption: {caption}")
+    rejected = _critique_rejection(crit)
+    if rejected:
+        shutil.rmtree(abs_dir, ignore_errors=True)
+        return {"ok": False, "error": rejected}
+    post_time = str(pkg.get("postTime") or "")[:60]
+    item = {
+        "id": f"post_{stamp}_{slug[:20]}", "title": title, "platform": str(pkg.get("platform") or "instagram").lower(), "format": fmt, "slides": slide_files,
+        "caption": caption + ("\n\n" + " ".join(_clean_hashtags(pkg.get("hashtags"))) if pkg.get("hashtags") else ""), "cta": str(pkg.get("cta") or "")[:200],
+        "postTime": post_time, "postDate": (re.search(r"\d{4}-\d{2}-\d{2}", post_time) or [""])[0], "dir": rel_dir, "status": "SIAP_POSTING",
+        "dept": str(room or "SOCIAL").upper(), "agentName": agent_name, "createdAt": time.strftime("%Y-%m-%d %H:%M:%S WITA"), "ceoNote": "",
+        "visualScore": crit["score"] if crit else None,
+    }
+    _queue_visual(item)
+    with open(os.path.join(abs_dir, "package.json"), "w", encoding="utf-8") as f:
+        json.dump({**item, "spec": slides}, f, ensure_ascii=False, indent=2)
     bump_world_chat_version(toast_msg=f"🖼️ Paket posting siap: {title[:60]} ({len(slide_files)} slide) — cek Ringkasan CEO")
-    return {"ok": True, "id": item["id"], "slides": slide_files, "dir": rel_dir}
+    return {"ok": True, "id": item["id"], "slides": slide_files, "dir": rel_dir, "visualScore": item["visualScore"]}
 
 
-REEL_FACTORY_DIR = os.path.join(BASE_DIR, "tools", "reel-factory")
-REEL_RENDER_LOCK = threading.Lock()
+_STYLE_LABEL = {"MINIMALIST": "Tema minimalis", "MODERN": "Tema modern", "TRADITIONAL": "Tema adat"}
+
+
+def _synth_voice(text, out):
+    """Narasi lewat edge-tts bila CEO mengaktifkannya (EDGE_TTS_PYTHON di .env): teks narasi dikirim ke layanan suara Microsoft."""
+    py = os.environ.get("EDGE_TTS_PYTHON", "").strip()
+    if not py or not os.path.isfile(py):
+        return 0.0
+    code = ("import asyncio,sys,edge_tts\nfrom mutagen.mp3 import MP3\n"
+            "asyncio.run(edge_tts.Communicate(sys.argv[1],'id-ID-GadisNeural',rate='+14%').save(sys.argv[2]))\nprint(MP3(sys.argv[2]).info.length)")
+    proc = subprocess.run([py, "-c", code, text, out], capture_output=True, text=True, timeout=60)
+    return float(proc.stdout.strip()) if proc.returncode == 0 else 0.0
+
+
+def render_reel_package(req, room="SOCIAL", agent_name=""):
+    """Reels tema/alur: validasi → rekam demo asli & susun video → kritik visual → antrean Siap Posting (±3 menit)."""
+    kind = str(req.get("kind") or "tema")
+    themes, assets = _active_theme_meta(), _ui_assets()
+    queued = {str(x.get("theme")) for x in load_content_queue() if x.get("format") == "reel" and x.get("status") in ("SIAP_POSTING", "POSTED") and x.get("theme")}
+    errors = hq_visual.validate_reel(req, set(themes), assets, on_hold=REELS_ON_HOLD, taken=REELS_ALREADY_POSTED | queued)
+    if errors:
+        return {"ok": False, "error": "; ".join(errors[:10])}
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    theme = str(req.get("theme") or "") if kind == "tema" else ""
+    title = str(req.get("title") or "").strip() or "Reels alur"
+    slug = theme or (re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:30] or "alur")
+    rel_dir = f"content-queue/{stamp}-reel-{slug}"
+    abs_dir = os.path.join(DATA_DIR, rel_dir)
+    os.makedirs(abs_dir, exist_ok=True)
+    music_dir = os.path.join(REEL_FACTORY_DIR, "music")
+    songs = sorted(f for f in os.listdir(music_dir) if f.endswith(".mp3")) if os.path.isdir(music_dir) else []
+    if not songs:
+        shutil.rmtree(abs_dir, ignore_errors=True)
+        return {"ok": False, "error": "Musik berlisensi belum ada di tools/reel-factory/music"}
+    song = songs[int(stamp[-2:]) % len(songs)]
+    spec = {"kind": kind, "music": os.path.join(music_dir, song)}
+    if kind == "tema":
+        mode, style = themes.get(theme, ("WEDDING", "MODERN"))
+        photo = _theme_photo(theme, str(req.get("photo") or "hero"))
+        if not photo:
+            shutil.rmtree(abs_dir, ignore_errors=True)
+            return {"ok": False, "error": f"foto tema '{theme}' tidak tersedia; pilih tema lain"}
+        label = str(req.get("label") or "").strip() or (_STYLE_LABEL.get(style, "Tema") if mode == "WEDDING" else {"PERSONAL": "Tema personal", "EVENT": "Tema acara"}.get(mode, "Tema"))
+        spec.update(theme=theme, title=title, subtitle=hq_visual.plain(req.get("subtitle")), label=label, support="Tersedia di semua paket", photo=photo)
+    else:
+        spec["scenes"] = []
+        for i, s in enumerate(req["scenes"]):
+            v = dict(s["visual"])
+            if v.get("image"):
+                path = os.path.join(UPLOADS_DIR, "assets", v["image"])
+                from PIL import Image
+                with Image.open(path) as im:  # gambar tegak di HP, mendatar di laptop: tidak pernah terpotong aneh
+                    v = {"type": "phone" if im.height > im.width else "laptop", "images": [path]}
+            sc = {"step": s["step"], "title": s["title"], "caption": s["caption"], "visual": v}
+            voice = str(s.get("voice") or "").strip()
+            if voice:
+                vf = os.path.join(abs_dir, f"_suara-{i}.mp3")
+                secs = _synth_voice(voice, vf)
+                if secs:
+                    sc.update(voiceFile=vf, speech=secs)
+            spec["scenes"].append(sc)
+    mp4 = os.path.join(abs_dir, "reel.mp4")
+    with VISUAL_RENDER_LOCK:
+        update_world_state({"liveStepStatus": f"🎬 {agent_name or 'Tim Social'} merender Reels {title[:40]}..."})
+        try:
+            info = _visual_node("reel.js", spec, mp4, 900)
+        except (RuntimeError, subprocess.TimeoutExpired) as err:
+            shutil.rmtree(abs_dir, ignore_errors=True)
+            return {"ok": False, "error": f"Render Reels gagal: {err}"}
+    for f in os.listdir(abs_dir):
+        if f.startswith("_suara-"):
+            os.unlink(os.path.join(abs_dir, f))
+    crit = critique_visual(kind, os.path.join(abs_dir, "reel-sheet.jpg"), f"{title}. {spec.get('subtitle', '')} Caption: {req.get('caption')}")
+    rejected = _critique_rejection(crit)
+    if rejected:
+        shutil.rmtree(abs_dir, ignore_errors=True)
+        return {"ok": False, "error": rejected}
+    post_time = str(req.get("postTime") or "")[:60]
+    item = {
+        "id": f"reel_{stamp}_{slug[:20]}", "title": f"Reels {title}", "platform": "instagram", "format": "reel", "video": f"{rel_dir}/reel.mp4",
+        "slides": [f"{rel_dir}/reel-cover.jpg"],
+        "caption": str(req["caption"]).strip() + ("\n\n" + " ".join(_clean_hashtags(req.get("hashtags"))) if req.get("hashtags") else ""),
+        "script": f"Musik: {song} (Pixabay, non-Content ID, lisensi di tools/reel-factory/music/LISENSI.txt). Durasi {round(info['seconds'])} detik. Saat unggah: crop Original, sampul dari frame judul.",
+        "cta": "luxvite.id/demo", "postTime": post_time, "postDate": (re.search(r"\d{4}-\d{2}-\d{2}", post_time) or [""])[0], "dir": rel_dir,
+        "status": "SIAP_POSTING", "dept": str(room or "SOCIAL").upper(), "agentName": agent_name, "createdAt": time.strftime("%Y-%m-%d %H:%M:%S WITA"),
+        "ceoNote": "", "theme": theme, "bytes": info.get("bytes"), "visualScore": crit["score"] if crit else None,
+    }
+    _queue_visual(item)
+    bump_world_chat_version(toast_msg=f"🎬 Reels {title} selesai dirender — cek Siap Posting di Ringkasan CEO")
+    return {"ok": True, "id": item["id"], "video": item["video"], "dir": rel_dir, "bytes": info.get("bytes"), "visualScore": item["visualScore"]}
 
 
 def _node_bin():
     extra = [os.path.expanduser("~/.local/node/bin"), "/opt/homebrew/bin", "/usr/local/bin"]
     return shutil.which("node", path=os.pathsep.join(extra + [os.environ.get("PATH", "")]))
-
-
-def render_reel_package(req, room="SOCIAL", agent_name=""):
-    """Merekam demo tema di luxvite.id dan menyusun video Reels 1080x1920 (tools/reel-factory), lalu memasukkannya ke Siap Posting.
-    Render dijalankan satu per satu (±2 menit) karena berat untuk CPU."""
-    theme = str(req.get("theme") or "").strip().lower()
-    title = str(req.get("title") or "").strip()
-    subtitle = str(req.get("subtitle") or "").strip()
-    caption = str(req.get("caption") or "").strip()
-    hashtags = [str(h).strip().lstrip("#") for h in (req.get("hashtags") or []) if str(h).strip()][:10]
-    errors = []
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,59}", theme):
-        errors.append("theme wajib id tema dari katalog aktif (contoh: kalandra)")
-    if not title or len(title) > 40:
-        errors.append("title wajib (nama tema, maks 40 karakter)")
-    if len(subtitle) > 120:
-        errors.append("subtitle maks 120 karakter")
-    if not caption or len(caption) > 2200:
-        errors.append("caption final wajib (maks 2200 karakter)")
-    if re.search(r"\bRp\s?\d", caption + " " + subtitle):
-        errors.append("caption & subtitle Reels tidak boleh mencantumkan harga (aturan CEO)")
-    node = _node_bin()
-    if not node or not os.path.isfile(os.path.join(REEL_FACTORY_DIR, "node_modules", "ffmpeg-static", "ffmpeg")):
-        errors.append("Pabrik Reels belum terpasang di server ini (jalankan npm install di tools/reel-factory)")
-    if errors:
-        return {"ok": False, "error": "; ".join(errors)}
-
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    rel_dir = f"content-queue/{stamp}-reel-{theme}"
-    abs_dir = os.path.join(DATA_DIR, rel_dir)
-    work_dir = os.path.join(abs_dir, "_frames")
-    os.makedirs(work_dir, exist_ok=True)
-    env = dict(os.environ, PATH=os.pathsep.join([os.path.dirname(node), os.environ.get("PATH", "")]))
-    with REEL_RENDER_LOCK:
-        update_world_state({"liveStepStatus": f"🎬 {agent_name or 'Tim Social'} merender Reels tema {theme}..."})
-        rec = subprocess.run([node, "record.js", theme, work_dir, "15"], cwd=REEL_FACTORY_DIR, env=env, capture_output=True, text=True, timeout=420)
-        if rec.returncode != 0:
-            shutil.rmtree(abs_dir, ignore_errors=True)
-            return {"ok": False, "error": f"Rekam demo gagal: {(rec.stderr or rec.stdout).strip()[-300:]}"}
-        mp4 = os.path.join(abs_dir, "reel.mp4")
-        comp = subprocess.run(
-            [sys.executable, "compose.py", work_dir, mp4, "--title", title, "--subtitle", subtitle],
-            cwd=REEL_FACTORY_DIR, env=env, capture_output=True, text=True, timeout=300,
-        )
-        shutil.rmtree(work_dir, ignore_errors=True)
-        if comp.returncode != 0 or not os.path.isfile(mp4):
-            return {"ok": False, "error": f"Susun video gagal: {(comp.stdout or comp.stderr).strip()[-300:]}"}
-        info = json.loads(comp.stdout.strip().splitlines()[-1])
-    full_caption = caption + ("\n\n" + " ".join(f"#{h}" for h in hashtags) if hashtags else "")
-    with open(os.path.join(abs_dir, "caption.txt"), "w", encoding="utf-8") as f:
-        f.write(full_caption + "\n")
-    item = {
-        "id": f"reel_{stamp}_{theme[:20]}",
-        "title": f"Reels {title}",
-        "platform": "instagram",
-        "format": "reel",
-        "video": f"{rel_dir}/reel.mp4",
-        "slides": [f"{rel_dir}/reel-cover.jpg"],
-        "caption": full_caption,
-        "script": f"Musik: {info.get('music')} (Pixabay, non-Content ID, lisensi di tools/reel-factory/music/LISENSI.txt). Sampul: pilih frame judul saat unggah.",
-        "cta": "luxvite.id/demo",
-        "postTime": str(req.get("postTime") or "")[:60],
-        "postDate": (re.search(r"\d{4}-\d{2}-\d{2}", str(req.get("postTime") or "")) or [""])[0],
-        "dir": rel_dir,
-        "status": "SIAP_POSTING",
-        "dept": str(room or "SOCIAL").upper(),
-        "agentName": agent_name,
-        "createdAt": time.strftime("%Y-%m-%d %H:%M:%S WITA"),
-        "ceoNote": "",
-        "theme": theme,
-        "bytes": info.get("bytes"),
-    }
-    with CONTENT_QUEUE_LOCK:
-        q = load_content_queue()
-        q.insert(0, item)
-        save_content_queue(q)
-    bump_world_chat_version(toast_msg=f"🎬 Reels {title} selesai dirender — cek Siap Posting di Ringkasan CEO")
-    return {"ok": True, "id": item["id"], "video": item["video"], "dir": rel_dir, "bytes": info.get("bytes")}
 
 
 OUTPUT_FILE_FORMATS = {"md": "text/markdown", "csv": "text/csv", "html": "text/html", "txt": "text/plain"}
@@ -10152,7 +9998,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                 except subprocess.TimeoutExpired:
                     reel_res = {"ok": False, "error": "Render Reels melewati batas waktu."}
                 if reel_res.get("ok"):
-                    production_done.append(f"✅ Reels dirender jadi video: `{reel_res['video']}` ({round((reel_res.get('bytes') or 0) / 1048576, 1)} MB) — antrean Siap Posting CEO.")
+                    production_done.append(f"✅ Reels dirender jadi video: `{reel_res['video']}` ({round((reel_res.get('bytes') or 0) / 1048576, 1)} MB, kritik visual {reel_res.get('visualScore') or 'tidak tersedia'}) — antrean Siap Posting CEO.")
                     executed_tools.append({"tool": "Reels Video", "source": "CONTENT", "summary": reel_res["dir"]})
                 else:
                     production_failed.append(f"- REEL_REQUEST DITOLAK: {reel_res.get('error')}. Perbaiki lalu kirim ulang tag REEL_REQUEST.")
@@ -10166,13 +10012,13 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                     executed_tools.append({"tool": "File Hasil", "source": "CONTENT", "summary": out_res["file"]})
                 else:
                     production_failed.append(f"- OUTPUT_FILE DITOLAK: {out_res.get('error')}. Perbaiki lalu kirim ulang tag OUTPUT_FILE.")
-            for raw_pkg in post_pkgs[:4]:
+            for raw_pkg in post_pkgs[:1]:
                 try:
                     pkg_res = save_post_package(json.loads(raw_pkg, strict=False), room=room, agent_name=who_label)
                 except (ValueError, TypeError) as pkg_err:
                     pkg_res = {"ok": False, "error": f"JSON POST_PACKAGE tidak valid: {pkg_err}"}
                 if pkg_res.get("ok"):
-                    production_done.append(f"✅ Paket posting tersimpan & dirender: `{pkg_res['dir']}` ({len(pkg_res['slides'])} slide PNG) — antrean Siap Posting CEO.")
+                    production_done.append(f"✅ Paket posting tersimpan & dirender: `{pkg_res['dir']}` ({len(pkg_res['slides'])} slide PNG, kritik visual {pkg_res.get('visualScore') or 'tidak tersedia'}) — antrean Siap Posting CEO.")
                     executed_tools.append({"tool": "Paket Posting", "source": "CONTENT", "summary": pkg_res["dir"]})
                 else:
                     production_failed.append(f"- POST_PACKAGE DITOLAK: {pkg_res.get('error')}. Perbaiki lalu kirim ulang tag POST_PACKAGE.")
@@ -12301,15 +12147,17 @@ def create_social_week_plan(start_date=None):
     queue_dates = {str(x.get("postDate") or "") for x in load_content_queue() if x.get("status") == "SIAP_POSTING"}
     cat = call_remote_mcp_tool("luxvite_list_themes_catalog", {"eventType": "all"}, room="SOCIAL")
     themes = [t for t in ((cat.get("result") or {}).get("themes") or []) if t.get("isActive")]
-    reel_ok = [t for t in themes if t["id"] not in REELS_ALREADY_POSTED and not any(h in t["id"] for h in REELS_ON_HOLD)]
+    used_reels = REELS_ALREADY_POSTED | {str(x.get("theme")) for x in load_content_queue() if x.get("format") == "reel" and x.get("status") in ("SIAP_POSTING", "POSTED")}
+    reel_ok = [t for t in themes if t["id"] not in used_reels and not any(h in t["id"] for h in REELS_ON_HOLD)]
     theme_list = ", ".join(f"{t['id']} ({t['eventType']})" for t in reel_ok[:40]) or "(katalog tidak terbaca)"
     mgr = DEPT_SQUADS["SOCIAL"]["manager"]
     mid, ep, key = _resolve_agent_model_creds(int(mgr["id"]))
     sys_p = (
         f"Kamu {mgr['name']}, manajer Social @luxvite.id. Susun RENCANA KONTEN 7 HARI, 1 konten per hari, campuran 4 carousel + 3 reels. "
-        "Tiap hari mengejar satu metrik target dan punya sudut yang berbeda. Reels wajib memakai id tema dari daftar yang boleh. "
+        "Tiap hari mengejar satu metrik target dan punya sudut yang berbeda. Dari 3 reels: 2 format reel (satu tema dari daftar yang boleh, tiap tema sekali) dan 1 format alur (cara kerja atau satu fitur). "
+        "Sudut harus spesifik (siapa pembacanya, adegan apa), bukan 'showcase fitur'. "
         "BALAS HANYA JSON VALID: "
-        '{"summary":"1 kalimat strategi minggu ini","days":[{"date":"YYYY-MM-DD","format":"carousel|reel","theme":"id tema (khusus reel)",'
+        '{"summary":"1 kalimat strategi minggu ini","days":[{"date":"YYYY-MM-DD","format":"carousel|reel|alur","theme":"id tema (khusus reel)",'
         '"angle":"sudut/judul konten","metric":"pendaftar|order|mitra","postTime":"19:00"}]}'
     )
     prompt = (
@@ -12334,21 +12182,24 @@ def create_social_week_plan(start_date=None):
         d_iso = str(day.get("date") or "").strip()
         if d_iso not in valid_dates or d_iso in queue_dates:
             continue
-        fmt = "reel" if str(day.get("format")).lower() == "reel" and str(day.get("theme") or "") in reel_ids else "carousel"
+        want = str(day.get("format")).lower()
+        fmt = "alur" if want == "alur" else ("reel" if want == "reel" and str(day.get("theme") or "") in reel_ids else "carousel")
+        if fmt == "reel":
+            reel_ids.discard(str(day["theme"]))
         angle = str(day.get("angle") or "Konten harian").strip()[:90]
         metric = str(day.get("metric") or "pendaftar").strip()[:20]
         post_time = f"{_DAY_ID[valid_dates[d_iso].weekday()]} {d_iso} {str(day.get('postTime') or '19:00')[:5]} WITA"
         if fmt == "reel":
-            how = (f"Format REELS. Wajib satu tag REEL_REQUEST dengan theme \"{day['theme']}\", title nama tema, subtitle satu kalimat rasa (tanpa harga), "
-                   f"caption final tanpa harga mengikuti skill Luxvite Reels, hashtags 3 buah, postTime \"{post_time}\".")
+            how = f"Format REELS TEMA: satu tag REEL_REQUEST kind \"tema\", theme \"{day['theme']}\", postTime \"{post_time}\". Ikuti skill Luxvite Reels."
+        elif fmt == "alur":
+            how = f"Format REELS ALUR: satu tag REEL_REQUEST kind \"alur\" (4-7 adegan), postTime \"{post_time}\". Ikuti skill Luxvite Reels."
         else:
-            how = (f"Format CAROUSEL 4-7 slide. Wajib satu tag POST_PACKAGE lengkap (slide + caption final + 3-6 hashtag + CTA ke luxvite.id), "
-                   f"postTime \"{post_time}\", fakta dari data live.")
+            how = f"Format CAROUSEL: satu tag POST_PACKAGE, postTime \"{post_time}\". Ikuti skill Luxvite Social Konten; pilih susunan yang paling menceritakan sudut ini."
         tasks.append({
             "id": f"task_week_{d_iso}_{int(time.time() * 1000)}_{i}",
             "title": f"Konten {_DAY_ID[valid_dates[d_iso].weekday()]} {d_iso}: {angle}"[:110],
             "dept": "SOCIAL", "agentId": int(mgr["id"]), "agentName": mgr["name"], "agentRole": mgr["role"],
-            "taskType": "meeting_action_item", "priority": "HIGH", "status": "TODO", "picId": 1 if fmt == "reel" else 2,
+            "taskType": "meeting_action_item", "priority": "HIGH", "status": "TODO", "picId": 2 if fmt == "carousel" else 1,
             "detail": f"Rencana Konten 7 Hari ({now_str}) — mengejar metrik {metric}.",
             "instruction": f"KONTEN TAYANG {post_time} — sudut: {angle}. Metrik: {metric}.\n{how}\nHasil = file siap unggah di antrean Siap Posting, bukan rencana.",
             "artifactFile": "", "updatedAt": now_str, "dueDate": d_iso,

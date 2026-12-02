@@ -1,0 +1,25 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css"><style>
+.f{position:relative;width:1080px;height:1920px;overflow:hidden;background:#0B0A08;color:#F7F1E6;font-family:"DM Sans"}
+.full{position:absolute;inset:0;background-size:cover;background-position:center 22%}
+.c{position:absolute;left:0;right:0;text-align:center}
+.lab{font:400 26px/1 Mono;letter-spacing:.32em;text-transform:uppercase;color:#C9A227;text-indent:.32em}
+.ti{font:500 168px/1 Cormorant;letter-spacing:-.015em}
+.su{font:italic 500 64px/1.1 Cormorant;color:#D3AD35}
+.ft{position:absolute;bottom:104px;left:64px;right:64px;display:flex;justify-content:space-between;font:400 25px/1 Mono;letter-spacing:.2em;color:#CFC6B9}.ft span:last-child{letter-spacing:.08em}
+.logo{filter:invert(1) brightness(1.4);height:92px}
+</style></head><body><div id="r"></div><script>
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const FT=`<div class="ft"><span>LUXVITE INVITATION</span><span>luxvite.id</span></div>`;
+window.base=d=>{r.innerHTML=`<div class="f"><div class="full" style="background-image:url('${d.bg}');filter:saturate(.92)"></div>
+<div class="full" style="background:linear-gradient(rgba(8,7,5,.9),rgba(8,7,5,.76) 20%,rgba(8,7,5,.62) 36%,rgba(8,7,5,.46) 55%,rgba(8,7,5,.82) 78%,rgba(8,7,5,.96) 92%)"></div>
+<div class="c" style="top:152px"><img class="logo" src="assets/logo.png"></div><div class="c lab" style="top:298px">${esc(d.label)}</div>
+<div class="c ti" id="ti" style="top:356px"><span>${esc(d.title)}</span></div><div class="c su" id="su" style="top:548px"><span>${esc(d.subtitle)}</span></div>
+<div class="c" style="top:646px"><span style="display:inline-block;width:120px;height:2px;background:#C9A227;opacity:.7"></span></div>
+<div class="c" style="top:684px;font:400 32px/1.2 'DM Sans';color:#E4DCCF">${esc(d.support)}</div>
+<div class="laptop" style="position:absolute;left:64px;top:930px;width:820px"><div class="lid"><div class="scr"><img src="${d.desktop}"></div></div><div class="base"></div></div>${FT}</div>`;
+ const bad=[];for(const [id,max,min] of [["ti",168,110],["su",64,46]]){const e=document.getElementById(id),sp=e.firstChild;sp.style.whiteSpace="nowrap";let z=max;while(sp.getBoundingClientRect().width>950&&z>min){z-=2;e.style.fontSize=z+"px"}
+ if(sp.getBoundingClientRect().width>985)bad.push(id==="ti"?"title terlalu panjang untuk satu baris":"subtitle terlalu panjang untuk satu baris (maks ±44 karakter)");if(z<max)e.style.top=(parseFloat(e.style.top)+(max-z)*.55)+"px"}return bad};
+// Lapisan atas: badan HP dengan layar berlubang (video HP diletakkan di bawahnya).
+window.frame=()=>{document.body.style.background="transparent";document.documentElement.style.background="transparent";r.innerHTML=`<svg width="1080" height="1920" style="display:block"><defs><mask id="m"><rect width="1080" height="1920" fill="#fff"/><rect x="626" y="812" width="380" height="822" rx="42" fill="#000"/></mask><filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="26" stdDeviation="34" flood-color="#000" flood-opacity=".6"/></filter></defs><g mask="url(#m)"><rect x="610" y="796" width="412" height="854" rx="56" fill="#0b0a09" filter="url(#s)"/><rect x="611" y="797" width="410" height="852" rx="55" fill="none" stroke="#5a5249" stroke-width="2.5"/></g><rect x="758" y="828" width="116" height="32" rx="16" fill="#050505"/></svg>`};
+window.end=d=>{r.innerHTML=`<div class="f" style="background:#0B0A08"><div class="c" style="top:570px"><img class="logo" style="height:120px" src="assets/logo.png"></div><div class="c lab" style="top:764px">Coba sendiri</div><div class="c" style="top:824px;font:500 104px/1.1 Cormorant">${esc(d.title)}</div><div class="c" style="top:968px;font:500 46px/1 'DM Sans'">luxvite.id/demo</div><div class="c" style="top:1048px;font:400 31px/1.2 'DM Sans';color:#B5ABA0">Tautan ada di bio. ${esc(d.support)}.</div></div>`};
+</script></body></html>

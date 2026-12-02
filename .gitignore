@@ -21,6 +21,8 @@ config/*.json
 04-*.md
 05-*.md
 brand/
+# Logo dipakai perender visual; disalin otomatis dari brand/ (lihat tools/visual-studio/browser.js)
+tools/visual-studio/assets/logo.png
 luxvite-mcp/
 Jalankan-Kantor-Luxvite.command
 kantor-visual-ai-luxvite.html

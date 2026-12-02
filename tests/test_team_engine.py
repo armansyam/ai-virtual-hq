@@ -14,6 +14,7 @@ sys.path.insert(0, ROOT)
 _TMP = tempfile.mkdtemp(prefix="hq-test-")
 os.environ["APP_DATA_DIR"] = _TMP
 import hq_team  # noqa: E402
+import hq_visual  # noqa: E402
 import server  # noqa: E402
 
 
@@ -216,6 +217,84 @@ class Engine(unittest.TestCase):
         self.assertEqual(self.calls, ["Tika", "Raka (QA)"])
         server.run_autonomous_department_self_plan("FINANCE")
         self.assertEqual(self.calls, ["Tika", "Raka (QA)"], "kuota penuh: tidak ada kerja tambahan")
+
+
+def good_carousel():
+    return [
+        {"layout": "phones", "tone": "ink", "label": "Tema", "headline": "Setiap acara *punya wajahnya.*", "themes": ["bugis", "kalandra", "toga"]},
+        {"layout": "photo", "tone": "cream", "label": "Adat", "headline": "Adat Nusantara, *di layar ponsel.*", "theme": "bugis", "photo": "hero"},
+        {"layout": "rsvp", "tone": "black", "label": "RSVP", "headline": "Siapa yang hadir, *terlihat saat itu juga.*", "items": ["A|Hadir", "B|Hadir", "C|Ragu-ragu"]},
+        {"layout": "cta", "tone": "wine", "label": "Coba", "headline": "Buka demonya *malam ini.*", "button": "luxvite.id/demo"},
+    ]
+
+
+class Visual(unittest.TestCase):
+    """Aturan yang mencegah konten kembali 'default'."""
+    T = {"bugis", "kalandra", "toga"}
+
+    def errs(self, slides, fmt="carousel"):
+        return " | ".join(hq_visual.validate_slides(slides, fmt, self.T, ["ui.webp"]))
+
+    def test_good_carousel_passes(self):
+        self.assertEqual(self.errs(good_carousel()), "")
+
+    def test_old_default_style_is_rejected(self):
+        s = good_carousel()
+        s[0] = {"layout": "statement", "tone": "ink", "label": "Info", "headline": "Kenapa Harus Tebak-Tebak Tampilan Undanganmu?", "body": "x" * 300}
+        e = self.errs(s)
+        for part in ("tepat satu bagian miring", "Huruf Besar", "klise", "maks 130", "slide 1 harus visual"):
+            self.assertIn(part, e)
+
+    def test_rhythm_rules(self):
+        s = good_carousel()
+        for x in s:
+            x["tone"] = "ink"
+        self.assertIn("3 tone", self.errs(s))
+        s = good_carousel()
+        s[2] = {**s[1], "photo": "hero"}
+        self.assertIn("berurutan", self.errs(s))
+
+    def test_inactive_theme_rejected(self):
+        s = good_carousel()
+        s[1]["theme"] = "toraja"
+        self.assertIn("tidak aktif", self.errs(s))
+
+    def test_single_needs_one_slide(self):
+        self.assertEqual(self.errs(good_carousel()[:1], "single"), "")
+        self.assertIn("wajib 1-1", self.errs(good_carousel(), "single"))
+
+    def test_packages_come_from_live_data(self):
+        rows = hq_visual.package_items([{"name": "Serenade", "price": 99000, "capabilities": ["music", "gallery"]},
+                                        {"name": "Symphony", "price": 149000, "capabilities": ["qr_checkin", "guest_memories"]},
+                                        {"name": "Eternity", "price": 249000, "capabilities": ["qr_checkin", "guest_memories", "custom_domain"]}])
+        self.assertEqual(rows[0], "Serenade|Undangan, daftar tamu, RSVP, dan musik latar.|Rp99.000")
+        self.assertEqual(rows[2], "Eternity|Ditambah domain pribadi.|Rp249.000")
+
+    def reel(self, **kw):
+        return {"kind": "tema", "theme": "bugis", "title": "Bugis", "label": "Tema adat", "subtitle": "Merah dan emas adat Bugis.",
+                "caption": "Bugis — tema adat merah dan emas. Hitung mundur, galeri, dan RSVP.\nCoba demonya: luxvite.id/demo", **kw}
+
+    def test_reel_rules(self):
+        ok = lambda r, **k: " | ".join(hq_visual.validate_reel(r, self.T, ["ui.webp"], **k))
+        self.assertEqual(ok(self.reel()), "")
+        self.assertIn("harga", ok(self.reel(caption=self.reel()["caption"] + " Mulai Rp99 ribu")))
+        self.assertIn("generik", ok(self.reel(subtitle="Kemewahan yang dirancang untukmu.")))
+        self.assertIn("sudah tayang", ok(self.reel(), taken={"bugis"}))
+        self.assertIn("ditahan", ok(self.reel(), on_hold={"bugis"}))
+
+    def test_alur_rules(self):
+        sc = {"step": "01 · Tema", "title": "Dari minimalis *sampai adat*", "caption": "Pilih tema yang terasa seperti kalian.", "visual": {"type": "phone", "theme": "bugis"}}
+        last = {**sc, "step": "luxvite.id", "visual": {"type": "fan", "themes": ["bugis", "kalandra", "toga"]}}
+        r = {"kind": "alur", "scenes": [sc, sc, sc, last], "caption": "Undangan selesai dari ponsel, malam ini juga.\nCoba: luxvite.id/demo"}
+        self.assertEqual(hq_visual.validate_reel(r, self.T, []), [])
+        r["scenes"] = [sc] * 4
+        self.assertIn("2 jenis visual", " ".join(hq_visual.validate_reel(r, self.T, [])))
+
+    def test_low_visual_score_is_rejected(self):
+        self.assertIn("4/10", server._critique_rejection({"score": 4, "blocking": [], "fixes": ["ganti foto"]}))
+        self.assertIn("PEMBLOKIR", server._critique_rejection({"score": 9, "blocking": ["teks terpotong"], "fixes": []}))
+        self.assertEqual(server._critique_rejection({"score": 8, "blocking": [], "fixes": ["kecil"]}), "")
+        self.assertEqual(server._critique_rejection(None), "")
 
 
 class Frontend(unittest.TestCase):

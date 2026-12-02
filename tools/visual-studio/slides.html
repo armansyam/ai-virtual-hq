@@ -1,0 +1,84 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><link rel="stylesheet" href="brand.css"><style>
+.slide{position:relative;width:1080px;height:1350px;background:var(--bg);color:var(--fg);overflow:hidden;font-family:"DM Sans",sans-serif}
+.top,.foot{position:absolute;left:96px;right:96px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+.top{top:104px;font:400 25px/1 Mono;letter-spacing:.13em;color:var(--lab);text-transform:uppercase}
+.foot{bottom:96px;font:500 25px/1 "DM Sans";letter-spacing:.16em;color:var(--fg)}
+.foot .r{font:400 26px/1 Mono;letter-spacing:.02em}
+.foot img{height:54px;margin-right:18px}.foot .l{display:flex;align-items:center}
+.body{position:absolute;left:96px;right:96px;top:232px;bottom:168px;display:flex;flex-direction:column}
+h1{font:500 112px/1.03 Cormorant;letter-spacing:-.012em;text-wrap:balance}
+h1.s{font-size:98px}h1.xs{font-size:78px}
+h1 em{font-style:italic;color:var(--acc)}
+p.b{font:400 35px/1.45 "DM Sans";color:var(--mut);margin-top:26px;max-width:860px;text-wrap:pretty}
+.lab{font:400 24px/1 Mono;letter-spacing:.12em;text-transform:uppercase;color:var(--lab)}
+.gold{color:var(--gold)}.t-cream .gold,.t-ivory .gold{color:var(--olive)}
+.grow{flex:1;min-height:0}
+.full{position:absolute;inset:0;background-size:cover;background-position:center 30%}
+.inv{filter:invert(1) brightness(1.3)}
+/* statement */
+.st .body{justify-content:center}.st h1{font-size:136px}
+/* steps / rows */
+.row{display:flex;align-items:center;gap:56px;padding:34px 0;border-bottom:2px solid var(--line);font:400 38px/1.25 "DM Sans"}
+.rows1 .row:first-child{border-top:2px solid var(--line)}
+.row .n{font:400 25px/1 Mono;color:var(--acc);letter-spacing:.06em;min-width:40px}
+.card{background:var(--card);border-radius:24px;padding:34px 40px;display:flex;justify-content:space-between;align-items:center;font:500 37px/1.2 "DM Sans";margin-top:18px;border:1px solid var(--line)}
+.pill{font:500 25px/1 Mono;letter-spacing:.08em;padding:17px 26px;border-radius:99px;background:var(--gold);color:#17120c;text-transform:uppercase;white-space:nowrap}
+.pill.o{background:none;color:var(--fg);box-shadow:inset 0 0 0 2px var(--line)}
+.kepada{background:#3A0D18;color:#FBF5EA;border-radius:26px;text-align:center;padding:52px 40px 58px}
+.kepada .lab{color:#D8B03C}.kepada .nm{font:500 66px/1.15 Cormorant;margin-top:20px}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}.chip{border:2px solid var(--line);border-radius:20px;padding:28px 34px;font:400 32px/1.2 "DM Sans";color:var(--mut)}
+.qr{width:360px;background:#FFFDF8;border-radius:34px;padding:36px;border:2px solid var(--line)}.qr img{display:block;width:100%}
+.pol{background:#FBF6EC;padding:26px 26px 22px;transform:rotate(-3deg);box-shadow:0 30px 60px rgba(0,0,0,.3);width:430px;position:relative}
+.pol .ph{height:500px;background-size:cover;background-position:center}.pol .cap{font:400 24px/1 Mono;letter-spacing:.06em;color:#2a241e;margin-top:26px;text-transform:uppercase}
+.pol .dt{position:absolute;right:46px;bottom:92px;font:400 25px/1 Mono;color:#F08A4B}
+.pk{padding:36px 0 40px;border-bottom:2px solid var(--line)}.pk:first-child{border-top:2px solid var(--line)}
+.pk .h{display:flex;justify-content:space-between;align-items:baseline}.pk .nm{font:500 84px/1 Cormorant}.pk .pr{font:400 34px/1 Mono;color:var(--mut)}
+h1+div+div .pk{padding:24px 0 28px}
+.pk p{font:400 32px/1.4 "DM Sans";color:var(--mut);margin-top:14px}
+.pk:nth-child(2) .nm{color:#5A1226}.pk:nth-child(3) .nm{color:#7A6414}.t-ink .pk:nth-child(n) .nm,.t-black .pk:nth-child(n) .nm,.t-wine .pk:nth-child(n) .nm{color:var(--fg)}.t-ink .pk:nth-child(3) .nm,.t-black .pk:nth-child(3) .nm,.t-wine .pk:nth-child(3) .nm{color:var(--acc)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;border:2px solid var(--line);border-radius:26px;overflow:hidden}
+.cmp>div{padding:42px 40px 46px}.cmp>div:first-child{border-right:2px solid var(--line)}.cmp>div:last-child{background:#3A0D18;color:#FBF5EA}
+.cmp .ti{font:500 58px/1 Cormorant}.cmp>div:last-child .ti{color:#D8B03C;font-style:italic}.cmp li{list-style:none;font:400 31px/1.35 "DM Sans";padding:22px 0 0;opacity:.92}
+.btn{display:inline-block;background:var(--gold);color:#17120c;border-radius:99px;font:600 35px/1 "DM Sans";padding:34px 58px;margin-top:52px}
+</style></head><body><div id="root"></div><script>
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const em=s=>esc(s).replace(/\*([^*]+)\*/g,"<em>$1</em>");
+const size=s=>{const n=String(s||"").replace(/\*/g,"").length;return n>46?"xs":n>30?"s":""};
+const H=(s,c)=>`<h1 class="${c??size(s.headline)}">${em(s.headline)}</h1>`, P=s=>s.body?`<p class="b">${esc(s.body)}</p>`:"";
+const phone=(src,w,st="")=>`<div class="phone" style="width:${w}px;${st}"><div class="scr"><img src="${src}"></div></div>`;
+const laptop=(src,w,st="")=>`<div class="laptop" style="width:${w}px;${st}"><div class="lid"><div class="scr"><img src="${src}"></div></div><div class="base"></div></div>`;
+const L={
+ brand:s=>`<div class="body" style="align-items:center;justify-content:center;text-align:center"><img src="assets/logo.png" class="${s._dark?"inv":""}" style="width:300px"><div class="serif" style="font:500 108px/1 Cormorant;margin-top:56px">Luxvite</div><div class="serif" style="font:italic 500 66px/1.2 Cormorant;color:var(--acc)">${em(s.headline).replace(/<\/?em>/g,"")}</div><div style="width:120px;height:3px;background:var(--gold);margin:44px 0"></div><p class="b" style="margin:0;max-width:700px;color:var(--fg)">${esc(s.body)}</p></div>`,
+ statement:s=>`<div class="body">${H(s,size(s.headline)==="xs"?"s":"")}${P(s)}</div>`,
+ phones:s=>{const m=s._img,n=m.length;return `<div class="body">${H(s)}${P(s)}</div><div style="position:absolute;left:0;right:0;top:${s._devTop||590}px;height:${1350-(s._devTop||590)}px">`+(n===1?`<div style="position:absolute;left:50%;top:20px;transform:translateX(-50%)">${phone(m[0],400)}</div>`:n===2?`<div style="position:absolute;left:150px;top:90px">${phone(m[0],350)}</div><div style="position:absolute;right:150px;top:20px">${phone(m[1],350)}</div>`:`<div style="position:absolute;left:106px;top:120px">${phone(m[0],262)}</div><div style="position:absolute;right:106px;top:120px">${phone(m[2],262)}</div><div style="position:absolute;left:50%;top:0;transform:translateX(-50%)">${phone(m[1],304)}</div>`)+`</div>`},
+ duo:s=>`<div class="body">${H(s)}${P(s)}</div>${(t=>{const w=Math.min(720,Math.round((1190-t)/.8));return `<div style="position:absolute;left:${74+(720-w)/2}px;top:${t}px">${laptop(s._img[0],w)}</div><div style="position:absolute;right:${74+(720-w)/2}px;top:${t-40}px">${phone(s._img[1],Math.round(w*.36))}</div>`})(s._devTop||640)}`,
+ photo:s=>`<div class="full" style="bottom:auto;height:710px;background-image:url('${s._img[0]}')"></div><div class="top" style="top:790px"><span>${esc(s.label)}</span><span>${s._no}</span></div><div class="body" style="top:852px">${H(s,size(s.headline)||"s")}${P(s)}</div>`,
+ photofull:s=>`<div class="full" style="background-image:url('${s._img[0]}')"></div><div class="full" style="background:linear-gradient(rgba(10,8,6,.62),rgba(10,8,6,.1) 26%,rgba(10,8,6,.18) 42%,rgba(10,8,6,.9) 78%,rgba(10,8,6,.96))"></div><div class="body" style="justify-content:flex-end;bottom:196px">${H(s)}${P(s)}</div>`,
+ steps:s=>`<div class="body">${H(s)}${P(s)}<div class="grow"></div><div class="rows1">${s.items.map((t,i)=>`<div class="row"><span class="n">0${i+1}</span><span>${esc(t)}</span></div>`).join("")}</div><div style="height:28px"></div></div>`,
+ guest:s=>`<div class="body">${H(s)}${P(s)}<div class="grow"></div><div class="kepada"><div class="lab">Kepada Yth.</div><div class="nm">${esc(s.items[0])}</div></div><div class="chips">${s.items.slice(1,3).map(t=>`<div class="chip">${esc(t)}</div>`).join("")}</div><div class="grow" style="flex:.7"></div></div>`,
+ rsvp:s=>`<div class="body">${H(s)}${P(s)}<div class="grow"></div><div class="lab" style="margin-bottom:8px">${esc(s.caption||"Contoh tampilan dasbor")}</div>${s.items.map(t=>{const[a,b]=String(t).split("|");const yes=/hadir/i.test(b||"")&&!/tidak/i.test(b);return `<div class="card"><span>${esc(a.trim())}</span><span class="pill ${yes?"":"o"}">${esc((b||"").trim())}</span></div>`}).join("")}<div class="grow" style="flex:.55"></div></div>`,
+ qr:s=>`<div class="body"><div style="display:flex;align-items:center;gap:64px;margin-top:40px"><div class="qr"><img src="assets/qr-demo.svg"></div><div>${s.items.map((t,i)=>`<div class="mono gold" style="font-size:32px;line-height:2.1">0${i+1} ${esc(t)}</div>`).join("")}</div></div><div class="grow"></div>${H(s)}${P(s)}<div style="height:26px"></div></div>`,
+ polaroid:s=>`<div class="body"><div style="display:flex;gap:64px;align-items:flex-end;margin:20px 0 0 0"><div class="pol"><div class="ph" style="background-image:url('${s._img[0]}')"></div><div class="dt">${esc(s.date||"")}</div><div class="cap">${esc(s.caption||"")}</div></div><div style="padding-bottom:34px"><div class="lab gold" style="margin-bottom:22px">${esc(s.listTitle||"")}</div>${(s.items||[]).map(t=>`<div style="font:400 32px/1.7 'DM Sans';color:var(--mut)">${esc(t)}</div>`).join("")}</div></div><div class="grow"></div>${H(s,size(s.headline)||"s")}${P(s)}<div style="height:20px"></div></div>`,
+ packages:s=>`<div class="body">${s.headline?H(s,"s"):""}<div style="height:34px"></div><div>${s.items.map(t=>{const[a,b,c]=String(t).split("|");return `<div class="pk"><div class="h"><span class="nm">${esc(a.trim())}</span><span class="pr">${esc((c||"").trim())}</span></div><p>${esc((b||"").trim())}</p></div>`}).join("")}</div><div class="grow"></div>${s.body?`<div class="serif" style="font:italic 500 52px/1.2 Cormorant">${esc(s.body)}</div>`:""}<div style="height:24px"></div></div>`,
+ compare:s=>`<div class="body">${H(s)}${P(s)}<div class="grow"></div><div class="cmp"><div><div class="ti">${esc(s.left.title)}</div><ul>${s.left.items.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div><div><div class="ti">${esc(s.right.title)}</div><ul>${s.right.items.map(t=>`<li>${esc(t)}</li>`).join("")}</ul></div></div><div class="grow" style="flex:.4"></div></div>`,
+ ui:s=>`<div class="body">${H(s)}${P(s)}</div><div style="position:absolute;left:50%;top:${s._devTop||600}px;transform:translateX(-50%)">${s._kind==="phone"?phone(s._img[0],410):laptop(s._img[0],800)}</div>`,
+ cta:s=>`<div class="body" style="justify-content:center"><img src="assets/logo.png" class="${s._dark?"inv":""}" style="width:150px;margin-bottom:56px">${H(s,"")}${P(s)}<div><span class="btn">${esc(s.button||"luxvite.id/demo")}</span></div></div>`,
+};
+window.build=slides=>{document.getElementById("root").innerHTML=slides.map((s,i)=>{
+  s._no=String(i+1).padStart(2,"0");s._dark=["ink","black","wine"].includes(s.tone);
+  const over=s.layout==="photofull";
+  return `<section class="slide t-${over?"black":s.tone} ${s.layout==="statement"?"st":""}" data-l="${s.layout}">${L[s.layout](s)}${s.layout==="photo"?"":`<div class="top"><span>${esc(s.label)}</span><span>${s._no}</span></div>`}<div class="foot" ${s.layout==="phones"&&s._img.length===3?'style="visibility:hidden"':""}><span class="l">${i===slides.length-1&&s.layout!=="cta"?`<img src="assets/logo.png" class="${s._dark||over?"inv":""}">`:""}LUXVITE INVITATION</span><span class="r">luxvite.id</span></div></section>`}).join("")};
+// Perangkat diletakkan tepat di bawah teks supaya judul 2 atau 3 baris sama-sama rapi.
+window.settle=slides=>{document.querySelectorAll(".slide").forEach((el,i)=>{const s=slides[i];if(!["phones","duo","ui"].includes(s.layout))return;const y0=el.getBoundingClientRect().top;const last=el.querySelector(".body").lastElementChild.getBoundingClientRect().bottom-y0;s._devTop=Math.round(Math.max(last+(s.layout==="duo"?106:70),s.layout==="duo"?600:500))})};
+window.audit=slides=>{const out=[];document.querySelectorAll(".slide").forEach((el,i)=>{const s=slides[i],n=i+1,r=el.getBoundingClientRect();
+  const foot=el.querySelector(".foot").getBoundingClientRect().top;
+  const b=el.querySelector(".body"),bx=b.getBoundingClientRect();
+  if(b.scrollHeight>b.clientHeight+2)out.push(`slide ${n}: isi terlalu panjang untuk layout ${s.layout} (lebih ${b.scrollHeight-b.clientHeight}px); pendekkan headline/body/items`);
+  const h=el.querySelector("h1");if(h){const lines=Math.round(h.getBoundingClientRect().height/parseFloat(getComputedStyle(h).lineHeight));if(lines>3)out.push(`slide ${n}: headline ${lines} baris, maksimal 3`)}
+  el.querySelectorAll("h1,p,.row,.card,.chip,.nm,.btn,li").forEach(x=>{const q=x.getBoundingClientRect();if(q.right>r.right-40||x.scrollWidth>x.clientWidth+3)out.push(`slide ${n}: teks "${x.textContent.slice(0,30)}" keluar tepi`)});
+  if(["duo","ui"].includes(s.layout)&&s._devTop){const d=el.querySelector(s.layout==="duo"?".laptop":".phone,.laptop").getBoundingClientRect();if(s.layout==="duo"&&d.bottom>foot-10)out.push(`slide ${n}: teks terlalu panjang sehingga laptop menabrak kaki slide`)}
+  if(["phones"].includes(s.layout)&&s._devTop>760)out.push(`slide ${n}: teks terlalu panjang, HP nyaris tidak terlihat`);
+  if(s.layout==="ui"&&s._devTop>(s._kind==="phone"?700:720))out.push(`slide ${n}: teks terlalu panjang, tangkapan layar nyaris tidak terlihat`);
+  el.querySelectorAll("img").forEach(m=>{if(!m.complete||!m.naturalWidth)out.push(`slide ${n}: gambar gagal dimuat`)});
+ });return out};
+</script></body></html>

@@ -1,0 +1,23 @@
+@font-face{font-family:Cormorant;src:url(fonts/cormorant.woff2);font-weight:300 700;font-style:normal}
+@font-face{font-family:Cormorant;src:url(fonts/cormorant-italic.woff2);font-weight:300 700;font-style:italic}
+@font-face{font-family:"DM Sans";src:url(fonts/dmsans.woff2);font-weight:100 1000}
+@font-face{font-family:Mono;src:url(fonts/geistmono.woff2);font-weight:100 900}
+:root{--gold:#C9A227;--olive:#7A6414;--wine:#3A0D18;--wine2:#5A1226;--ink:#16120E;--black:#0B0A08;--cream:#F5EFE6;--ivory:#FCF8F0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#777;-webkit-font-smoothing:antialiased}
+.serif{font-family:Cormorant,serif}.mono{font-family:Mono,monospace}
+/* Nada: bidang rata + warna teks + warna aksen miring */
+.t-cream{--bg:var(--cream);--fg:#26211C;--mut:#5B534A;--acc:#5A1226;--lab:#5B534A;--line:#DCD2C2;--card:#FCF8F0}
+.t-ivory{--bg:var(--ivory);--fg:#26211C;--mut:#5B534A;--acc:#5A1226;--lab:#5B534A;--line:#E4DACA;--card:#fff}
+.t-ink{--bg:var(--ink);--fg:#F7F1E6;--mut:#B9AFA2;--acc:#C9A227;--lab:#B9AFA2;--line:#3A332B;--card:#211C17}
+.t-black{--bg:var(--black);--fg:#F7F1E6;--mut:#B5ABA0;--acc:#C9A227;--lab:#B5ABA0;--line:#332D26;--card:#1C1815}
+.t-wine{--bg:var(--wine);--fg:#F9F2E8;--mut:#D9C3BD;--acc:#D8B03C;--lab:#D9C3BD;--line:#63303A;--card:#4A1422}
+.phone{position:relative;background:#0c0b0a;border-radius:13.5% / 6.4%;padding:2.2%;box-shadow:0 0 0 2px #3b352e,0 40px 80px rgba(0,0,0,.38)}
+.phone .scr{position:relative;width:100%;aspect-ratio:390/844;border-radius:12% / 5.6%;overflow:hidden;background:#000}
+.phone img,.phone video{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.phone.isle .scr:after{content:"";position:absolute;top:1.7%;left:50%;width:30%;height:3.6%;transform:translateX(-50%);background:#050505;border-radius:99px}
+.laptop .lid{background:#0f0e0d;border-radius:18px 18px 4px 4px;padding:1.7% 1.7% 1.9%;box-shadow:0 0 0 2px #38322c}
+.laptop .scr{aspect-ratio:16/10;overflow:hidden;background:#000;border-radius:4px}
+.laptop .scr img{width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
+.laptop .base{height:20px;margin:0 -5.5%;background:linear-gradient(#57524c,#2c2824);border-radius:3px 3px 20px 20px;position:relative}
+.laptop .base:after{content:"";position:absolute;left:50%;top:0;width:17%;height:8px;transform:translateX(-50%);background:#211e1a;border-radius:0 0 9px 9px}

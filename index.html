@@ -13334,7 +13334,7 @@
         </button>`).join("");
 
       const fileUrl = (p) => `/api/content-queue/file?path=${encodeURIComponent(p)}`;
-      const qaTag = p => !p.qa ? "" : (p.qa === "PASS" ? ` · <span class="text-emerald-300">lulus QA</span>` : ` · <span class="text-amber-300">belum lulus QA</span>`);
+      const qaTag = p => (p.visualScore ? ` · visual ${p.visualScore}/10` : "") + (!p.qa ? "" : p.qa === "PASS" ? ` · <span class="text-emerald-300">lulus QA</span>` : ` · <span class="text-amber-300">belum lulus QA</span>`);
       const postsHtml = posts.map(p => `
         <div class="${card} space-y-2">
           <div class="flex flex-wrap items-start justify-between gap-2">
