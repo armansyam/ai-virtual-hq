@@ -233,7 +233,7 @@ def tool_guide(theme_list, assets):
         "HASIL KERJA SOCIAL WAJIB BERUPA KONTEN JADI (bukan rencana). Gaya visual dikunci ke konten acuan CEO; tugasmu memilih komposisi dan menulis isinya.\n"
         "1) Carousel (4-8 slide) / single (1 slide) → PNG 1080x1350:\n"
         '[[POST_PACKAGE:{"title":"judul internal","platform":"instagram","format":"carousel","slides":[{"layout":"phones","tone":"ink","label":"Tema",'
-        '"headline":"Setiap acara *punya wajahnya.*","body":"maks 130 huruf","themes":["id1","id2","id3"]}],"caption":"caption final","hashtags":["luxvite"],"postTime":"Rabu 2026-12-02 19:00 WITA"}]]\n'
+        '"headline":"Setiap acara *punya wajahnya.*","body":"maks 130 huruf","themes":["id1","id2","id3"]}],"caption":"caption final","hashtags":["luxvite"],"postTime":"Rabu 2026-12-02 19:00"}]]\n'
         f"tone: {', '.join(TONES)}. headline memakai *bintang* untuk bagian miring berwarna. Layout dan field khususnya:\n{lay}\n"
         f"photo: {', '.join(PHOTO_ASSETS)}.\n"
         "2) Reels tema (29-40 detik, demo asli dibuka dan di-scroll):\n"

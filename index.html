@@ -240,6 +240,8 @@
     html body #sidebar nav a { border-radius: 8px; transition: background-color .15s ease, color .15s ease; }
     html body #sidebar nav a.bg-white\/10 { background-color: rgba(255, 255, 255, 0.07); box-shadow: inset 2px 0 0 var(--hq-gold); }
 
+    /* Secret fields (API keys/tokens) are masked without type=password so the browser doesn't treat chat as a login */
+    html body input.hq-secret { -webkit-text-security: disc; }
     /* Form controls */
     html body select,
     html body input[type="text"],
@@ -327,8 +329,8 @@
       <!-- Primary Action Buttons (Dynamic Meeting Presets + Quick Actions) -->
       <div class="space-y-1.5">
         <div class="flex items-center justify-between px-0.5">
-          <span class="text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Panggilan Rapat</span>
-          <button type="button" onclick="openMeetingPresetsSetup()" class="text-[10px] text-amber-300/90 hover:text-amber-200 cursor-pointer" title="Tambah atau custom tombol rapat di Setup 1 Pintu">+ Custom</button>
+          <span class="text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Rapat &amp; obrolan</span>
+          <button type="button" onclick="openMeetingPresetsSetup()" class="text-[10px] text-amber-300/90 hover:text-amber-200 cursor-pointer" title="Tambah tombol rapat sendiri di Pengaturan → Profil &amp; Awal">+ Tambah</button>
         </div>
         <div id="sidebar-meeting-presets-list" class="space-y-1">
           <button id="btn-townhall-sidebar" onclick="toggleTownHallMeeting()" class="w-full py-1.5 px-3 rounded-lg bg-[#C9A227] hover:bg-[#d8b136] text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
@@ -337,7 +339,7 @@
         </div>
         <div class="grid grid-cols-2 gap-1.5 pt-0.5">
           <button onclick="selectRoom('CEO_OFFICE')" class="py-1.5 px-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-medium text-[11px] transition cursor-pointer" title="Masuk ke Gedung Paviliun CEO">
-            Gedung CEO
+            Kantor CEO
           </button>
           <button id="btn-raka-sidebar" onclick="toggleDiscussionWithRaka()" class="py-1.5 px-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 font-medium text-[11px] transition cursor-pointer">
             <span id="raka-btn-label">Panggil Raka</span>
@@ -345,63 +347,56 @@
         </div>
       </div>
 
-      <!-- Clean Navigation Menu (Uniform Refined Badges) -->
+      <!-- Navigasi: 4 kelompok berdasarkan kebutuhan CEO. Satu gaya untuk semua; warna hanya untuk makna (kuning = menunggu keputusan, hijau = live). -->
       <nav class="space-y-0.5 text-[11.5px] pt-1 border-t border-white/5">
-        <a href="#" onclick="openCeoSummaryModal(); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/25 text-amber-100 font-semibold hover:bg-amber-500/20 transition">
+        <a href="#" onclick="openCeoSummaryModal(); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-400/25 text-amber-100 font-semibold hover:bg-amber-500/20 transition" title="Hal yang menunggu keputusan Anda">
           <span>Ringkasan CEO</span>
           <span id="sidebar-attention-badge" class="hidden px-1.5 py-0.5 rounded-md bg-amber-500/30 border border-amber-400/40 text-[9.5px] text-amber-100 font-bold leading-none" title="Menunggu keputusan Anda">0</span>
         </a>
-        <a href="#" onclick="openPerformanceModal(); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-200 hover:bg-white/5 hover:text-white transition">
-          <span>Kinerja Tim</span>
-          <span id="sidebar-performance-badge" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-300 font-mono leading-none" title="Hasil lulus QA minggu ini / target">–</span>
-        </a>
-        <div class="px-2.5 pt-2 pb-0.5 text-[9.5px] uppercase tracking-wider text-slate-500">Kerja</div>
-        <a href="#" onclick="selectRoom('ALL')" id="nav-dashboard" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-white/10 text-white font-medium">
-          <span>Kampus HQ</span>
-          <span id="sidebar-floor-badge" class="px-1.5 py-0.5 rounded-md bg-white/[0.06] border border-white/10 text-[9.5px] text-slate-300 font-mono leading-none">4 Gedung</span>
-        </a>
-        <a href="#" onclick="openAnalyticsModal()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
-          <span>Monitor &amp; Data</span>
-          <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/25 text-[9.5px] text-emerald-300 font-mono leading-none">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            <span>Live</span>
-          </span>
-        </a>
-        <a href="#" onclick="summonAndOpenTownHallModal()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
-          <span>Ruang Rapat</span>
-        </a>
-        <a href="#" onclick="openFinanceModal()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
-          <span>Keuangan</span>
-        </a>
-        <a href="#" onclick="openInterDeptLogModal('TASKBOARD'); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
+        <div class="px-2.5 pt-2.5 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Hari ini</div>
+        <a href="#" onclick="openInterDeptLogModal('TASKBOARD'); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Tugas yang sedang dan akan dikerjakan tim">
           <span>Papan Tugas &amp; Log</span>
           <span id="sidebar-log-count" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">0</span>
         </a>
-        <a href="#" onclick="openAllOutputsModal()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
+        <a href="#" onclick="openAllOutputsModal(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Semua hasil yang sudah siap dipakai">
           <span>Hasil Kerja</span>
         </a>
-        <div class="px-2.5 pt-2 pb-0.5 text-[9.5px] uppercase tracking-wider text-slate-500">Pengaturan</div>
-        <a href="#" onclick="switchView('table')" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
+        <a href="#" onclick="summonAndOpenTownHallModal(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
+          <span>Ruang Rapat</span>
+        </a>
+        <div class="px-2.5 pt-2.5 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Tim</div>
+        <a href="#" id="nav-dashboard" onclick="selectRoom('ALL'); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Tampilan 3D kantor">
+          <span>Kampus HQ</span>
+          <span id="sidebar-floor-badge" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">4 Gedung</span>
+        </a>
+        <a href="#" onclick="switchView('table'); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Daftar karyawan dan model AI masing-masing">
           <span>Kelola Tim</span>
-          <span id="sidebar-team-count" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-300 font-mono leading-none">11/11</span>
+          <span id="sidebar-team-count" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">11/11</span>
         </a>
-        <a href="#" onclick="openExpandHqModal()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
+        <a href="#" onclick="openPerformanceModal(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Hasil lulus QA minggu ini / target">
+          <span>Kinerja Tim</span>
+          <span id="sidebar-performance-badge" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">–</span>
+        </a>
+        <div class="px-2.5 pt-2.5 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Bisnis</div>
+        <a href="#" onclick="openAnalyticsModal(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Data nyata platform Luxvite">
+          <span>Monitor &amp; Data</span><span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/25 text-[9.5px] text-emerald-300 font-mono leading-none"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span><span>Live</span></span>
+        </a>
+        <a href="#" onclick="openFinanceModal(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
+          <span>Keuangan</span>
+        </a>
+        <div class="px-2.5 pt-2.5 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Sistem</div>
+        <a href="#" onclick="openSettingsModal('API'); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Hubungkan model, atur model tiap karyawan, MCP, skill">
+          <span>Model &amp; API Key</span>
+        </a>
+        <a href="#" onclick="openSettingsModal('USAGE'); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Pemakaian token, batas harian, dan penghemat token">
+          <span>Biaya &amp; Token</span>
+          <span class="flex items-center gap-1"><span id="sidebar-usage-pill" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">0 req</span><span id="sidebar-tokensaver-pill" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none" title="Token Saver">ON</span></span>
+        </a>
+        <a href="#" onclick="openArchitectQuickBar(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Minta HQ Architect mengubah susunan atau pengaturan HQ">
+          <span>HQ Architect</span><span class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">⌘K</span>
+        </a>
+        <a href="#" onclick="openExpandHqModal(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
           <span>Tambah Gedung</span>
-        </a>
-        <a href="#" onclick="openArchitectQuickBar()" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-sky-300 hover:bg-white/5 hover:text-sky-200 transition">
-          <span>HQ Architect</span>
-          <span class="px-1.5 py-0.5 rounded-md bg-sky-500/12 border border-sky-400/25 text-[9.5px] text-sky-300 font-mono leading-none">⌘K</span>
-        </a>
-        <a href="#" onclick="openSettingsModal('API'); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-amber-200/90 hover:bg-white/5 hover:text-amber-200 transition">
-          <span>Setup 1 Pintu &amp; API</span>
-        </a>
-        <a href="#" onclick="openSettingsModal('USAGE'); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-orange-300/95 hover:bg-white/5 hover:text-orange-200 transition">
-          <span>Usage &amp; Token</span>
-          <span id="sidebar-usage-pill" class="px-1.5 py-0.5 rounded-md bg-sky-500/12 border border-sky-400/25 text-[9.5px] text-sky-300 font-mono leading-none">0 req</span>
-        </a>
-        <a href="#" onclick="openSettingsModal('TOKENSAVER'); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-emerald-300/95 hover:bg-white/5 hover:text-emerald-200 transition">
-          <span>Token Saver</span>
-          <span id="sidebar-tokensaver-pill" class="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-[9.5px] text-emerald-300 font-mono leading-none">ON</span>
         </a>
       </nav>
     </div>
@@ -560,19 +555,22 @@
         <span id="interaction-feed-text" class="truncate font-medium"></span>
       </div>
       <div class="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-xs pointer-events-auto max-w-full overflow-x-auto no-scrollbar whitespace-nowrap">
+        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0">Mode</span>
         <div class="flex items-center bg-black/35 rounded-lg p-0.5">
-          <button id="mode-watcher" onclick="setControlMode('watcher')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">Watcher</button>
-          <button id="mode-ceo" onclick="setControlMode('ceo')" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">CEO</button>
+          <button id="mode-watcher" onclick="setControlMode('watcher')" title="Hanya melihat kantor bekerja; tidak bisa memberi perintah ke karakter" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">Lihat saja</button>
+          <button id="mode-ceo" onclick="setControlMode('ceo')" title="Bisa klik karakter untuk memberi tugas, memanggil, atau mengobrol" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">Kendali</button>
         </div>
         <div class="h-3.5 w-[1px] bg-white/10"></div>
-        <div class="flex items-center bg-black/35 rounded-lg p-0.5" title="Mode drag: Geser (Pan) atau Putar (Orbit)">
-          <button id="drag-pan" onclick="setDragMode('pan')" class="px-2 py-0.5 rounded-md bg-white/15 text-white font-medium text-[10.5px] transition cursor-pointer">Geser</button>
+        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0">Seret mouse</span>
+        <div class="flex items-center bg-black/35 rounded-lg p-0.5" title="Geser = menggeser kamera; Putar = memutar sudut pandang">
+          <button id="drag-pan" onclick="setDragMode('pan')" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">Geser</button>
           <button id="drag-orbit" onclick="setDragMode('orbit')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">Putar</button>
         </div>
         <div class="h-3.5 w-[1px] bg-white/10"></div>
-        <div class="flex items-center bg-black/35 rounded-lg p-0.5">
+        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0">Sudut</span>
+        <div class="flex items-center bg-black/35 rounded-lg p-0.5" title="2.5D = tampak atas miring tetap; 3D = bebas diputar">
           <button id="cam-25d" onclick="setCameraMode('2.5D')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">2.5D</button>
-          <button id="cam-3d" onclick="setCameraMode('3D')" class="px-2 py-0.5 rounded-md bg-white/15 text-white font-medium text-[10.5px] transition cursor-pointer">3D</button>
+          <button id="cam-3d" onclick="setCameraMode('3D')" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">3D</button>
         </div>
         <div class="h-3.5 w-[1px] bg-white/10"></div>
         <button id="btn-label-mode" onclick="toggleLabelDisplayMode()" class="px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] transition cursor-pointer" title="Ubah tampilan label nama karakter">
@@ -580,7 +578,7 @@
         </button>
         <div id="dock-admin-divider" class="h-3.5 w-[1px] bg-white/10"></div>
         <button id="btn-idle-rest" onclick="sendIdleStaffToRest()" class="px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] transition cursor-pointer" title="Kirim staf yang tidak sedang bekerja ke Mess">
-          Idle ke Mess
+          Istirahatkan yang menganggur
         </button>
         <button id="btn-office-rest-all" onclick="sendAllStaffToRest()" class="px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10.5px] font-medium transition cursor-pointer" title="Istirahatkan seluruh karyawan AI">
           Istirahatkan semua
@@ -760,7 +758,7 @@
               <button onclick="runLiveMcpTool('luxvite_list_themes_catalog', {eventType:'all'}, 'THEMES')" class="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 text-[11px] font-semibold cursor-pointer">
                 📂 Katalog 81 Tema
               </button>
-              <input id="mcp-audit-input" type="text" value="kalandra" placeholder="ID Tema (mis: kalandra)" class="px-2.5 py-1 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white w-32" />
+              <input autocomplete="off" id="mcp-audit-input" type="text" value="kalandra" placeholder="ID Tema (mis: kalandra)" class="px-2.5 py-1 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white w-32" />
               <button onclick="runLiveMcpTool('luxvite_audit_theme_zero_hardcode', {themeId: document.getElementById('mcp-audit-input').value})" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 text-[11px] font-semibold cursor-pointer">
                 🔍 Audit Disk
               </button>
@@ -781,7 +779,7 @@
             </a>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-12 gap-2 text-[11px]">
-            <input id="tf-name" type="text" placeholder="Nama Tema Baru (mis: Emerald Soiree)" class="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
+            <input autocomplete="off" id="tf-name" type="text" placeholder="Nama Tema Baru (mis: Emerald Soiree)" class="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
             <select id="tf-event" class="md:col-span-2 px-2 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-slate-200">
               <option value="WEDDING">WEDDING</option>
               <option value="PERSONAL">PERSONAL</option>
@@ -868,7 +866,7 @@
           </div>
         </div>
         <div id="chat-memory-wikilinks-bar" class="flex flex-wrap items-center gap-1 text-[9.5px]"></div>
-        <textarea id="chat-memory-editor" rows="7" class="w-full p-2.5 rounded-lg bg-[#0b0b12] border border-white/15 font-mono text-[10px] text-slate-200 leading-relaxed focus:outline-none focus:border-purple-400" placeholder="Memuat catatan Markdown..."></textarea>
+        <textarea autocomplete="off" id="chat-memory-editor" rows="7" class="w-full p-2.5 rounded-lg bg-[#0b0b12] border border-white/15 font-mono text-[10px] text-slate-200 leading-relaxed focus:outline-none focus:border-purple-400" placeholder="Memuat catatan Markdown..."></textarea>
       </div>
 
       <div id="chat-messages-box" class="flex-1 p-3.5 overflow-y-auto space-y-2.5 bg-[#101017]"></div>
@@ -886,7 +884,7 @@
         <button onclick="document.getElementById('chat-file-input').click()" class="px-2.5 py-2 rounded-xl bg-[#222230] hover:bg-purple-500/25 border border-white/15 text-slate-200 hover:text-amber-300 text-xs transition cursor-pointer shrink-0" title="Lampiran Gambar / File (bisa juga Paste Ctrl/Cmd+V atau Drag & Drop)">
           📎
         </button>
-        <input id="prog-input" type="text" onkeydown="if(event.key==='Enter') submitAgentPrompt()" onpaste="handleChatPasteEvent(event)" placeholder="Ketik pesan, klik 📎 atau Paste (Cmd+V) gambar/file..." class="flex-1 px-3 py-2 rounded-xl bg-[#222230] border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-amber-400" />
+        <input autocomplete="off" id="prog-input" type="text" onkeydown="if(event.key==='Enter') submitAgentPrompt()" onpaste="handleChatPasteEvent(event)" placeholder="Ketik pesan, klik 📎 atau Paste (Cmd+V) gambar/file..." class="flex-1 px-3 py-2 rounded-xl bg-[#222230] border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-amber-400" />
         <button onclick="submitAgentPrompt()" class="px-3.5 py-2 rounded-xl bg-[#C9A227] hover:bg-[#d8b232] text-slate-950 font-bold text-xs transition cursor-pointer shrink-0">
           Kirim
         </button>
@@ -1036,8 +1034,8 @@
             </div>
             <div id="fin-opex-list" class="space-y-2"></div>
             <div class="grid grid-cols-12 gap-1.5 pt-1">
-              <input id="fin-opex-new-name" type="text" placeholder="Nama pos biaya baru" class="col-span-5 px-2 py-1.5 rounded bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
-              <input id="fin-opex-new-cat" type="text" placeholder="Kategori" class="col-span-3 px-2 py-1.5 rounded bg-[#1c1c28] border border-white/15 text-white text-[11px] uppercase" />
+              <input autocomplete="off" id="fin-opex-new-name" type="text" placeholder="Nama pos biaya baru" class="col-span-5 px-2 py-1.5 rounded bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+              <input autocomplete="off" id="fin-opex-new-cat" type="text" placeholder="Kategori" class="col-span-3 px-2 py-1.5 rounded bg-[#1c1c28] border border-white/15 text-white text-[11px] uppercase" />
               <input id="fin-opex-new-amount" type="number" min="0" step="5000" placeholder="Rp/bulan" class="col-span-2 px-2 py-1.5 rounded bg-[#1c1c28] border border-white/15 text-white font-mono text-[11px] text-right" />
               <button onclick="addOpexItem()" class="col-span-2 px-2 py-1.5 rounded bg-white/10 hover:bg-white/15 text-slate-100 font-semibold text-[11px] cursor-pointer">+ Pos</button>
             </div>
@@ -1077,7 +1075,7 @@
               <option value="INCOME">➕ Pemasukan</option>
               <option value="EXPENSE">➖ Pengeluaran</option>
             </select>
-            <input id="fin-tx-desc" type="text" placeholder="Keterangan (mis: Order Eternity #001 / Bayar VPS Nov)" class="md:col-span-5 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
+            <input autocomplete="off" id="fin-tx-desc" type="text" placeholder="Keterangan (mis: Order Eternity #001 / Bayar VPS Nov)" class="md:col-span-5 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
             <input id="fin-tx-amount" type="number" placeholder="Nominal (Rp)" class="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono" />
             <button onclick="addFinanceTransaction()" class="md:col-span-2 px-3 py-1.5 rounded-lg bg-[#6d3fc0] hover:bg-[#7d4bd6] text-white font-bold cursor-pointer">+ Catat Kas</button>
           </div>
@@ -1110,10 +1108,10 @@
       </div>
 
       <div class="px-5 py-2.5 bg-[#12121a] border-b border-white/10 flex flex-wrap items-center gap-2 text-[11px]">
-        <button onclick="switchLogTab('INTERDEPT')" id="log-tab-INTERDEPT" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold cursor-pointer">🔄 Log Antar-Departemen</button>
-        <button onclick="switchLogTab('RECENT_CHATS')" id="log-tab-RECENT_CHATS" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">💬 Recent Obrolan CEO</button>
-        <button onclick="switchLogTab('DIRECTIVES')" id="log-tab-DIRECTIVES" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📌 Keputusan & Arahan CEO</button>
-        <button onclick="switchLogTab('TASKBOARD')" id="log-tab-TASKBOARD" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">✅ Papan Tugas Nyata</button>
+        <button onclick="switchLogTab('TASKBOARD')" id="log-tab-TASKBOARD" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold cursor-pointer">✅ Papan Tugas</button>
+        <button onclick="switchLogTab('INTERDEPT')" id="log-tab-INTERDEPT" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔄 Antar-Departemen</button>
+        <button onclick="switchLogTab('DIRECTIVES')" id="log-tab-DIRECTIVES" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📌 Keputusan CEO</button>
+        <button onclick="switchLogTab('RECENT_CHATS')" id="log-tab-RECENT_CHATS" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">💬 Obrolan CEO</button>
         <button onclick="resumeInProgressTasksUI()" class="ml-auto px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold cursor-pointer" title="Jalankan seluruh task IN_PROGRESS secara paralel bersama tim squad masing-masing departemen">🚀 Jalankan Semua Task (Paralel)</button>
       </div>
 
@@ -1139,12 +1137,12 @@
       <div class="space-y-3 text-xs">
         <div>
           <label class="block text-slate-300 mb-1">Nama Departemen / Gedung Baru</label>
-          <input id="expand-dept-name" type="text" placeholder="Contoh: Dept 7 · Legal & HR" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/15 text-white" />
+          <input autocomplete="off" id="expand-dept-name" type="text" placeholder="Contoh: Dept 7 · Legal & HR" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/15 text-white" />
         </div>
         <div class="grid grid-cols-2 gap-2.5">
           <div>
             <label class="block text-slate-300 mb-1">Ikon Gedung</label>
-            <input id="expand-dept-icon" type="text" value="⚖️" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/15 text-white text-center" />
+            <input autocomplete="off" id="expand-dept-icon" type="text" value="⚖️" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/15 text-white text-center" />
           </div>
           <div>
             <label class="block text-slate-300 mb-1">Warna Aksen Gedung</label>
@@ -1159,7 +1157,7 @@
         </div>
         <div>
           <label class="block text-slate-300 mb-1">Nama Manajer Pertama Gedung Ini (Opsional)</label>
-          <input id="expand-mgr-name" type="text" placeholder="Contoh: Citra (Kosongkan jika hanya bangun gedung)" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/15 text-white" />
+          <input autocomplete="off" id="expand-mgr-name" type="text" placeholder="Contoh: Citra (Kosongkan jika hanya bangun gedung)" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/15 text-white" />
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
@@ -1180,11 +1178,11 @@
         <input id="hire-edit-id" type="hidden" value="" />
         <div>
           <label class="block text-slate-300 mb-1">Nama &amp; Panggilan Agen</label>
-          <input id="hire-name" type="text" placeholder="Contoh: Kirana" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/10 text-white" />
+          <input autocomplete="off" id="hire-name" type="text" placeholder="Contoh: Kirana" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/10 text-white" />
         </div>
         <div>
           <label class="block text-slate-300 mb-1">Jabatan / Spesialisasi</label>
-          <input id="hire-role" type="text" placeholder="Contoh: Spesialis TikTok Live & Ads" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/10 text-white" />
+          <input autocomplete="off" id="hire-role" type="text" placeholder="Contoh: Spesialis TikTok Live & Ads" class="w-full px-3 py-2 rounded-lg bg-[#12121a] border border-white/10 text-white" />
         </div>
         <div>
           <label class="block text-slate-300 mb-1">Tempatkan di Gedung & Departemen</label>
@@ -1246,26 +1244,29 @@
         <div>
           <div class="flex items-center gap-2">
             <span>⚙️</span>
-            <h3 class="font-bold text-sm text-white">API Hub Standalone — Multi-API Key, Auto-Fetch Endpoint & Login Akun</h3>
-            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-mono">
-              Standalone Ready (Tanpa Buka Antigravity)
-            </span>
+            <h3 class="font-bold text-sm text-white">Pengaturan HQ</h3>
           </div>
           <p class="text-[11px] text-slate-400 mt-0.5">
-            Masukkan beberapa API Key & Endpoint sekaligus untuk menampilkan daftar model otomatis, atau hubungkan akun Antigravity & Claude.
+            Hubungkan model AI, pilih model tiap karyawan, lalu atur alat, biaya, dan skill tim.
           </p>
         </div>
         <button onclick="closeModals()" class="text-slate-400 hover:text-white text-sm cursor-pointer">✕</button>
       </div>
 
       <div class="px-5 py-2.5 bg-[#12121a] border-b border-white/10 flex flex-wrap items-center gap-1.5 text-[11px]">
-        <button id="set-tab-SETUP" onclick="switchSettingsTab('SETUP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🏢 Setup 1 Pintu</button>
-        <button id="set-tab-API" onclick="switchSettingsTab('API')" class="px-3 py-1.5 rounded-lg bg-[#6d3fc0] text-white font-bold cursor-pointer">🔑 API Key &amp; Model AI</button>
+        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Dasar</span>
+        <button id="set-tab-SETUP" onclick="switchSettingsTab('SETUP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🏢 Profil &amp; Awal</button>
+        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Model &amp; alat</span>
+        <button id="set-tab-API" onclick="switchSettingsTab('API')" class="px-3 py-1.5 rounded-lg bg-[#6d3fc0] text-white font-bold cursor-pointer">🔑 Model &amp; API Key</button>
+        <button id="set-tab-MCP" onclick="switchSettingsTab('MCP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔌 MCP</button>
+        <button id="set-tab-CONNECTORS" onclick="switchSettingsTab('CONNECTORS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔗 Konektor</button>
+        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Akun bisnis</span>
+        <button id="set-tab-SOCIAL" onclick="switchSettingsTab('SOCIAL')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📣 Media Sosial</button>
+        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Biaya</span>
+        <button id="set-tab-USAGE" onclick="switchSettingsTab('USAGE')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📊 Pemakaian</button>
         <button id="set-tab-TOKENSAVER" onclick="switchSettingsTab('TOKENSAVER')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">⚡ Token Saver</button>
-        <button id="set-tab-USAGE" onclick="switchSettingsTab('USAGE')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📊 Usage</button>
-        <button id="set-tab-MCP" onclick="switchSettingsTab('MCP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔌 MCP Terhubung</button>
-        <button id="set-tab-SKILLS" onclick="switchSettingsTab('SKILLS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🧠 Skills Tim AI</button>
-        <button id="set-tab-CONNECTORS" onclick="switchSettingsTab('CONNECTORS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔗 Konektor &amp; Integrasi</button>
+        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Tim</span>
+        <button id="set-tab-SKILLS" onclick="switchSettingsTab('SKILLS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🧠 Skills</button>
       </div>
 
       <!-- TAB 0: SETUP 1 PINTU (PROFIL BISNIS UNIVERSAL — ZERO HARDCODE) -->
@@ -1351,7 +1352,7 @@
 
           <!-- Input Row -->
           <form onsubmit="sendArchitectPrompt(event)" class="flex items-center gap-2">
-            <input id="architect-chat-input" type="text" placeholder="Ketik instruksi arsitek kantor (mis: ubah profil bisnis, tambah gedung, rekrut staf, buat SOP)..." class="flex-1 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11.5px] focus:outline-none focus:border-sky-400/60" />
+            <input autocomplete="off" id="architect-chat-input" type="text" placeholder="Ketik instruksi arsitek kantor (mis: ubah profil bisnis, tambah gedung, rekrut staf, buat SOP)..." class="flex-1 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11.5px] focus:outline-none focus:border-sky-400/60" />
             <button id="btn-architect-send" type="submit" class="px-4 py-2 rounded-lg bg-[#C9A227] hover:bg-[#d8b136] text-slate-950 font-semibold text-[11px] cursor-pointer shrink-0">
               Kirim
             </button>
@@ -1387,33 +1388,33 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               <div>
                 <label class="block text-[10px] text-amber-300 font-semibold mb-1">Nama Perusahaan / Studio *</label>
-                <input id="cp-name" type="text" placeholder="mis: PT Maju Digital / Studio Kreatif" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="cp-name" type="text" placeholder="mis: PT Maju Digital / Studio Kreatif" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400 mb-1">Tagline / Slogan HQ</label>
-                <input id="cp-tagline" type="text" placeholder="mis: Your story, beautifully invited." class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="cp-tagline" type="text" placeholder="mis: Your story, beautifully invited." class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400 mb-1">Bidang Industri</label>
-                <input id="cp-industry" type="text" placeholder="mis: SaaS Undangan Digital / E-Commerce / Agency" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="cp-industry" type="text" placeholder="mis: SaaS Undangan Digital / E-Commerce / Agency" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400 mb-1">Website / URL Aplikasi Utama</label>
-                <input id="cp-website" type="text" placeholder="mis: https://bisnis-anda.com" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-300 font-mono text-[11px]" />
+                <input autocomplete="off" id="cp-website" type="text" placeholder="mis: https://bisnis-anda.com" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-300 font-mono text-[11px]" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400 mb-1">Panggilan / Nama CEO</label>
-                <input id="cp-ceo" type="text" placeholder="mis: Founder & CEO" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="cp-ceo" type="text" placeholder="mis: Founder & CEO" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400 mb-1">Path Folder Proyek Lokal (Opsional)</label>
-                <input id="cp-project-path" type="text" placeholder="Kosongkan jika hanya pakai Remote MCP" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-slate-300 font-mono text-[11px]" />
+                <input autocomplete="off" id="cp-project-path" type="text" placeholder="Kosongkan jika hanya pakai Remote MCP" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-slate-300 font-mono text-[11px]" />
               </div>
             </div>
 
             <div>
               <label class="block text-[10px] text-amber-300 font-semibold mb-1">Brief Bisnis, Produk Utama &amp; SOP Umum (Otomatis Dibaca Semua Karyawan AI):</label>
-              <textarea id="cp-brief" rows="3" placeholder="Jelaskan produk utama, target market, gaya komunikasi, dan fokus bisnis perusahaan Anda..." class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]"></textarea>
+              <textarea autocomplete="off" id="cp-brief" rows="3" placeholder="Jelaskan produk utama, target market, gaya komunikasi, dan fokus bisnis perusahaan Anda..." class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]"></textarea>
             </div>
 
             <details class="rounded-lg bg-[#0e0e16] border border-white/10 p-3">
@@ -1421,12 +1422,12 @@
                 🏷️ Opsional: Sesuaikan Nama 6 Departemen dengan Bisnis Anda (Klik untuk Buka)
               </summary>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2.5">
-                <div><label class="block text-[10px] text-purple-300 mb-0.5">Dept 1 (SOCIAL)</label><input id="cp-dept-SOCIAL" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
-                <div><label class="block text-[10px] text-amber-300 mb-0.5">Dept 2 (THEMES / PRODUK)</label><input id="cp-dept-THEMES" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
-                <div><label class="block text-[10px] text-emerald-300 mb-0.5">Dept 3 (GROWTH)</label><input id="cp-dept-GROWTH" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
-                <div><label class="block text-[10px] text-sky-300 mb-0.5">Dept 4 (ADMIN / CS)</label><input id="cp-dept-ADMIN" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
-                <div><label class="block text-[10px] text-rose-300 mb-0.5">Dept 5 (ENGINEERING)</label><input id="cp-dept-ENGINEERING" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
-                <div><label class="block text-[10px] text-yellow-300 mb-0.5">Dept 6 (FINANCE)</label><input id="cp-dept-FINANCE" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
+                <div><label class="block text-[10px] text-purple-300 mb-0.5">Dept 1 (SOCIAL)</label><input autocomplete="off" id="cp-dept-SOCIAL" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
+                <div><label class="block text-[10px] text-amber-300 mb-0.5">Dept 2 (THEMES / PRODUK)</label><input autocomplete="off" id="cp-dept-THEMES" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
+                <div><label class="block text-[10px] text-emerald-300 mb-0.5">Dept 3 (GROWTH)</label><input autocomplete="off" id="cp-dept-GROWTH" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
+                <div><label class="block text-[10px] text-sky-300 mb-0.5">Dept 4 (ADMIN / CS)</label><input autocomplete="off" id="cp-dept-ADMIN" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
+                <div><label class="block text-[10px] text-rose-300 mb-0.5">Dept 5 (ENGINEERING)</label><input autocomplete="off" id="cp-dept-ENGINEERING" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
+                <div><label class="block text-[10px] text-yellow-300 mb-0.5">Dept 6 (FINANCE)</label><input autocomplete="off" id="cp-dept-FINANCE" type="text" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-[10.5px]" /></div>
               </div>
             </details>
 
@@ -1497,7 +1498,7 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <div class="md:col-span-5">
                 <label class="block text-[10px] text-amber-300 font-semibold mb-1">Nama Tombol Rapat *</label>
-                <input id="mp-name" type="text" placeholder="mis: Rapat Kepala Dept & GM / Rapat Konten" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="mp-name" type="text" placeholder="mis: Rapat Kepala Dept & GM / Rapat Konten" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div class="md:col-span-2">
                 <label class="block text-[10px] text-slate-300 mb-1">Ikon</label>
@@ -1579,7 +1580,7 @@
             <div class="md:col-span-7">
               <label class="block text-[10px] text-emerald-300 font-semibold mb-1">Path Folder Memory Vault Obsidian (.md)</label>
               <div class="flex items-center gap-1.5">
-                <input id="memory-vault-path-input" type="text" placeholder="/Users/.../memory" class="flex-1 px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-[11px]" />
+                <input autocomplete="off" id="memory-vault-path-input" type="text" placeholder="/Users/.../memory" class="flex-1 px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-[11px]" />
                 <button type="button" onclick="pickMemoryVaultFolderNative()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer shrink-0">
                   📂 Pilih Folder...
                 </button>
@@ -1626,7 +1627,7 @@
                 </button>
               </div>
             </div>
-            <textarea id="setup-memory-editor-textarea" rows="8" class="w-full p-3 rounded-lg bg-[#0c0c14] border border-white/15 font-mono text-[10.5px] text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-400"></textarea>
+            <textarea autocomplete="off" id="setup-memory-editor-textarea" rows="8" class="w-full p-3 rounded-lg bg-[#0c0c14] border border-white/15 font-mono text-[10.5px] text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-400"></textarea>
           </div>
         </div>
 
@@ -1715,7 +1716,7 @@
                 </button>
               </div>
               <div class="flex items-center gap-1.5">
-                <input id="agy-oauth-code-input" type="text" placeholder="2. Paste kode atau URL oauth-callback di sini..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 focus:border-emerald-400 text-white font-mono text-[11px] focus:outline-none" />
+                <input autocomplete="off" id="agy-oauth-code-input" type="text" placeholder="2. Paste kode atau URL oauth-callback di sini..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 focus:border-emerald-400 text-white font-mono text-[11px] focus:outline-none" />
                 <button onclick="submitAgyOAuthCode()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer shrink-0">
                   ✓ Verifikasi
                 </button>
@@ -1760,7 +1761,7 @@
                 </button>
               </div>
               <div class="flex items-center gap-1.5">
-                <input id="claude-oauth-code-input" type="text" placeholder="2. Paste kode otorisasi lengkap (termasuk #) di sini..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 focus:border-amber-400 text-white font-mono text-[11px] focus:outline-none" />
+                <input autocomplete="off" id="claude-oauth-code-input" type="text" placeholder="2. Paste kode otorisasi lengkap (termasuk #) di sini..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 focus:border-amber-400 text-white font-mono text-[11px] focus:outline-none" />
                 <button onclick="submitClaudeOAuthCode()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer shrink-0">
                   ✓ Verifikasi
                 </button>
@@ -1785,6 +1786,11 @@
 
           <div id="saved-connections-wrap" class="space-y-1.5">
             <div id="saved-connections-list" class="flex flex-wrap gap-2"></div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button onclick="testAllAssignedModels()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/30 text-[10.5px] font-semibold cursor-pointer" title="Mengirim 1 pesan kecil per model yang dipakai karyawan">⚡ Uji semua model yang dipakai</button>
+              <span class="text-[10px] text-slate-500">Mengirim 1 pesan kecil per model; bisa sampai 1 menit bila koneksi lambat.</span>
+            </div>
+            <div id="conn-test-result" class="text-[11px] space-y-0.5"></div>
           </div>
 
           <div id="api-conn-form-wrap" class="hidden pt-3 border-t border-white/10 space-y-3">
@@ -1807,15 +1813,15 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <div class="md:col-span-3">
                 <label class="block text-[10.5px] text-slate-400 mb-1">Label Koneksi (Multi-Key)</label>
-                <input id="conn-label" type="text" placeholder="Misal: Key #1 (Kreatif)" class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-xs" />
+                <input autocomplete="off" id="conn-label" type="text" placeholder="Misal: Key #1 (Kreatif)" class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-xs" />
               </div>
               <div class="md:col-span-5">
                 <label class="block text-[10.5px] text-slate-400 mb-1">API Endpoint URL</label>
-                <input id="conn-endpoint" type="text" placeholder="https://openrouter.ai/api/v1 atau custom proxy..." class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-xs" />
+                <input autocomplete="off" id="conn-endpoint" type="text" placeholder="https://openrouter.ai/api/v1 atau custom proxy..." class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-xs" />
               </div>
               <div class="md:col-span-4">
                 <label class="block text-[10.5px] text-slate-400 mb-1">API Key</label>
-                <input id="conn-apikey" type="password" placeholder="sk-... / AIza... / sk-ant-..." class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-xs" />
+                <input id="conn-apikey" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="sk-... / AIza... / sk-ant-..." class="hq-secret w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-xs" />
               </div>
             </div>
 
@@ -1824,7 +1830,7 @@
                 <span>🔍</span> <span id="autofetch-label">Hubungkan &amp; Tampilkan Semua Model Otomatis</span>
               </button>
               <div class="flex items-center gap-2">
-                <input id="custom-model-id" type="text" placeholder="Atau ketik 1 ID model manual..." class="px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-xs w-52" />
+                <input autocomplete="off" id="custom-model-id" type="text" placeholder="Atau ketik 1 ID model manual..." class="px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-xs w-52" />
                 <button onclick="addCustomModel(false)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs cursor-pointer">
                   + Tambah Manual
                 </button>
@@ -1838,7 +1844,7 @@
                   <span id="discovered-title" class="font-bold text-emerald-300 text-xs">Ditemukan 0 Model dari Endpoint</span>
                 </div>
                 <div class="flex items-center gap-2">
-                  <input id="discovered-filter" type="text" oninput="renderDiscoveredModels()" placeholder="Cari model (misal: claude, gpt, gemini)..." class="px-2.5 py-1 rounded bg-[#1a1a24] border border-white/10 text-[11px] text-white w-52" />
+                  <input autocomplete="off" id="discovered-filter" type="text" oninput="renderDiscoveredModels()" placeholder="Cari model (misal: claude, gpt, gemini)..." class="px-2.5 py-1 rounded bg-[#1a1a24] border border-white/10 text-[11px] text-white w-52" />
                   <button onclick="importAllDiscoveredModels(false)" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">
                     + Impor Semua ke Daftar
                   </button>
@@ -1874,7 +1880,7 @@
               <button id="mfilter-AGY" onclick="setModelListFilter('AGY')" class="px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer">⚡ Antigravity CLI</button>
               <button id="mfilter-API" onclick="setModelListFilter('API')" class="px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer">🌐 API Endpoint</button>
             </div>
-            <input id="settings-models-search" type="text" oninput="renderSettingsModelsGrid()" placeholder="Cari model (misal: neon, medium, high, claude)..." class="px-2.5 py-1 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white w-56 focus:outline-none focus:border-purple-400" />
+            <input autocomplete="off" id="settings-models-search" type="text" oninput="renderSettingsModelsGrid()" placeholder="Cari model (misal: neon, medium, high, claude)..." class="px-2.5 py-1 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white w-56 focus:outline-none focus:border-purple-400" />
           </div>
           <div id="settings-models-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1"></div>
         </div>
@@ -1891,9 +1897,87 @@
           </div>
           <div id="settings-agents-list" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
         </div>
+
+        <div id="vision-settings-card" class="rounded-xl bg-[#13131b] border border-sky-500/30 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-sky-200 uppercase tracking-wider text-[11px]">4. Atur Model Vision</span>
+              <p class="text-[10.5px] text-slate-400 mt-0.5">Dipakai otomatis setiap staf perlu MELIHAT gambar: riset referensi & demo kompetitor, QC tema Bima, kritik carousel/Reels, dan gambar lampiran CEO. Model teks staf tidak berubah.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="testVision()" id="btn-vision-test" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-500/40 text-[10.5px] font-bold cursor-pointer">🧪 Uji Vision</button>
+              <button onclick="saveVisionOrder()" class="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[10.5px] cursor-pointer">💾 Simpan Urutan</button>
+            </div>
+          </div>
+          <div id="vision-doors" class="grid grid-cols-1 md:grid-cols-3 gap-2"><span class="text-[10.5px] text-slate-500">Memuat model dari tiap pintu (Antigravity, Claude Code, endpoint)...</span></div>
+          <div class="rounded-lg bg-[#0e0e14] border border-white/10 p-3 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10.5px] font-semibold text-slate-200">Urutan Anda (klik model di atas untuk menambah)</span>
+              <button onclick="clearVisionOrder()" class="text-[10px] text-slate-400 hover:text-white cursor-pointer">Kosongkan = otomatis</button>
+            </div>
+            <ol id="vision-order" class="space-y-1 text-[11px]"></ol>
+            <div id="vision-auto-note" class="text-[10px] text-slate-500"></div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+            <span id="vision-last" class="text-slate-400"></span>
+            <span id="vision-msg" class="text-slate-400"></span>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 2: MCP TERHUBUNG -->
+      <!-- TAB: MEDIA SOSIAL (akun bisnis, terpisah dari koneksi model AI) -->
+      <div id="settings-panel-SOCIAL" class="hidden p-5 overflow-y-auto space-y-4 text-xs">
+        <div id="social-settings-card" class="rounded-xl bg-[#13131b] border border-pink-500/35 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-pink-300 uppercase tracking-wider text-[11px]">Media Sosial (akses karyawan)</span>
+              <p class="text-[10.5px] text-slate-400">Karyawan menerbitkan konten yang lulus pemeriksaan Senna, membaca statistik, memantau kompetitor, dan riset hashtag. Posting pertama tiap platform menunggu ACC Anda.</p>
+            </div>
+            <button onclick="testSocial()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10.5px] font-semibold">⚡ Uji semua</button>
+          </div>
+          <div class="rounded-lg bg-[#1a1a26] border border-white/10 p-3 space-y-2">
+            <div class="text-[11px] font-semibold text-white">Meta · Instagram, Facebook Page, Threads (satu app developer)</div>
+            <div id="social-platform-rows" class="space-y-1 text-[11px]"></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="social-app-id" placeholder="App ID" class="px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              <input id="social-app-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="App Secret" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              <input id="social-user-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Token pengguna (Graph API Explorer)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              <input id="social-threads-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Token Threads (opsional)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="saveMetaConnection()" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Simpan &amp; Sambung</button>
+              <span id="social-meta-msg" class="text-[10.5px] text-slate-400"></span>
+            </div>
+            <details class="text-[10.5px] text-slate-400">
+              <summary class="cursor-pointer text-slate-300">Cara mendapatkan token (4 langkah + Threads)</summary>
+              <ol class="list-decimal pl-5 space-y-0.5 pt-1">
+                <li>Daftar di developers.facebook.com, lalu buat app tipe <b>Business</b> (biarkan Development Mode).</li>
+                <li>Salin <b>App ID</b> dan <b>App Secret</b> dari Pengaturan App → Dasar.</li>
+                <li>Buka <b>Graph API Explorer</b>, pilih app itu, centang izin: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments, business_management. Klik Generate Access Token dan pilih Page Luxvite.id.</li>
+                <li>Tempel token di atas lalu Simpan &amp; Sambung. Server menukarnya menjadi token jangka panjang. Token tidak pernah ditampilkan lagi.</li>
+                <li><b>Threads (boleh menyusul):</b> daftarkan akun Threads sebagai Penguji Threads di Peran aplikasi lalu terima undangannya di Threads (Pengaturan → Akun → Izin situs web). Di Graph API Explorer ganti domain ke graph.threads.net, centang threads_basic dan threads_content_publish, Generate Access Token. Tempel di kolom Token Threads saja (kolom lain boleh kosong) lalu Simpan &amp; Sambung.</li>
+              </ol>
+            </details>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="text-[10.5px] text-slate-400">Batas posting/hari per platform
+              <input id="social-daily-limit" type="number" min="0" max="25" class="mt-1 w-28 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+            </label>
+            <button onclick="saveSocialSettings()" class="px-3 py-1.5 rounded-lg bg-purple-600/40 hover:bg-purple-600/60 text-purple-100 text-[11px] font-semibold">Simpan</button>
+            <span id="social-settings-msg" class="text-[10.5px] text-slate-400"></span>
+          </div>
+          <div id="social-media-status" class="text-[10.5px] text-slate-400"></div>
+          <div class="text-[10.5px] text-slate-400">Kompetitor yang dipantau — dicari dan dicatat sendiri oleh tim riset (Bima) di vault <span class="text-slate-300">riset/KOMPETITOR</span>; bila masih sedikit, tugas riset dibuat otomatis.
+            <div id="social-watchlist" class="mt-1 text-slate-300"></div>
+          </div>
+          <div class="pt-2 border-t border-white/10 space-y-1 text-[10.5px] text-slate-500">
+            <div>TikTok · YouTube · LinkedIn — <span class="text-slate-400">Segera</span></div>
+            <div>Lewat MCP (Postiz atau MCP per platform) — <span class="text-slate-400">Segera, setelah server homelab di-upgrade</span></div>
+          </div>
+        </div>
+      </div>
+
       <div id="settings-panel-MCP" class="hidden p-5 overflow-y-auto space-y-4 text-xs">
         <!-- MULTI-APP REMOTE MCP SERVERS (HTTP Streamable JSON-RPC 2025-03-26) -->
         <div class="rounded-xl bg-[#13131b] border border-emerald-500/35 p-4 space-y-3">
@@ -1936,15 +2020,15 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
               <div class="md:col-span-3">
                 <label class="block text-[10px] text-slate-400 mb-1">Nama Aplikasi / Server:</label>
-                <input id="remote-mcp-name" type="text" placeholder="mis: Production App / ERP / SaaS Utama" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="remote-mcp-name" type="text" placeholder="mis: Production App / ERP / SaaS Utama" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div class="md:col-span-4">
                 <label class="block text-[10px] text-slate-400 mb-1">Endpoint URL Remote MCP:</label>
-                <input id="remote-mcp-endpoint" type="text" placeholder="https://app-anda.com/api/mcp" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-emerald-300 font-mono text-[11px]" />
+                <input autocomplete="off" id="remote-mcp-endpoint" type="text" placeholder="https://app-anda.com/api/mcp" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-emerald-300 font-mono text-[11px]" />
               </div>
               <div class="md:col-span-5">
                 <label class="block text-[10px] text-amber-300 font-semibold mb-1">🔑 Bearer API Key Utama (Default / Fallback):</label>
-                <input id="remote-mcp-key-DEFAULT" type="password" placeholder="Paste Bearer API Key server MCP di sini..." class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-emerald-500/40 text-white font-mono text-[11px]" />
+                <input id="remote-mcp-key-DEFAULT" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Paste Bearer API Key server MCP di sini..." class="hq-secret w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-emerald-500/40 text-white font-mono text-[11px]" />
               </div>
             </div>
 
@@ -1955,27 +2039,27 @@
               <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 mt-3">
                 <div>
                   <label class="block text-[10px] text-purple-300 mb-0.5">📱 Dept 1 · Social &amp; Konten</label>
-                  <input id="remote-mcp-key-SOCIAL" type="password" placeholder="Kosongkan untuk ikut Kunci Utama" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
+                  <input id="remote-mcp-key-SOCIAL" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Kosongkan untuk ikut Kunci Utama" class="hq-secret w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
                 </div>
                 <div>
                   <label class="block text-[10px] text-amber-300 mb-0.5">🎨 Dept 2 · Produk / Theme Lab</label>
-                  <input id="remote-mcp-key-THEMES" type="password" placeholder="Kosongkan untuk ikut Kunci Utama" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
+                  <input id="remote-mcp-key-THEMES" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Kosongkan untuk ikut Kunci Utama" class="hq-secret w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
                 </div>
                 <div>
                   <label class="block text-[10px] text-emerald-300 mb-0.5">🤝 Dept 3 · Growth &amp; B2B</label>
-                  <input id="remote-mcp-key-GROWTH" type="password" placeholder="Kosongkan untuk ikut Kunci Utama" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
+                  <input id="remote-mcp-key-GROWTH" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Kosongkan untuk ikut Kunci Utama" class="hq-secret w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
                 </div>
                 <div>
                   <label class="block text-[10px] text-sky-300 mb-0.5">🛡️ Dept 4 · CS &amp; Client Ops</label>
-                  <input id="remote-mcp-key-ADMIN" type="password" placeholder="Kosongkan untuk ikut Kunci Utama" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
+                  <input id="remote-mcp-key-ADMIN" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Kosongkan untuk ikut Kunci Utama" class="hq-secret w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
                 </div>
                 <div>
                   <label class="block text-[10px] text-rose-300 mb-0.5">💻 Dept 5 · Engineering &amp; DevOps</label>
-                  <input id="remote-mcp-key-ENGINEERING" type="password" placeholder="Kosongkan untuk ikut Kunci Utama" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
+                  <input id="remote-mcp-key-ENGINEERING" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Kosongkan untuk ikut Kunci Utama" class="hq-secret w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
                 </div>
                 <div>
                   <label class="block text-[10px] text-yellow-300 mb-0.5">💰 Dept 6 · Finance &amp; Audit</label>
-                  <input id="remote-mcp-key-FINANCE" type="password" placeholder="Kosongkan untuk ikut Kunci Utama" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
+                  <input id="remote-mcp-key-FINANCE" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Kosongkan untuk ikut Kunci Utama" class="hq-secret w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white font-mono text-[10.5px]" />
                 </div>
               </div>
             </details>
@@ -2023,21 +2107,21 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
               <div class="md:col-span-4">
                 <label class="block text-[10px] text-slate-400 mb-1">Nama Aplikasi / MCP *</label>
-                <input id="local-mcp-name" type="text" placeholder="mis: Adobe Premiere MCP / Blender MCP" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="local-mcp-name" type="text" placeholder="mis: Adobe Premiere MCP / Blender MCP" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div class="md:col-span-8">
                 <label class="block text-[10px] text-slate-400 mb-1">Command STDIO Lengkap *</label>
-                <input id="local-mcp-cmd" type="text" placeholder="mis: node /path/premiere-mcp/index.js atau npx -y @modelcontextprotocol/server-filesystem /path" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-300 font-mono text-[11px]" />
+                <input autocomplete="off" id="local-mcp-cmd" type="text" placeholder="mis: node /path/premiere-mcp/index.js atau npx -y @modelcontextprotocol/server-filesystem /path" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-300 font-mono text-[11px]" />
               </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
               <div>
                 <label class="block text-[10px] text-slate-400 mb-1">Working Directory (Opsional)</label>
-                <input id="local-mcp-cwd" type="text" placeholder="Kosongkan untuk default" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-slate-200 font-mono text-[11px]" />
+                <input autocomplete="off" id="local-mcp-cwd" type="text" placeholder="Kosongkan untuk default" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-slate-200 font-mono text-[11px]" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-400 mb-1">Env Vars JSON (Opsional, mis: {"API_KEY":"..."})</label>
-                <input id="local-mcp-env" type="text" placeholder='{}' class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-slate-200 font-mono text-[11px]" />
+                <input autocomplete="off" id="local-mcp-env" type="text" placeholder='{}' class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-slate-200 font-mono text-[11px]" />
               </div>
             </div>
             <div class="flex items-center gap-2 pt-0.5">
@@ -2080,11 +2164,11 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
               <div class="md:col-span-3">
                 <label class="block text-[10px] text-slate-400 mb-1">Label Folder</label>
-                <input id="local-folder-label" type="text" placeholder="mis: Proyek Video" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="local-folder-label" type="text" placeholder="mis: Proyek Video" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div class="md:col-span-6">
                 <label class="block text-[10px] text-slate-400 mb-1">Path Folder Lokal *</label>
-                <input id="local-folder-path" type="text" placeholder="/Users/.../Documents/Project" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-amber-200 font-mono text-[11px]" />
+                <input autocomplete="off" id="local-folder-path" type="text" placeholder="/Users/.../Documents/Project" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-amber-200 font-mono text-[11px]" />
               </div>
               <div class="md:col-span-3">
                 <label class="block text-[10px] text-slate-400 mb-1">Level Izin</label>
@@ -2170,7 +2254,7 @@
             <!-- Live Trusted Skill Search Bar -->
             <div class="p-2.5 rounded-lg bg-[#141422] border border-white/10 space-y-2">
               <div class="flex items-center gap-2">
-                <input id="sk-trusted-search-input" type="text" onkeydown="if(event.key==='Enter') searchTrustedSkillsUI()" placeholder="Cari skill terpercaya (mis: ui design, copywriting, seo, vercel, cloudflare)..." class="flex-1 px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="sk-trusted-search-input" type="text" onkeydown="if(event.key==='Enter') searchTrustedSkillsUI()" placeholder="Cari skill terpercaya (mis: ui design, copywriting, seo, vercel, cloudflare)..." class="flex-1 px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
                 <button type="button" onclick="searchTrustedSkillsUI()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-[10.5px] cursor-pointer shrink-0">
                   🔍 Cari Terpercaya
                 </button>
@@ -2181,11 +2265,11 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
               <div class="md:col-span-6">
                 <label class="block text-[10px] text-slate-300 mb-1">URL GitHub Repo / Folder / Raw SKILL.md *</label>
-                <input id="sk-imp-url" type="text" placeholder="https://github.com/owner/repo/blob/main/skills/nama-skill/SKILL.md" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-200 font-mono text-[11px]" />
+                <input autocomplete="off" id="sk-imp-url" type="text" placeholder="https://github.com/owner/repo/blob/main/skills/nama-skill/SKILL.md" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-200 font-mono text-[11px]" />
               </div>
               <div class="md:col-span-3">
                 <label class="block text-[10px] text-slate-300 mb-1">Nama Skill (Opsional)</label>
-                <input id="sk-imp-name" type="text" placeholder="Otomatis dari SKILL.md" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="sk-imp-name" type="text" placeholder="Otomatis dari SKILL.md" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div class="md:col-span-3">
                 <label class="block text-[10px] text-slate-300 mb-1">Ditugaskan Untuk</label>
@@ -2225,15 +2309,15 @@
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
               <div class="md:col-span-4">
                 <label class="block text-[10px] text-amber-300 font-semibold mb-1">Nama Skill *</label>
-                <input id="sk-edit-name" type="text" placeholder="mis: ui-design-guidelines / copywriting-ig" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="sk-edit-name" type="text" placeholder="mis: ui-design-guidelines / copywriting-ig" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div class="md:col-span-5">
                 <label class="block text-[10px] text-slate-300 mb-1">Deskripsi Pemicu (Kapan AI otomatis memakai skill ini?)</label>
-                <input id="sk-edit-desc" type="text" placeholder="Gunakan saat membuat desain UI, landing page, atau audit visual..." class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input autocomplete="off" id="sk-edit-desc" type="text" placeholder="Gunakan saat membuat desain UI, landing page, atau audit visual..." class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div class="md:col-span-3">
                 <label class="block text-[10px] text-slate-300 mb-1">Kata Kunci Trigger (pisahkan koma)</label>
-                <input id="sk-edit-triggers" type="text" placeholder="desain, ui, layout, copywriting" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-200 font-mono text-[11px]" />
+                <input autocomplete="off" id="sk-edit-triggers" type="text" placeholder="desain, ui, layout, copywriting" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-sky-200 font-mono text-[11px]" />
               </div>
             </div>
 
@@ -2256,7 +2340,7 @@
                 <label class="text-[10px] text-purple-300 font-semibold">Isi Lengkap <code>SKILL.md</code> (Markdown — YAML frontmatter opsional):</label>
                 <span id="sk-extra-files-pill" class="text-[9.5px] font-mono text-slate-400"></span>
               </div>
-              <textarea id="sk-edit-content" rows="9" placeholder="# Nama Skill&#10;&#10;## Aturan & Langkah Kerja&#10;1. ...&#10;2. ..." class="w-full p-3 rounded-lg bg-[#090910] border border-white/15 font-mono text-[10.5px] text-slate-200 leading-relaxed focus:outline-none focus:border-purple-400"></textarea>
+              <textarea autocomplete="off" id="sk-edit-content" rows="9" placeholder="# Nama Skill&#10;&#10;## Aturan & Langkah Kerja&#10;1. ...&#10;2. ..." class="w-full p-3 rounded-lg bg-[#090910] border border-white/15 font-mono text-[10.5px] text-slate-200 leading-relaxed focus:outline-none focus:border-purple-400"></textarea>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -2295,11 +2379,11 @@
           <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
             <div class="md:col-span-5">
               <label class="block text-[10.5px] text-slate-400 mb-1">Telegram Bot Token (@BotFather)</label>
-              <input id="tg-bot-token" type="password" placeholder="123456:ABC-DEF..." class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              <input id="tg-bot-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="123456:ABC-DEF..." class="hq-secret w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
             </div>
             <div class="md:col-span-4">
               <label class="block text-[10.5px] text-slate-400 mb-1">Chat ID CEO (@userinfobot)</label>
-              <input id="tg-chat-id" type="text" placeholder="Contoh: 987654321" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              <input autocomplete="off" id="tg-chat-id" type="text" placeholder="Contoh: 987654321" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
             </div>
             <div class="md:col-span-3">
               <label class="block text-[10.5px] text-slate-400 mb-1">Jam Laporan Harian</label>
@@ -2326,8 +2410,18 @@
         <div class="rounded-xl bg-[#13131b] border border-purple-500/35 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="font-bold text-purple-300 uppercase text-[11px]">🚀 Jembatan Eksekusi Divisi (Webhook n8n / Make / Sheets + CSV Konten)</span>
-              <p class="text-[10.5px] text-slate-400">Setiap hasil kerja <b>SOCIAL, GROWTH, THEMES</b> yang lulus Quality Gate otomatis dikirim JSON ke Webhook pilihan Anda, atau ekspor instan ke CSV untuk Canva Bulk Create / Google Sheets.</p>
+              <span class="font-bold text-purple-300 uppercase text-[11px]">🚀 Kirim hasil kerja ke aplikasi lain (otomasi)</span>
+              <p class="text-[10.5px] text-slate-400">Setiap hasil kerja yang <b>lulus QA</b> otomatis dikirim ke alamat webhook Anda, sehingga bisa disambung ke n8n, Make, Zapier, atau Google Sheets (misalnya: simpan ke Sheets, kirim notifikasi, atau jadwalkan posting). Tanpa webhook, hasil tetap tersimpan di HQ dan bisa diekspor ke CSV.</p>
+              <ol class="mt-1.5 text-[10.5px] text-slate-400 list-decimal pl-4 space-y-0.5">
+                <li>Buat alur baru di n8n/Make/Zapier dengan pemicu <b>Webhook</b>, lalu salin alamatnya.</li>
+                <li>Tempel di kolom di bawah, centang <b>Aktifkan Webhook</b>, klik <b>Simpan</b>.</li>
+                <li>Klik <b>Tes Webhook</b>. Bila status berubah menjadi "HTTP 200", sambungan berhasil.</li>
+              </ol>
+              <details class="mt-1.5 text-[10.5px] text-slate-400">
+                <summary class="cursor-pointer text-purple-300">Data yang dikirim (JSON)</summary>
+                <pre class="mt-1 p-2 rounded-lg bg-black/30 border border-white/10 font-mono text-[10px] text-slate-300 overflow-x-auto">{ "event": "deliverable.completed", "dept": "SOCIAL", "title": "...", "staff": "Cleo",
+  "summary": "...", "artifactFile": "reports/....md", "markdown": "isi hasil (maks. 12.000 karakter)", "taskId": "...", "timestamp": "..." }</pre>
+              </details>
             </div>
             <label class="inline-flex items-center gap-2 cursor-pointer select-none">
               <input id="wh-enabled" type="checkbox" class="w-4 h-4 accent-purple-500 cursor-pointer" />
@@ -2336,12 +2430,12 @@
           </div>
           <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
             <div class="md:col-span-8">
-              <label class="block text-[10.5px] text-slate-400 mb-1">Outgoing Webhook URL (n8n / Make / Zapier / Apps Script)</label>
+              <label class="block text-[10.5px] text-slate-400 mb-1">Alamat webhook (dari n8n / Make / Zapier / Apps Script)</label>
               <input id="wh-url" type="url" placeholder="https://n8n.homelab.local/webhook/luxvite-deliverables" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
             </div>
             <div class="md:col-span-4">
-              <label class="block text-[10.5px] text-slate-400 mb-1">Secret Header (Opsional · X-HQ-Webhook-Secret)</label>
-              <input id="wh-secret" type="password" placeholder="opsional..." class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              <label class="block text-[10.5px] text-slate-400 mb-1">Kata sandi pengaman (opsional, dikirim di header X-HQ-Webhook-Secret)</label>
+              <input id="wh-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="opsional..." class="hq-secret w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -2380,9 +2474,9 @@
         <div class="rounded-xl bg-[#13131b] border border-white/10 p-4 space-y-2.5">
           <div class="font-bold text-amber-300 uppercase text-[11px]">➕ Tambah Konektor API / Webhook Baru</div>
           <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
-            <input id="ext-conn-name" type="text" placeholder="Nama Konektor (mis: WhatsApp Gateway / n8n)" class="md:col-span-4 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
-            <input id="ext-conn-type" type="text" placeholder="Tipe (Webhook / REST)" class="md:col-span-2 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
-            <input id="ext-conn-target" type="text" placeholder="Endpoint URL / Target..." class="md:col-span-4 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono" />
+            <input autocomplete="off" id="ext-conn-name" type="text" placeholder="Nama Konektor (mis: WhatsApp Gateway / n8n)" class="md:col-span-4 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
+            <input autocomplete="off" id="ext-conn-type" type="text" placeholder="Tipe (Webhook / REST)" class="md:col-span-2 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white" />
+            <input autocomplete="off" id="ext-conn-target" type="text" placeholder="Endpoint URL / Target..." class="md:col-span-4 px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono" />
             <button onclick="addCustomExtension('connectors')" class="md:col-span-2 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer">+ Tambah</button>
           </div>
         </div>
@@ -2971,7 +3065,7 @@
 
         <div>
           <label class="block text-[11px] text-slate-400 mb-1">Fokus & Koridor Kerja Mandiri GM</label>
-          <textarea id="ap-focus-areas" rows="2" class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-xs" placeholder="Contoh: Pantau kesehatan platform, selesaikan tugas PENDING internal, dan siapkan draf konten rutin harian..."></textarea>
+          <textarea autocomplete="off" id="ap-focus-areas" rows="2" class="w-full px-3 py-2 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-xs" placeholder="Contoh: Pantau kesehatan platform, selesaikan tugas PENDING internal, dan siapkan draf konten rutin harian..."></textarea>
           <div class="mt-2 flex items-center justify-between">
             <span id="ap-next-run-label" class="text-[11px] text-slate-400">Jadwal berikutnya: -</span>
             <button onclick="saveAutopilotSettings(true)" class="px-3.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs cursor-pointer">
@@ -5113,7 +5207,7 @@
         const rowSync = document.getElementById("audit-row-sync");
         if (rowSync) {
           const diff = totalThemes - prodCount;
-          rowSync.textContent = diff > 0 ? `Disk ${totalThemes} vs API ${prodCount} (${diff} belum sync)` : `100% Sinkron (${totalThemes}/${totalThemes})`;
+          rowSync.textContent = diff > 0 ? `${prodCount} aktif dari ${totalThemes} (${diff} draf nonaktif, ditinjau Bima)` : `100% Sinkron (${totalThemes}/${totalThemes})`;
         }
 
         // Update 3D Wall Monitors inside the virtual office with real live data!
@@ -6362,10 +6456,10 @@
       const bo = document.getElementById("drag-orbit");
       if (bp && bo) {
         if (defaultDragMode === "pan") {
-          bp.className = "px-2 py-0.5 rounded-md bg-cyan-500/25 text-cyan-200 font-semibold text-[10.5px] transition cursor-pointer";
+          bp.className = "px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer";
           bo.className = "px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer";
         } else {
-          bo.className = "px-2 py-0.5 rounded-md bg-cyan-500/25 text-cyan-200 font-semibold text-[10.5px] transition cursor-pointer";
+          bo.className = "px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer";
           bp.className = "px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer";
         }
       }
@@ -6577,7 +6671,16 @@
       if (data.histories && typeof data.histories === "object") {
         Object.keys(data.histories).forEach(k => {
           if (Array.isArray(data.histories[k]) && data.histories[k].length > 0) {
-            agentChatHistories[k] = data.histories[k];
+            // Gabung, jangan timpa: pesan yang baru dikirim dari tab ini dan belum tersimpan di server tetap tampil.
+            const incoming = stripLegacySeeds(data.histories[k]);
+            const sig = m => (m && m.id) ? `id:${m.id}` : `t:${m && m.isCEO ? 1 : 0}:${m && m.text}`;
+            const have = new Set();
+            incoming.forEach(m => { if (!m) return; have.add(sig(m)); have.add(`t:${m.isCEO ? 1 : 0}:${m.text}`); });
+            const local = Array.isArray(agentChatHistories[k]) ? agentChatHistories[k] : [];
+            let lastKnown = -1;
+            local.forEach((m, i) => { if (m && (have.has(sig(m)) || have.has(`t:${m.isCEO ? 1 : 0}:${m.text}`))) lastKnown = i; });
+            const pending = local.slice(lastKnown + 1).filter(m => m && m.isCEO);
+            agentChatHistories[k] = pending.length ? incoming.concat(pending) : incoming;
           }
         });
         try { localStorage.setItem("luxvite_chat_histories", JSON.stringify(agentChatHistories)); } catch (e) {}
@@ -6832,14 +6935,37 @@
       } catch (e) {}
     }
 
+    // Setiap pesan diberi id tetap agar server bisa menggabungkan salinan antar-tab tanpa menimpa pesan yang baru dikirim.
+    const _UNSAVED_CHAT_IDS = new Set();
+    const _PENDING_CLEARED_KEYS = new Set();
+    function _stampChatIds() {
+      Object.keys(agentChatHistories).forEach(k => {
+        const list = agentChatHistories[k];
+        if (!Array.isArray(list)) return;
+        list.forEach(m => {
+          if (m && typeof m === "object" && !m.id) {
+            m.id = `cli_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            _UNSAVED_CHAT_IDS.add(m.id);
+          }
+        });
+      });
+    }
+
     function persistChatHistories() {
       try {
+        _stampChatIds();
+        const sendingIds = Array.from(_UNSAVED_CHAT_IDS);
+        const cleared = Array.from(_PENDING_CLEARED_KEYS);
         localStorage.setItem("luxvite_chat_histories", JSON.stringify(agentChatHistories));
         fetch("/api/chat-state/save", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ histories: agentChatHistories })
+          body: JSON.stringify({ histories: agentChatHistories, cleared })
         }).then(r => r.json()).then(data => {
+          if (data && data.ok) {
+            sendingIds.forEach(id => _UNSAVED_CHAT_IDS.delete(id));
+            cleared.forEach(k => _PENDING_CLEARED_KEYS.delete(k));
+          }
           if (data && data.world) {
             LOCAL_WORLD_VERSION = Math.max(LOCAL_WORLD_VERSION, Number(data.world.version || 0));
             LOCAL_CHAT_VERSION = Math.max(LOCAL_CHAT_VERSION, Number(data.world.chatVersion || 0));
@@ -6854,7 +6980,7 @@
         const localRaw = localStorage.getItem("luxvite_chat_histories");
         if (localRaw) {
           const parsed = JSON.parse(localRaw);
-          Object.keys(parsed || {}).forEach(k => { agentChatHistories[k] = parsed[k]; });
+          Object.keys(parsed || {}).forEach(k => { agentChatHistories[k] = stripLegacySeeds(parsed[k]); });
         }
       } catch (e) {}
       await syncWorldStateFromServer(true);
@@ -6952,6 +7078,7 @@
         ? `MTG_${currentCustomMeetingPreset.id}`
         : (isTownHallChatMode ? "TOWNHALL" : (isDeptChat ? `DEPT_${currentDeptChatRoom}` : currentModalAgentId));
       delete agentChatHistories[historyKey];
+      _PENDING_CLEARED_KEYS.add(String(historyKey));
       if (isCustomMeeting) {
         openCustomMeetingChatModal(currentCustomMeetingPreset);
       } else if (isTownHallChatMode) {
@@ -6996,28 +7123,23 @@
       if (drw) drw.classList.add("hidden");
     }
 
+    // Pesan pembuka palsu yang dulu ditulis di kode ("Selamat datang di...", "Halo Bos!...") bukan jawaban AI dan ikut masuk riwayat. Dibuang.
+    const LEGACY_SEED_RE = /^(Selamat datang di|Siap Bos! Saya sudah menghadap|Halo Bos! Saya \*\*|Tim .+, mari kita sinkronkan|Siap .+! Dari sisi saya|Belum ada staf yang ditempatkan)/;
+    function stripLegacySeeds(list) {
+      return Array.isArray(list) ? list.filter(m => !(m && !m.isCEO && LEGACY_SEED_RE.test(String(m.text || "")))) : list;
+    }
+    function chatEmptyHint(historyKey) {
+      const k = String(historyKey);
+      if (k === "TOWNHALL" || k.startsWith("MTG_")) return "Tulis topik rapat di bawah, cukup satu kalimat.";
+      if (k.startsWith("DEPT_")) return "Tulis arahan untuk tim departemen ini di bawah.";
+      const ag = agents.find(a => String(a.id) === k);
+      return ag ? `Tulis tugas atau pertanyaan untuk ${ag.name} di bawah.` : "Tulis pesan di bawah untuk memulai.";
+    }
+
     function ensureAgentChatSeed(agentId) {
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
-      if (!agentChatHistories[agentId]) {
-        if (ag.name === "Raka") {
-          agentChatHistories[agentId] = [
-            {
-              sender: "👑 Raka (GM / COO @raka_ops)",
-              isCEO: false,
-              text: "Siap Bos! Saya sudah menghadap ke posisi Bos. Memori utama **[[00-INDEX]]** dan data seluruh departemen sudah sinkron.\n\nSilakan sampaikan rencana atau masalah yang ingin kita bahas. Saya akan mendiskusikan solusinya dan memastikan persetujuan Bos — cukup balas **\"Setuju / Kerjakan\"** di obrolan saat sudah pas, tim akan langsung mengeksekusi & menguncinya ke Memory Obsidian!"
-            }
-          ];
-        } else {
-          agentChatHistories[agentId] = [
-            {
-              sender: `${ag.name} (${ag.role})`,
-              isCEO: false,
-              text: `Halo Bos! Saya **${ag.name}** di ${ag.deskLabel} (Model: \`${ag.model}\` · Memori: **[[00-INDEX]]** & **[[DEPT-${ag.room || 'ADMIN'}]]**).\n\n**Fokus & Status Terkini:**\n${ag.progressMsg}\n\nMari kita diskusikan rencana atau revisi yang Bos inginkan. Begitu Bos membalas **\"Setuju / Kerjakan\"** di obrolan ini, saya akan otomatis mengeksekusi hasil kerjanya dan mencatatnya ke Memory Obsidian!`
-            }
-          ];
-        }
-      }
+      if (!agentChatHistories[agentId]) agentChatHistories[agentId] = [];
     }
 
     let summonedWithCeoId = null;
@@ -7183,35 +7305,7 @@
 
     function ensureDepartmentChatSeed(roomKey) {
       const hKey = `DEPT_${roomKey}`;
-      if (Array.isArray(agentChatHistories[hKey]) && agentChatHistories[hKey].length > 0) return;
-      const members = agents.filter(a => a.room === roomKey);
-      const depts = (COMPANY_PROFILE_CACHE && COMPANY_PROFILE_CACHE.departments) || {};
-      const roomLabel = depts[roomKey] || roomKey;
-      if (members.length === 0) {
-        agentChatHistories[hKey] = [{
-          sender: `Ruang ${roomLabel}`,
-          isCEO: false,
-          text: `Belum ada staf yang ditempatkan di ruangan ${roomLabel}. Rekrut atau pindahkan staf ke departemen ini untuk memulai diskusi tim.`
-        }];
-        return;
-      }
-      const lead = members[0];
-      const second = members[1];
-      const seedMsgs = [
-        {
-          sender: `${lead.name} · ${lead.role}`,
-          isCEO: false,
-          text: `Tim ${roomLabel}, mari kita sinkronkan fokus kerja di ruangan kita hari ini.\nFokus saya saat ini: ${lead.progressMsg || "Menjaga target utama departemen."}`
-        }
-      ];
-      if (second) {
-        seedMsgs.push({
-          sender: `${second.name} · ${second.role}`,
-          isCEO: false,
-          text: `Siap ${lead.name}! Dari sisi saya (${second.role}): ${second.progressMsg || "Sudah siap dieksekusi."}`
-        });
-      }
-      agentChatHistories[hKey] = seedMsgs;
+      if (!Array.isArray(agentChatHistories[hKey])) agentChatHistories[hKey] = [];
     }
 
     var currentCustomMeetingPreset = null;
@@ -7235,15 +7329,7 @@
       document.getElementById("prog-modal-sub").textContent = `Lokasi: ${locLbl} · Peserta: ${memberNames}`;
       _updateChatMemoryStatusBar("TOWNHALL", true);
 
-      if (!agentChatHistories[hKey]) {
-        agentChatHistories[hKey] = [
-          {
-            sender: `${preset.icon || '👔'} ${preset.name} (${invited.length} Peserta · Obsidian Memory)`,
-            isCEO: false,
-            text: `Selamat datang di **${preset.name}**, Bos! Peserta yang hadir di ${locLbl}: **${memberNames}** (staf lain tetap bekerja di mejanya).\n\nMemori aktif: **[[00-INDEX]]** & **[[TOWNHALL-DECISIONS]]**. Silakan sampaikan agenda rapat — peserta rapat akan berdiskusi aktif dan meminta konfirmasi Bos; begitu Bos balas **\"Setuju / Kerjakan\"**, hasil langsung dieksekusi & dikunci ke Memory Obsidian!`
-          }
-        ];
-      }
+      if (!agentChatHistories[hKey]) agentChatHistories[hKey] = [];
       const reopenBtn = document.getElementById("btn-reopen-meeting-chat");
       if (reopenBtn) reopenBtn.classList.add("hidden");
       const modal = document.getElementById("modal-progress");
@@ -7288,18 +7374,10 @@
       currentDeptChatRoom = "";
       currentModalAgentId = 10;
       document.getElementById("prog-modal-title").textContent = `Rapat Besar Town Hall — Diskusi CEO & ${agents.length} Karyawan AI`;
-      document.getElementById("prog-modal-sub").textContent = "Lokasi: Ruang Rapat Utama (36 Kursi) · Dipimpin oleh Kamu (CEO), GM Raka & 6 Manajer Dept";
+      document.getElementById("prog-modal-sub").textContent = `Ruang Rapat Utama · ${agents.length} karyawan AI hadir · dipandu Raka`;
       _updateChatMemoryStatusBar("TOWNHALL", true);
 
-      if (!agentChatHistories["TOWNHALL"]) {
-        agentChatHistories["TOWNHALL"] = [
-          {
-            sender: "🎙️ GM Raka & 6 Manajer Departemen",
-            isCEO: false,
-            text: "Selamat datang di Ruang Rapat Utama (Town Hall), Bos! Seluruh manajer departemen sudah membawa catatan keputusan dan hasil kerja sebelumnya.\n\nSilakan sampaikan topik rapat atau kritik/evaluasi — para manajer akan berdiskusi aktif dan meminta konfirmasi Bos. Begitu Bos membalas **\"Setuju / Kerjakan\"** di obrolan, tim langsung otomatis mengeksekusi hasilnya ke disk & memperbarui jaringan `[[wikilink]]` Obsidian!"
-          }
-        ];
-      }
+      if (!agentChatHistories["TOWNHALL"]) agentChatHistories["TOWNHALL"] = [];
       const reopenBtn = document.getElementById("btn-reopen-meeting-chat");
       if (reopenBtn) reopenBtn.classList.add("hidden");
       const modal = document.getElementById("modal-progress");
@@ -7492,7 +7570,11 @@
       const box = document.getElementById("chat-messages-box");
       if (!box) return;
       const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 120;
-      const list = agentChatHistories[historyKey] || [];
+      const list = stripLegacySeeds(agentChatHistories[historyKey] || []);
+      if (list.length === 0) {
+        box.innerHTML = `<div class="h-full flex items-center justify-center text-center text-[11.5px] text-slate-500 px-6">${chatEmptyHint(historyKey)}</div>`;
+        return;
+      }
       box.innerHTML = list.map(m => {
         const attHtml = (Array.isArray(m.attachments) && m.attachments.length > 0)
           ? `<div class="mt-2 flex flex-wrap gap-2">${m.attachments.map(a => a.isImage
@@ -7735,12 +7817,13 @@
             }
           }
         } else {
-          ag.lastError = data.error || "Model error / tidak terhubung";
+          // Detail teknis model hanya untuk Pengaturan (status model); di obrolan cukup pesan singkat.
+          ag.lastError = data.detail || data.error || "Model error / tidak terhubung";
           renderSidebarAndTable();
           agentChatHistories[historyKey].push({
-            sender: `${ag.name} (🔴 Tidak Aktif — Model Error)`,
+            sender: `${ag.name} (🔴 Sedang tidak tersedia)`,
             isCEO: false,
-            text: `⚠️ ${data.error}\n\n👉 Klik menu **"👥 Kelola Tim & Ruangan"** atau **"⚙️ Pengaturan AI & Model"** untuk memilih model pengganti bagi ${ag.name}.`
+            text: data.modelError ? (data.error || "Maaf Bos, saya belum bisa menjawab saat ini. Coba lagi sebentar lagi ya.") : `⚠️ ${data.error || "Terjadi kendala."}`
           });
         }
       } catch (e) {
@@ -7970,6 +8053,65 @@
         endpoint: isAgy ? "" : (mObj.endpoint || ""),
         apiKey: isAgy ? "" : (mObj.apiKey || "")
       };
+    }
+
+    async function _activeProbe(targets) {
+      const c = new AbortController();
+      const to = setTimeout(() => c.abort(), 90000);
+      try {
+        const res = await fetch("/api/probe-models", {
+          method: "POST", signal: c.signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ targets, force: true, activePing: true })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "Uji gagal");
+        Object.keys(data.results || {}).forEach(mid => { LIVE_MODEL_HEALTH[mid] = data.results[mid]; });
+        try { localStorage.setItem("luxvite_model_health_cache", JSON.stringify(LIVE_MODEL_HEALTH)); } catch (e) {}
+        agents.forEach(ag => { const h = LIVE_MODEL_HEALTH[ag.model]; if (h) ag.lastError = h.ok ? "" : (h.error || ""); });
+        renderSidebarAndTable();
+        return data.results || {};
+      } finally { clearTimeout(to); }
+    }
+
+    function _connTestLine(mid, h) {
+      const ok = h && h.ok;
+      const sec = h && h.ms ? ` · ${(h.ms / 1000).toFixed(1)} dtk` : "";
+      return `<div class="${ok ? "text-emerald-300" : "text-rose-300"}">${ok ? "✅" : "❌"} <b>${escapeHtmlSafe(mid)}</b> ${ok ? "menjawab" + sec : "tidak menjawab: " + escapeHtmlSafe(String((h && h.error) || "tanpa respons").slice(0, 260))}</div>`;
+    }
+
+    async function testApiConnection(connId) {
+      const box = document.getElementById("conn-test-result");
+      const conn = API_CONNECTIONS.find(c => c.id === connId);
+      if (!box || !conn) return;
+      const ofConn = AVAILABLE_MODELS.filter(m => m.endpoint && m.endpoint === conn.endpoint);
+      const used = new Set(agents.map(a => a.model));
+      const pick = ofConn.find(m => used.has(m.id)) || ofConn.find(m => m.id === DEFAULT_FALLBACK_MODEL) || ofConn[0];
+      if (!pick) { box.innerHTML = `<div class="text-amber-300">Belum ada model dari koneksi ini. Klik Tambah / Edit Koneksi untuk menarik daftar model.</div>`; return; }
+      box.innerHTML = `<div class="text-slate-400">⏳ Menguji ${escapeHtmlSafe(conn.label)} dengan model ${escapeHtmlSafe(pick.id)}...</div>`;
+      try {
+        const r = await _activeProbe([{ modelId: pick.id, endpoint: pick.endpoint, apiKey: pick.apiKey || "" }]);
+        box.innerHTML = _connTestLine(pick.id, r[pick.id]);
+      } catch (e) {
+        box.innerHTML = `<div class="text-rose-300">❌ Uji berhenti: ${escapeHtmlSafe(e.name === "AbortError" ? "tidak ada jawaban dalam 90 detik" : e.message)}</div>`;
+      }
+    }
+
+    async function testAllAssignedModels() {
+      const box = document.getElementById("conn-test-result");
+      if (!box) return;
+      const seen = {};
+      agents.forEach(a => { if (a.model && !seen[a.model]) seen[a.model] = _buildProbeTargetForModel(a.model); });
+      const fb = DEFAULT_FALLBACK_MODEL;
+      if (fb && !seen[fb]) seen[fb] = _buildProbeTargetForModel(fb);
+      const targets = Object.values(seen);
+      box.innerHTML = `<div class="text-slate-400">⏳ Menguji ${targets.length} model...</div>`;
+      try {
+        const r = await _activeProbe(targets);
+        box.innerHTML = targets.map(t => _connTestLine(t.modelId, r[t.modelId])).join("");
+      } catch (e) {
+        box.innerHTML = `<div class="text-rose-300">❌ Uji berhenti: ${escapeHtmlSafe(e.name === "AbortError" ? "tidak ada jawaban dalam 90 detik" : e.message)}</div>`;
+      }
     }
 
     async function probeSingleModelLive(modelId, agentName = "") {
@@ -8518,13 +8660,21 @@
       const st = document.getElementById("claude-auth-status");
       const badge = document.getElementById("claude-account-badge");
       if (!cl) return;
+      const wasVerified = CLAUDE_CLI_VERIFIED;
       CLAUDE_CLI_VERIFIED = Boolean(cl.logged_in);
+      // Terhubung = form login ditutup & kartu hijau, supaya jelas sesinya aktif. Form tetap bisa dibuka lewat "Kelola".
+      const card = st ? st.closest(".rounded-xl") : null;
+      if (card) {
+        card.classList.toggle("border-emerald-500/40", CLAUDE_CLI_VERIFIED);
+        card.classList.toggle("border-amber-500/35", !CLAUDE_CLI_VERIFIED);
+      }
+      if (CLAUDE_CLI_VERIFIED && !wasVerified) toggleClaudeAuthForm(false);
       const emailTxt = cl.email || "Belum terdeteksi";
       const planTxt = cl.plan ? ` · ${String(cl.plan).replace(/_/g, " ").toUpperCase()}` : "";
       if (st) {
         if (cl.logged_in) {
           st.className = "text-[10.5px] text-emerald-400 font-semibold";
-          st.textContent = `● Sesi Lokal Aktif (${cl.auth_method || "claude.ai"} · Tanpa API Key)`;
+          st.textContent = `● Terhubung — Sesi Lokal Aktif (${cl.auth_method || "claude.ai"} · Tanpa API Key)`;
         } else if (cl.cli_ready) {
           st.className = "text-[10.5px] text-amber-300";
           st.textContent = "● CLI Claude Code Siap — Sesi OAuth Lokal Perlu Login";
@@ -8793,7 +8943,7 @@
     }
 
     function switchSettingsTab(tabKey) {
-      ["SETUP", "API", "TOKENSAVER", "USAGE", "MCP", "SKILLS", "CONNECTORS"].forEach(k => {
+      ["SETUP", "API", "SOCIAL", "TOKENSAVER", "USAGE", "MCP", "SKILLS", "CONNECTORS"].forEach(k => {
         const panel = document.getElementById(`settings-panel-${k}`);
         const btn = document.getElementById(`set-tab-${k}`);
         if (panel) panel.classList.toggle("hidden", k !== tabKey);
@@ -8810,9 +8960,13 @@
       }
       if (tabKey === "API") {
         loadCliEnvironmentStatus();
+        loadVisionSettings();
       }
       if (tabKey === "TOKENSAVER") {
         loadTokenSaverUI();
+      }
+      if (tabKey === "SOCIAL") {
+        loadSocialStatus();
       }
       if (tabKey === "USAGE") {
         loadUsageAnalyticsUI(CURRENT_USAGE_RANGE);
@@ -10553,6 +10707,7 @@
       loadExtensionsStatus();
       loadRemoteMcpConfig();
       loadTokenSaverUI();
+      loadSocialStatus();
       // Auto-collapse already configured/saved forms so API Hub stays clean & uncluttered!
       toggleAgyOAuthForm(!AGY_CLI_VERIFIED);
       toggleClaudeAuthForm(!CLAUDE_CLI_VERIFIED);
@@ -10591,6 +10746,7 @@
               <span class="font-semibold text-white">${c.label}</span>
               <span class="font-mono text-slate-400">(${c.maskedKey})</span>
               <span class="text-purple-300">${c.modelCount || 0} model</span>
+              <button onclick="testApiConnection('${c.id}')" class="px-1.5 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 text-[10px] cursor-pointer" title="Kirim 1 pesan kecil ke koneksi ini untuk memastikan benar-benar menjawab">⚡ Uji</button>
               <button onclick="editSavedConnection('${c.id}')" class="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-amber-300 text-[10px] cursor-pointer" title="Edit Koneksi Ini">✎ Edit</button>
               <button onclick="removeSavedConnection('${c.id}')" class="text-rose-400 hover:text-rose-300 ml-0.5 cursor-pointer" title="Hapus Koneksi">✕</button>
             </div>
@@ -11752,7 +11908,7 @@
           </div>
 
           <div class="p-3 rounded-xl bg-[#13131b] border border-sky-500/30 grid grid-cols-1 md:grid-cols-12 gap-2">
-            <input id="new-task-title" type="text" placeholder="Tulis tugas baru untuk tim AI (contoh: Buat SOP Follow-up WhatsApp Mitra WO Baru)..." class="md:col-span-6 px-3 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-white focus:outline-none focus:border-sky-400" />
+            <input autocomplete="off" id="new-task-title" type="text" placeholder="Tulis tugas baru untuk tim AI (contoh: Buat SOP Follow-up WhatsApp Mitra WO Baru)..." class="md:col-span-6 px-3 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-white focus:outline-none focus:border-sky-400" />
             <select id="new-task-dept" class="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-slate-200">
               <option value="DEPT1_SOCIAL">📱 Dept 1 · Konten (Senna)</option>
               <option value="DEPT2_THEMES">🎨 Dept 2 · Theme Lab (Bima)</option>
@@ -12353,7 +12509,7 @@
         FIN_REPORT_STATE.prev = prev;
         FIN_REPORT_STATE.label = new Date(year, month - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" });
         FIN_REPORT_STATE.trend = months.map((mm, i) => reports[i] ? { label: mm.label, gross: Number(reports[i].summary.grossRevenue) || 0, net: Number(reports[i].summary.netProfitAfterTax) || 0, orders: reports[i].summary.paidOrdersCount || 0 } : null).filter(Boolean);
-        if (status) status.textContent = `Sumber: Admin Finance luxvite.id (MCP) · ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} WITA`;
+        if (status) status.textContent = `Sumber: Admin Finance luxvite.id (MCP) · ${new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })} ${(document.getElementById("hq-clock-tz") || {}).textContent || ""}`;
       } catch (e) {
         FIN_REPORT_STATE.data = null;
         if (status) status.textContent = "";
@@ -13428,7 +13584,163 @@
           <div class="${card}">${sectionTitle("Sedang dikerjakan", running.length)}${runningHtml || `<div class="text-[11px] text-slate-400">Tidak ada tugas berjalan.</div>`}
             ${OFFICE_OFF_MODE && running.length ? `<div class="mt-2 text-[10.5px] text-slate-500">Kantor tutup: tugas lanjut saat jam kerja, atau tekan Aktifkan (Lembur).</div>` : ""}</div>
           <div class="${card}">${sectionTitle("Hasil terbaru (lulus QA)", done.length)}${doneHtml || `<div class="text-[11px] text-slate-400">Belum ada hasil yang lulus QA.</div>`}</div>
-        </section>`;
+        </section>
+        ${(() => { const posted = CONTENT_QUEUE.filter(p => p.status === "POSTED" && p.permalink).slice(0, 6);
+          return posted.length ? `<section class="${card}">${sectionTitle("Sudah terbit", posted.length)}${posted.map(p => `<div class="flex items-center justify-between gap-2 text-[11px] py-0.5">
+            <span class="text-slate-200 truncate">${escapeHtmlSafe(p.title || "")} <span class="text-slate-500">· ${escapeHtmlSafe(p.postedPlatform || "")} ${escapeHtmlSafe(p.postedAt || "")}</span></span>
+            <a href="${escapeHtmlSafe(p.permalink)}" target="_blank" rel="noopener" class="text-sky-300 hover:underline shrink-0">Lihat postingan ↗</a></div>`).join("")}</section>` : ""; })()}`;
+    }
+
+
+    // ===== Media Sosial: koneksi Meta (token disimpan di server, browser hanya melihat versi tersamar) =====
+    var SOCIAL_STATE = null;
+    function _socialFill(st) {
+      SOCIAL_STATE = st || SOCIAL_STATE;
+      const s = SOCIAL_STATE || {};
+      const rows = document.getElementById("social-platform-rows");
+      if (rows) {
+        const names = { instagram: "Instagram", facebook: "Facebook Page", threads: "Threads" };
+        rows.innerHTML = Object.keys(names).map(k => {
+          const p = (s.platforms || {})[k] || {};
+          const used = (s.postsToday || {})[k] || 0;
+          const first = (s.firstPostApproved || {})[k] ? "" : " · posting pertama perlu ACC";
+          return `<div class="flex flex-wrap items-center gap-2"><span class="${p.connected ? "text-emerald-300" : "text-slate-500"}">${p.connected ? "●" : "○"}</span>
+            <span class="w-28 text-slate-200">${names[k]}</span><span class="text-slate-300">${p.connected ? escapeHtmlSafe(p.account || "tersambung") : "belum tersambung"}</span>
+            ${p.connected ? `<span class="text-slate-500">· hari ini ${used}/${s.dailyLimit || 3}${first}</span>` : ""}
+            <span id="social-test-${k}" class="text-[10.5px]"></span></div>`;
+        }).join("") + (s.hashtagWeeklyMax ? `<div class="text-[10.5px] text-slate-500">Kuota hashtag minggu ini: ${s.hashtagsThisWeek || 0}/${s.hashtagWeeklyMax}${s.lastPullDate ? ` · statistik terakhir ditarik ${escapeHtmlSafe(s.lastPullDate)}` : ""}</div>` : "");
+      }
+      const m = s.meta || {};
+      const set = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v || ""; };
+      set("social-app-id", m.appId);
+      set("social-app-secret", m.appSecret);
+      set("social-daily-limit", s.dailyLimit);
+      const ms = document.getElementById("social-media-status");
+      if (ms) ms.innerHTML = s.mediaBase
+        ? `<span class="text-emerald-300">●</span> Media untuk Meta disajikan otomatis dari alamat publik HQ (${escapeHtmlSafe(s.mediaBase)}) lewat tautan bertanda tangan.`
+        : `<span class="text-amber-300">●</span> Posting otomatis aktif setelah HQ dipasang di homelab dengan alamat publik (HQ_PUBLIC_URL): Meta mengambil gambar/video dari alamat internet, bukan unggahan langsung. Statistik, kompetitor, dan hashtag tetap jalan tanpa ini.`;
+      const wl = document.getElementById("social-watchlist");
+      if (wl) wl.textContent = (s.watchlist || []).length ? s.watchlist.map(u => "@" + u).join(", ") : "Belum ada — tim riset sedang/akan mencarinya.";
+    }
+    async function loadSocialStatus() {
+      try {
+        const r = await fetch("/api/social/status", { credentials: "same-origin" });
+        const j = await r.json();
+        if (j && j.ok) _socialFill(j.social);
+      } catch (e) {}
+    }
+    async function _socialPost(url, body) {
+      const r = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+      return r.json();
+    }
+    async function saveMetaConnection() {
+      const msg = document.getElementById("social-meta-msg");
+      msg.textContent = "Menyambungkan ke Meta...";
+      const j = await _socialPost("/api/social/meta/save", {
+        appId: document.getElementById("social-app-id").value.trim(),
+        appSecret: document.getElementById("social-app-secret").value.trim(),
+        userToken: document.getElementById("social-user-token").value.trim(),
+        threadsToken: document.getElementById("social-threads-token").value.trim(),
+      }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      document.getElementById("social-user-token").value = "";
+      document.getElementById("social-threads-token").value = "";
+      msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
+      msg.textContent = j.ok ? (j.message || "Tersambung.") : (j.error || "Gagal menyambung.");
+      if (j.social) _socialFill(j.social);
+    }
+    async function testSocial() {
+      const j = await _socialPost("/api/social/test", {}).catch(() => null);
+      if (!j) return;
+      if (j.social) _socialFill(j.social);
+      Object.entries(j.results || {}).forEach(([k, v]) => {
+        const el = document.getElementById(`social-test-${k}`);
+        if (el) { el.className = "text-[10.5px] " + (v.ok ? "text-emerald-300" : "text-rose-300"); el.textContent = v.ok ? `✓ ${v.account}` : `✗ ${v.error}`; }
+      });
+    }
+    async function saveSocialSettings() {
+      const msg = document.getElementById("social-settings-msg");
+      const j = await _socialPost("/api/social/settings", {
+        dailyLimit: Number(document.getElementById("social-daily-limit").value || 3),
+      }).catch(() => ({ ok: false }));
+      msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
+      msg.textContent = j.ok ? "Tersimpan." : "Gagal menyimpan.";
+      if (j.social) _socialFill(j.social);
+    }
+
+    // ── 4. Atur Model Vision ──────────────────────────────────────────────
+    let _visionState = { doors: [], order: [] };
+    function _visionRender() {
+      const st = _visionState;
+      const doorsEl = document.getElementById("vision-doors");
+      if (!doorsEl) return;
+      doorsEl.innerHTML = (st.doors || []).map(d => {
+        const chips = (d.models || []).map(m => {
+          const key = `${d.door}:${m.id}`;
+          const picked = st.order.includes(key);
+          return `<button onclick="addVisionModel('${escapeHtmlSafe(key)}')" ${picked ? "disabled" : ""} title="${escapeHtmlSafe(m.note || "Tambahkan ke urutan")}"
+            class="px-2 py-0.5 rounded-md border text-[10.5px] font-mono ${picked ? "bg-sky-500/25 border-sky-400/50 text-sky-100 cursor-default" : "bg-white/5 hover:bg-white/10 border-white/10 text-slate-200 cursor-pointer"}">
+            ${m.kind === "combo" ? "🔁 " : ""}${escapeHtmlSafe(m.id)}${m.note ? ' <span class="text-amber-300">⚠</span>' : ""}</button>`;
+        }).join("");
+        return `<div class="rounded-lg bg-[#0e0e14] border ${d.ready ? "border-emerald-500/30" : "border-white/10"} p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between"><span class="font-semibold text-slate-100 text-[11px]">${escapeHtmlSafe(d.label)}</span>
+          <span class="text-[10px] ${d.ready ? "text-emerald-300" : "text-amber-300"}">${d.ready ? "● " + (d.models || []).length + " model" : "● " + escapeHtmlSafe(d.note || "belum siap")}</span></div>
+          ${(d.models || []).some(m => m.kind === "combo") ? '<div class="text-[10px] text-slate-500">🔁 = combo (rotasi & fallback diatur 9router)</div>' : ""}
+          <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto">${chips || '<span class="text-[10px] text-slate-500">Model tampil otomatis setelah akun login.</span>'}</div></div>`;
+      }).join("");
+      const labels = Object.fromEntries((st.doors || []).map(d => [d.door, d.label]));
+      const ol = document.getElementById("vision-order");
+      ol.innerHTML = st.order.length ? st.order.map((key, i) => {
+        const [door, ...rest] = key.split(":");
+        return `<li class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white/[0.04]">
+          <span><b class="text-sky-300">${i + 1}.</b> <span class="font-mono text-slate-100">${escapeHtmlSafe(rest.join(":"))}</span> <span class="text-slate-500">· ${escapeHtmlSafe(labels[door] || door)}</span></span>
+          <span class="flex gap-1">
+            <button onclick="moveVisionModel(${i},-1)" class="px-1.5 rounded bg-white/5 hover:bg-white/15 cursor-pointer" title="Naikkan">▲</button>
+            <button onclick="moveVisionModel(${i},1)" class="px-1.5 rounded bg-white/5 hover:bg-white/15 cursor-pointer" title="Turunkan">▼</button>
+            <button onclick="removeVisionModel(${i})" class="px-1.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 cursor-pointer" title="Hapus">✕</button>
+          </span></li>`;
+      }).join("") : `<li class="text-slate-400">Belum diatur: HQ memakai urutan otomatis.</li>`;
+      document.getElementById("vision-auto-note").textContent = `Cadangan bila semua pilihan gagal / kosong (otomatis): ${st.auto || ""}.`;
+      const last = st.last || {};
+      document.getElementById("vision-last").textContent = last.model
+        ? `Terakhir dipakai: ${last.model} · ${new Date(last.at * 1000).toLocaleTimeString()}${last.purpose ? " · " + last.purpose : ""}`
+        : "Belum ada panggilan vision sejak server menyala.";
+    }
+    async function loadVisionSettings() {
+      try {
+        const r = await fetch("/api/vision/status", { credentials: "same-origin" });
+        const j = await r.json();
+        if (j && j.ok) { _visionState = { ...j, order: j.order || [] }; _visionRender(); }
+      } catch (e) {}
+    }
+    function addVisionModel(key) {
+      if (!_visionState.order.includes(key) && _visionState.order.length < 8) _visionState.order.push(key);
+      _visionRender();
+    }
+    function moveVisionModel(i, dir) {
+      const o = _visionState.order, j = i + dir;
+      if (j < 0 || j >= o.length) return;
+      [o[i], o[j]] = [o[j], o[i]];
+      _visionRender();
+    }
+    function removeVisionModel(i) { _visionState.order.splice(i, 1); _visionRender(); }
+    function clearVisionOrder() { _visionState.order = []; _visionRender(); }
+    async function saveVisionOrder() {
+      const msg = document.getElementById("vision-msg");
+      msg.className = "text-slate-400"; msg.textContent = "Menyimpan...";
+      const j = await _socialPost("/api/vision/settings", { order: _visionState.order }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      msg.className = j.ok ? "text-emerald-300" : "text-rose-300";
+      msg.textContent = j.ok ? (j.order.length ? "Urutan vision tersimpan." : "Tersimpan: memakai urutan otomatis.") : (j.error || "Gagal menyimpan.");
+      if (j.ok) { _visionState = { ...j, order: j.order || [] }; _visionRender(); }
+    }
+    async function testVision() {
+      const msg = document.getElementById("vision-msg"), btn = document.getElementById("btn-vision-test");
+      msg.className = "text-slate-400"; msg.textContent = "Menguji: staf melihat gambar uji (segitiga emas + lingkaran marun)...";
+      btn.disabled = true;
+      const j = await _socialPost("/api/vision/test", {}).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      btn.disabled = false;
+      msg.className = j.ok ? "text-emerald-300" : "text-rose-300";
+      msg.textContent = j.ok ? `✓ ${j.model} · ${j.seconds} dtk — "${j.text}"` : `✗ ${j.error || "Gagal"}${j.seconds ? ` (${j.seconds} dtk)` : ""}`;
+      loadVisionSettings();
     }
 
     async function ceoStartTargetMeeting() {
@@ -13928,11 +14240,11 @@
       const b3d = document.getElementById("cam-3d");
       if (mode === "2.5D") {
         camPhi = 0.70;
-        b25.className = "px-2 py-0.5 rounded-md bg-white/15 text-white font-semibold text-[10.5px] transition cursor-pointer";
+        b25.className = "px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer";
         b3d.className = "px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer";
       } else {
         camPhi = 0.86;
-        b3d.className = "px-2 py-0.5 rounded-md bg-white/15 text-white font-semibold text-[10.5px] transition cursor-pointer";
+        b3d.className = "px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer";
         b25.className = "px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer";
       }
       updateCameraPosition();
@@ -13942,12 +14254,12 @@
       const bw = document.getElementById("mode-watcher");
       const bc = document.getElementById("mode-ceo");
       if (mode === "watcher") {
-        bw.className = "px-2 py-0.5 rounded-md bg-[#6d3fc0] text-white font-semibold text-[10.5px] transition cursor-pointer";
+        bw.className = "px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer";
         bc.className = "px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer";
         autoRotateWatcher = false;
         if (!silent) updateToast("Mode Watcher aktif: Kamera diam stabil — geser, zoom, atau pilih ruangan bebas.");
       } else {
-        bc.className = "px-2 py-0.5 rounded-md bg-[#6d3fc0] text-white font-semibold text-[10.5px] transition cursor-pointer";
+        bc.className = "px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer";
         bw.className = "px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer";
         autoRotateWatcher = false;
         if (!silent) updateToast("Mode CEO aktif: Klik lantai atau agen untuk berdiskusi.");

@@ -184,6 +184,7 @@ class Engine(unittest.TestCase):
         self.assertEqual(server.load_content_queue()[0]["status"], "ARSIP")
 
     def test_error_gives_up_after_limit_and_is_recorded(self):
+        self.stub("gm_triage_task", lambda *a, **k: None)  # tanpa ini Raka memanggil model sungguhan dan hasil tes bergantung pada jaringan
         self.pic_reply = RuntimeError("rusak")
         self.assertEqual(self.run_task()["status"], "TODO")
         self.assertEqual(self.run_task()["status"], "GAGAL")
@@ -348,6 +349,661 @@ class Release(unittest.TestCase):
         self.assertNotIn("Nadia", names)
         self.assertIn("Cleo X", names)
         server.apply_roster_template("inti")
+
+
+class ModelIdsAndAdatResearch(unittest.TestCase):
+    """Nama model harus yang dikenal CLI; riset adat satu daerah satu lembar, tidak boleh badai percobaan saat model mati."""
+
+    STALE = ("gemini-4-argon", "gemini-3.8-flash")
+
+    def test_no_stale_model_ids_in_runtime_paths(self):
+        src = open(os.path.join(ROOT, "server.py"), encoding="utf-8").read()
+        for name in ("THEME_WRITER_MODELS", "THEME_VISION_MODELS"):
+            line = next(l for l in src.splitlines() if l.startswith(name))
+            for stale in self.STALE:
+                self.assertNotIn(stale, line, f"{name} masih memakai {stale}")
+        research = src[src.index("def run_theme_research"):src.index("def run_adat_research")]
+        for stale in self.STALE:
+            self.assertNotIn(f'("{stale}', research)
+
+    def test_adat_slug_and_next_region_skips_done(self):
+        self.assertEqual(server._adat_slug("Batak (Toba, Karo, Mandailing)"), "batak-toba-karo-mandailing")
+        old = server.ADAT_RESEARCH_DIR
+        server.ADAT_RESEARCH_DIR = tempfile.mkdtemp(prefix="adat-")
+        try:
+            self.assertEqual(server.next_adat_daerah(), "Minangkabau")
+            open(os.path.join(server.ADAT_RESEARCH_DIR, "minangkabau.md"), "w").write("x")
+            self.assertEqual(server.next_adat_daerah(), "Batak (Toba, Karo, Mandailing)")
+            self.assertTrue(server._adat_due() is False)  # lembar baru < 3 hari: belum jatuh tempo
+        finally:
+            shutil.rmtree(server.ADAT_RESEARCH_DIR, ignore_errors=True)
+            server.ADAT_RESEARCH_DIR = old
+
+    def test_existing_adat_sheet_is_not_regenerated(self):
+        old = server.ADAT_RESEARCH_DIR
+        server.ADAT_RESEARCH_DIR = tempfile.mkdtemp(prefix="adat-")
+        called = []
+        orig = server._agy_run
+        server._agy_run = lambda *a, **k: called.append(1) or ("", "")
+        try:
+            open(os.path.join(server.ADAT_RESEARCH_DIR, "sunda.md"), "w", encoding="utf-8").write("lembar lama")
+            self.assertEqual(server.run_adat_research("Sunda"), "lembar lama")
+            self.assertEqual(called, [])
+        finally:
+            server._agy_run = orig
+            shutil.rmtree(server.ADAT_RESEARCH_DIR, ignore_errors=True)
+            server.ADAT_RESEARCH_DIR = old
+
+    def test_adat_sheet_without_sources_or_assets_is_rejected(self):
+        old = server.ADAT_RESEARCH_DIR
+        server.ADAT_RESEARCH_DIR = tempfile.mkdtemp(prefix="adat-")
+        orig = server._research_with_tools
+        server._research_with_tools = lambda *a, **k: ("## Ringkasan tanpa daftar aset", {"https://a.id/x": {"title": "A", "text": "t"}})
+        try:
+            with self.assertRaises(RuntimeError):
+                server.run_adat_research("Aceh")
+            self.assertFalse(os.path.exists(os.path.join(server.ADAT_RESEARCH_DIR, "aceh.md")))
+        finally:
+            server._research_with_tools = orig
+            shutil.rmtree(server.ADAT_RESEARCH_DIR, ignore_errors=True)
+            server.ADAT_RESEARCH_DIR = old
+
+    def test_quota_failure_from_runner_pauses_and_cools_down(self):
+        err = RuntimeError("Antigravity CLI gagal merespons (gemini-4-neon-high exit 0: Individual quota reached. Resets in 86h).")
+        server._MODEL_OUTAGE["until"] = 0.0
+        self.assertTrue(server._note_model_outage(err))
+        self.assertGreater(server._MODEL_OUTAGE["until"], time.time())
+        server._MODEL_OUTAGE["until"] = 0.0
+        orig_trend, orig_adat = server.run_theme_research, server._adat_due
+        calls = []
+        server.run_theme_research = lambda: calls.append(1) or (_ for _ in ()).throw(err)
+        server._adat_due = lambda: False
+        server._THEME_RESEARCH_STATE.update({"running": True, "lastFail": 0})
+        try:
+            server._refresh_theme_research_bg()
+            self.assertEqual(len(calls), 1)
+            self.assertFalse(server._THEME_RESEARCH_STATE["running"])
+            self.assertGreater(server._THEME_RESEARCH_STATE["lastFail"], 0)
+            server._THEME_RESEARCH_STATE["running"] = True
+            server._refresh_theme_research_bg()  # model masih dijeda: tidak boleh mencoba lagi
+            self.assertEqual(len(calls), 1)
+        finally:
+            server.run_theme_research, server._adat_due = orig_trend, orig_adat
+            server._MODEL_OUTAGE["until"] = 0.0
+            server._THEME_RESEARCH_STATE.update({"running": False, "lastFail": 0})
+
+
+class CliQuotaGateAndModelSettings(unittest.TestCase):
+    def setUp(self):
+        self.saved = dict(server._AGY_QUOTA_UNTIL)
+        server._AGY_QUOTA_UNTIL.update({"gemini": 0.0, "claude": 0.0})
+
+    def tearDown(self):
+        server._AGY_QUOTA_UNTIL.update(self.saved)
+
+    def test_quota_message_sets_bucket_and_wait(self):
+        msg = "Individual quota reached. Please upgrade. Resets in 86h17m55s."
+        self.assertTrue(server._note_agy_quota("gemini-4-neon-high", msg))
+        self.assertAlmostEqual(server._agy_quota_wait("gemini-4-carbon-low"), 86 * 3600 + 17 * 60 + 55, delta=5)
+        self.assertEqual(server._agy_quota_wait("claude-sonnet-5-5-high"), 0)  # ember Claude terpisah
+        self.assertFalse(server._note_agy_quota("gemini-4-neon-high", "timeout"))
+
+    def test_third_party_quota_goes_to_claude_bucket(self):
+        server._note_agy_quota("claude-sonnet-5-5-high", "Third-party quota reached. Resets in 2h0m0s")
+        self.assertGreater(server._agy_quota_wait("claude-opus-5-5-low"), 7000)
+        self.assertEqual(server._agy_quota_wait("gemini-4-neon-high"), 0)
+
+    def test_gate_skips_cli_without_spawning(self):
+        server._AGY_QUOTA_UNTIL["gemini"] = time.time() + 3600
+        orig = server.subprocess.run
+        server.subprocess.run = lambda *a, **k: self.fail("CLI tidak boleh dipanggil saat kuota habis")
+        try:
+            with self.assertRaises(RuntimeError) as cm:
+                server._agy_run("x", tempfile.gettempdir(), ("gemini-4-neon-high", "gemini-4-carbon-high"), 60)
+            self.assertIn("kuota CLI habis", str(cm.exception))
+            self.assertTrue(server._note_model_outage(cm.exception))
+        finally:
+            server.subprocess.run = orig
+
+    def test_dead_models_not_selectable(self):
+        names = " ".join(server.MODEL_DISPLAY_TO_AGY_ID).lower()
+        for dead in ("argon", "3.8 flash"):
+            self.assertNotIn(dead, names)
+
+    def test_configured_cli_model_goes_first(self):
+        orig = server._resolve_agent_model_creds
+        try:
+            server._resolve_agent_model_creds = lambda aid: ("Claude Sonnet 5.5 (High)", "", "")
+            self.assertEqual(server._cli_models_for(5, ("gemini-4-neon-high",))[:2], ("claude-sonnet-5-5-high", "gemini-4-neon-high"))
+            server._resolve_agent_model_creds = lambda aid: ("ams-hermes", "http://x", "k")
+            self.assertEqual(server._cli_models_for(5, ("gemini-4-neon-high",)), ("gemini-4-neon-high",))
+        finally:
+            server._resolve_agent_model_creds = orig
+
+
+class WebToolsForEveryModel(unittest.TestCase):
+    def test_private_and_local_addresses_are_refused(self):
+        import hq_web
+        for u in ("http://127.0.0.1:8484/", "http://localhost/", "http://169.254.169.254/latest/meta-data/", "http://10.0.0.5/", "http://192.168.100.83:20128/v1", "file:///etc/passwd", "ftp://x.id/"):
+            r = hq_web.fetch(u)
+            self.assertFalse(r["ok"], u)
+            self.assertIn("publik", r["error"], u)
+
+    def test_html_to_text_drops_scripts_and_keeps_headings(self):
+        import hq_web
+        title, text = hq_web.html_to_text("<html><head><title>Adat X</title><style>.a{}</style></head><body><script>alert(1)</script><h1>Busana</h1><p>Suntiang emas</p><li>Kain</li></body></html>")
+        self.assertEqual(title, "Adat X")
+        self.assertIn("## Busana", text)
+        self.assertIn("Suntiang emas", text)
+        self.assertNotIn("alert", text)
+
+    def test_fetch_pages_through_long_text_and_labels_untrusted(self):
+        import hq_web
+        body = ("<html><title>T</title><body><p>" + "abc " * 3000 + "</p></body></html>").encode()
+        o_open, o_rob = hq_web._open, hq_web._robots_allows
+        hq_web._open = lambda *a, **k: ("https://x.id/p", {"Content-Type": "text/html; charset=utf-8", "get": None} and _H({"Content-Type": "text/html; charset=utf-8"}), body, False)
+        hq_web._robots_allows = lambda u: True
+        o_pub = hq_web.is_public_host
+        hq_web.is_public_host = lambda h: True
+        try:
+            r1 = hq_web.fetch("https://x.id/p", 0, 1000)
+            self.assertTrue(r1["ok"])
+            self.assertEqual(len(r1["text"]), 1000)
+            self.assertEqual(r1["next_index"], 1000)
+            self.assertIn("tidak tepercaya", r1["note"])
+            r2 = hq_web.fetch("https://x.id/p", 1000, 20000)
+            self.assertEqual(r2["start_index"], 1000)
+        finally:
+            hq_web._open, hq_web._robots_allows, hq_web.is_public_host = o_open, o_rob, o_pub
+
+    def test_search_result_parsers(self):
+        import base64
+        import hq_web
+        enc = base64.urlsafe_b64encode(b"https://contoh.id/tema").decode().rstrip("=")
+        bing = f'<li class="b_algo" iid=1><h2><a href="https://www.bing.com/ck/a?!&amp;u=a1{enc}&amp;ntb=1">Tema <b>Minang</b></a></h2><p>Ringkasan</p></li>'
+        self.assertEqual(hq_web.parse_bing(bing), [{"title": "Tema Minang", "url": "https://contoh.id/tema", "snippet": "Ringkasan"}])
+        ddg = '<a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fb.id%2Fx&amp;rut=1">B</a><a class="result__snippet" href="#">cuplikan</a>'
+        self.assertEqual(hq_web.parse_ddg(ddg)[0]["url"], "https://b.id/x")
+
+    def test_verified_sources_replace_model_written_list(self):
+        report = "## Sumber\n- https://karangan.id/palsu\n\n## Ringkasan\nisi\n"
+        out = server._with_verified_sources(report, {"https://asli.id/a": {"title": "Asli", "text": "x"}})
+        self.assertIn("https://asli.id/a", out)
+        self.assertNotIn("karangan", out)
+        self.assertIn("## Ringkasan", out)
+
+    def test_research_loop_runs_tools_for_any_model_and_requires_pages(self):
+        import hq_web
+        replies = iter([
+            '[[TOOL_CALL:{"source":"web","action":"search","query":"adat sunda","scope":"wiki"}]]',
+            '[[TOOL_CALL:{"source":"web","action":"fetch","url":"https://a.id/1"}]][[TOOL_CALL:{"source":"web","action":"fetch","url":"https://a.id/2"}]]',
+            '[[TOOL_CALL:{"source":"web","action":"fetch","url":"https://a.id/3"}]]',
+            "## Laporan final tanpa tag",
+        ])
+        seen_prompts = []
+        o_llm, o_search, o_fetch, o_res = server.run_agent_llm_unified, hq_web.search, hq_web.fetch, server._resolve_agent_model_creds
+        server.run_agent_llm_unified = lambda mid, ep, key, sysm, hist, prompt, **k: (seen_prompts.append((mid, prompt)) or next(replies), "fake")
+        hq_web.search = lambda q, *a, **k: {"ok": True, "results": [{"title": "t", "url": "https://a.id/1", "snippet": "s"}]}
+        hq_web.fetch = lambda url, *a, **k: {"ok": True, "url": url, "title": f"Judul {url[-1]}", "text": "isi halaman"}
+        server._resolve_agent_model_creds = lambda aid: ("ams-hermes", "http://x", "k")
+        try:
+            text, fetched = server._research_with_tools(5, "Bima", "Tugas", min_fetched=3)
+            self.assertEqual(text, "## Laporan final tanpa tag")
+            self.assertEqual(sorted(fetched), ["https://a.id/1", "https://a.id/2", "https://a.id/3"])
+            self.assertTrue(all(m == "ams-hermes" for m, _ in seen_prompts))  # model dari Pengaturan, bukan CLI tetap
+            self.assertIn("HASIL ALAT HQ", seen_prompts[1][1])
+            replies = iter(["## Langsung final tanpa membuka halaman"] * 6)
+            with self.assertRaises(RuntimeError):
+                server._research_with_tools(5, "Bima", "Tugas", min_fetched=3)
+            # model menulis final terlalu cepat lalu patuh setelah ditegur
+            replies = iter(["## final dini",
+                            '[[TOOL_CALL:{"source":"web","action":"fetch","url":"https://a.id/1"}]][[TOOL_CALL:{"source":"web","action":"fetch","url":"https://a.id/2"}]][[TOOL_CALL:{"source":"web","action":"fetch","url":"https://a.id/3"}]]',
+                            "## final benar"])
+            text, fetched = server._research_with_tools(5, "Bima", "Tugas", min_fetched=3)
+            self.assertEqual((text, len(fetched)), ("## final benar", 3))
+            self.assertIn("BELUM BOLEH", seen_prompts[-2][1])
+            # time out sesaat dicoba ulang, bukan menggagalkan seluruh riset
+            server.RESEARCH_LLM_RETRY_WAIT_SEC = 0
+            calls = {"n": 0}
+            def flaky(*a, **k):
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise RuntimeError("Timeout: Model 'ams-hermes' tidak merespons")
+                return ('[[TOOL_CALL:{"source":"web","action":"fetch","url":"https://a.id/1"}]]' if calls["n"] == 2 else "## selesai"), "fake"
+            server.run_agent_llm_unified = flaky
+            text, fetched = server._research_with_tools(5, "Bima", "Tugas", min_fetched=1)
+            self.assertEqual(text, "## selesai")
+        finally:
+            server.run_agent_llm_unified, hq_web.search, hq_web.fetch, server._resolve_agent_model_creds = o_llm, o_search, o_fetch, o_res
+
+
+class _H(dict):
+    def get(self, k, d=None):
+        return super().get(k, d)
+
+
+class SkillFilesStayCurrent(unittest.TestCase):
+    """Skill harus valid dan hanya menugaskan staf yang masih ada (skill lama pernah menyebut tim 18 orang)."""
+
+    def test_every_skill_has_frontmatter_and_valid_agents(self):
+        sdir = os.path.join(ROOT, "skills")
+        if not os.path.isdir(sdir):
+            self.skipTest("folder skills tidak ada di lingkungan ini")
+        import json as _json
+        for d in sorted(os.listdir(sdir)):
+            md = os.path.join(sdir, d, "SKILL.md")
+            if not os.path.isfile(md):
+                continue
+            with open(md, encoding="utf-8") as f:
+                text = f.read()
+            self.assertTrue(re.match(r"^---\n(?:[\s\S]*?\n)?name:[\s\S]*?\n---\n", text), f"{d}: frontmatter rusak")
+            meta_path = os.path.join(sdir, d, "meta.json")
+            if os.path.isfile(meta_path):
+                with open(meta_path, encoding="utf-8") as f:
+                    meta = _json.load(f)
+                for aid in meta.get("agentIds") or []:
+                    self.assertIn(int(aid), hq_team.TEAM_BY_ID, f"{d}: staf #{aid} sudah tidak ada")
+
+    def test_instagram_ops_never_claims_auto_posting(self):
+        md = os.path.join(ROOT, "skills", "luxvite-instagram-ops", "SKILL.md")
+        if not os.path.isfile(md):
+            self.skipTest("skill belum ada")
+        with open(md, encoding="utf-8") as f:
+            self.assertIn("Siap posting", f.read())
+
+
+class MemoryVaultIndexAndCapture(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.tmp, "deliverables"))
+        with open(os.path.join(self.tmp, "00-INDEX.md"), "w", encoding="utf-8") as f:
+            f.write("# Peta\n\n## \U0001F3DB Pakem\n- " + "A" * 100 + "\n\n## \U0001F5FA Jaringan\n" + "- x\n" * 900 + "\n## \u26A1 Keputusan Terbaru\n- KEPUTUSAN-BARU-1\n")
+        with open(os.path.join(self.tmp, "deliverables", "20261201-panduan-meta-graph-api.md"), "w", encoding="utf-8") as f:
+            f.write('---\ntitle: "Panduan Meta Graph API autopost"\n---\n# isi panduan graph api')
+        self._orig = server.ensure_obsidian_vault_seeded
+        server.ensure_obsidian_vault_seeded = lambda force_sync=False: self.tmp
+        server._MEM_DELIV_CACHE.update({"stamp": None, "rows": []})
+
+    def tearDown(self):
+        server.ensure_obsidian_vault_seeded = self._orig
+
+    def test_recent_decisions_not_cut_off_by_long_index(self):
+        ctx, _ = server.build_obsidian_memory_context(room="", is_townhall=True)
+        self.assertIn("KEPUTUSAN-BARU-1", ctx)
+
+    def test_only_relevant_note_is_pulled(self):
+        _, n1 = server.build_obsidian_memory_context(room="", user_prompt="setup meta graph api autopost")
+        _, n2 = server.build_obsidian_memory_context(room="", user_prompt="warna palet tema pernikahan")
+        self.assertIn("deliverables/20261201-panduan-meta-graph-api.md", n1)
+        self.assertFalse(any(n.startswith("deliverables/") for n in n2))
+
+    def test_ceo_rule_saved_once_and_injected(self):
+        r = "Mulai sekarang semua caption wajib memakai bahasa santai sopan."
+        self.assertTrue(server.capture_ceo_standing_rule(r, room="SOCIAL"))
+        self.assertEqual(server.capture_ceo_standing_rule(r, room="SOCIAL"), "")
+        self.assertEqual(server.capture_ceo_standing_rule("Tolong buatkan carousel hari ini?", room="SOCIAL"), "")
+        for biasa in ("Buatkan carousel wajib dengan tema Minang untuk minggu depan.",
+                      "Prioritas kita sekarang adalah konten Reels yang pendek.",
+                      "Tolong cek standar kualitas gambar di draf tadi."):
+            self.assertEqual(server.capture_ceo_standing_rule(biasa, room="SOCIAL"), "", biasa)
+        self.assertTrue(server.capture_ceo_standing_rule("Catat ya: harga paket selalu dicek dari FAKTA LIVE sebelum dipublikasikan.", room="SOCIAL"))
+        ctx, _ = server.build_obsidian_memory_context(room="SOCIAL")
+        self.assertIn("bahasa santai sopan", ctx)
+
+
+class AgentDrivenMemory(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        self._orig = server.ensure_obsidian_vault_seeded
+        server.ensure_obsidian_vault_seeded = lambda force_sync=False: self.tmp
+
+    def tearDown(self):
+        server.ensure_obsidian_vault_seeded = self._orig
+
+    def test_saves_durable_fact_once_and_injects_it(self):
+        ok, _ = server.agent_memory_save("CEO memutuskan posting Instagram dilakukan manual sampai Page Meta berhasil dibuat.", "keputusan", room="SOCIAL", agent_name="Senna")
+        self.assertTrue(ok)
+        ok2, msg2 = server.agent_memory_save("CEO memutuskan posting Instagram dilakukan manual sampai Page Meta berhasil dibuat ya.", "keputusan")
+        self.assertFalse(ok2)
+        self.assertIn("Sudah tercatat", msg2)
+        ctx, notes = server.build_obsidian_memory_context(room="SOCIAL")
+        self.assertIn("posting Instagram dilakukan manual", ctx)
+        self.assertIn("INGATAN.md", notes)
+
+    def test_rejects_chatter_status_secrets_and_bad_kind(self):
+        bad = [
+            ("Halo", "keputusan"),
+            ("Sedang mengerjakan carousel minggu kedua untuk Instagram.", "pelajaran"),
+            ("API key Meta adalah sk-abcdef123456 untuk akun utama.", "fakta-bisnis"),
+            ("Ini fakta yang cukup panjang tetapi jenisnya tidak dikenal.", "ngobrol"),
+            ("x" * 300, "keputusan"),
+        ]
+        for text, kind in bad:
+            ok, _ = server.agent_memory_save(text, kind)
+            self.assertFalse(ok, text[:30])
+        self.assertEqual(server._agent_mem_lines(self.tmp), [])
+
+    def test_forget_requires_single_match_and_archives(self):
+        server.agent_memory_save("Harga paket Serenade selalu diambil dari FAKTA LIVE, bukan dari ingatan.", "pelajaran")
+        server.agent_memory_save("Tema adat hanya dirilis setelah lembar adat diverifikasi orang budayanya.", "keputusan")
+        ok, msg = server.agent_memory_forget("tema")
+        self.assertFalse(ok)
+        ok, _ = server.agent_memory_forget("lembar adat diverifikasi")
+        self.assertTrue(ok)
+        self.assertEqual(len(server._agent_mem_lines(self.tmp)), 1)
+
+    def test_long_memory_injects_only_relevant_and_newest(self):
+        words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet",
+                 "kilo", "lima", "mike", "november", "oscar", "papa", "quebec", "romeo", "sierra", "tango"]
+        for i, w in enumerate(words):
+            ok, msg = server.agent_memory_save(f"{w} {words[(i+7) % 20]}{i} {words[(i+13) % 20]}{i*3} {w[::-1]}{i}z {words[(i+3) % 20]}q{i}", "fakta-bisnis")
+            self.assertTrue(ok, msg)
+        blk = server._agent_memory_block(self.tmp, "bahas fakta quebec")
+        self.assertIn("quebec", blk)
+        self.assertLess(len(blk.splitlines()), 13)
+
+
+class UiGlobalsStayDeclared(unittest.TestCase):
+    def test_index_declares_shared_state_once(self):
+        with open(os.path.join(ROOT, "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        for name in ("summonedInCeoOfficeIds", "summonedWithCeoId", "agentChatHistories"):
+            n = len(re.findall(r"\b(?:const|let|var)\s+%s\b" % name, html))
+            self.assertEqual(n, 1, f"{name} harus dideklarasikan tepat sekali (ditemukan {n}); halaman jadi hitam bila hilang")
+
+
+class QuietFallbackInChat(unittest.TestCase):
+    def test_fallback_switch_is_silent_and_success_returns_reply(self):
+        toasts = []
+        orig = (server._run_single_llm_provider, server.bump_world_chat_version, server._resolve_fallback_model_for_agent,
+                server._resolve_model_creds_by_id, server.record_model_health_event)
+
+        def fake_provider(model_id, *a, **k):
+            if model_id == "utama":
+                raise RuntimeError("Antigravity CLI gagal merespons (kuota habis)")
+            return "jawaban dari cadangan", "FAKE"
+        server._run_single_llm_provider = fake_provider
+        server.bump_world_chat_version = lambda *a, **k: toasts.append(k.get("toast_msg"))
+        server._resolve_fallback_model_for_agent = lambda *a, **k: "cadangan"
+        server._resolve_model_creds_by_id = lambda m: ("", "")
+        server.record_model_health_event = lambda *a, **k: None
+        try:
+            reply, _ = server.run_agent_llm_unified("utama", "", "", "sys", [], "halo", agent_id=17)
+        finally:
+            (server._run_single_llm_provider, server.bump_world_chat_version, server._resolve_fallback_model_for_agent,
+             server._resolve_model_creds_by_id, server.record_model_health_event) = orig
+        self.assertEqual(reply, "jawaban dari cadangan")
+        self.assertEqual([t for t in toasts if t], [], "pengalihan fallback tidak boleh memunculkan toast teknis")
+
+    def test_chat_error_text_has_no_technical_words(self):
+        low = server.CHAT_MODEL_DOWN_TEXT.lower()
+        for w in ("model utama", "fallback", "cli", "kuota", "timeout", "antigravity"):
+            self.assertNotIn(w, low)
+
+
+class _Patch:
+    """Ganti atribut server sementara."""
+    def __init__(self, **kw):
+        self.kw, self.old = kw, {}
+    def __enter__(self):
+        for k, v in self.kw.items():
+            self.old[k] = getattr(server, k)
+            setattr(server, k, v)
+        return self
+    def __exit__(self, *a):
+        for k, v in self.old.items():
+            setattr(server, k, v)
+
+
+class TeamDiscussionAndVisibleChat(unittest.TestCase):
+    def setUp(self):
+        import tempfile, json as _j
+        self.tmp = tempfile.mkdtemp()
+        self.chat = os.path.join(self.tmp, "chat.json")
+        with open(self.chat, "w") as f:
+            _j.dump({}, f)
+        self.tb = []
+        self.p = _Patch(CHAT_HISTORY_FILE=self.chat, bump_world_chat_version=lambda *a, **k: None,
+                        ensure_obsidian_vault_seeded=lambda force_sync=False: self.tmp,
+                        load_taskboard=lambda: self.tb, save_taskboard=lambda tb: None,
+                        build_dynamic_mcp_context_with_trace=lambda *a, **k: ("DATA LIVE: katalog tema", []))
+        self.p.__enter__()
+
+    def tearDown(self):
+        self.p.__exit__()
+
+    def test_ask_colleague_uses_colleague_model_and_posts_both_messages(self):
+        seen = {}
+        def fake_llm(mid, ep, key, sys_p, hist, prompt, **k):
+            seen.update(agent_id=k.get("agent_id"), sys=sys_p)
+            return "Pakai motif rumah gadang dan palet merah-emas; tema Minang sudah ada di katalog.", "FAKE"
+        with _Patch(run_agent_llm_unified=fake_llm, _resolve_agent_model_creds=lambda aid: (f"model-{aid}", "", "")):
+            ok, ans = server.team_ask_colleague(2, "Cleo", "SOCIAL", "Bima", "Elemen visual apa yang wajib ada untuk carousel tema Minang?")
+        self.assertTrue(ok)
+        self.assertEqual(seen["agent_id"], 5)
+        self.assertIn("Bima", seen["sys"])
+        hist = server.load_chat_histories()
+        social = [m["text"] for m in hist.get("DEPT_SOCIAL", [])]
+        self.assertTrue(any("@Bima" in t for t in social))
+        self.assertTrue(any("rumah gadang" in t for t in social))
+        self.assertTrue(any("rumah gadang" in m["text"] for m in hist.get("DEPT_THEMES", [])))
+
+    def test_ask_rejects_unknown_self_and_vague(self):
+        self.assertFalse(server.team_ask_colleague(2, "Cleo", "SOCIAL", "Kael", "pertanyaan yang cukup panjang ya")[0])
+        self.assertFalse(server.team_ask_colleague(2, "Cleo", "SOCIAL", "Cleo", "pertanyaan yang cukup panjang ya")[0])
+        self.assertFalse(server.team_ask_colleague(2, "Cleo", "SOCIAL", "Bima", "tema?")[0])
+
+    def test_propose_creates_task_once_and_announces(self):
+        with _Patch(dept_quota_status=lambda d, tb=None: {"open": True, "reason": ""}):
+            ok, _ = server.team_propose_work(2, "Cleo", "SOCIAL", "THEMES", "Draf tema adat Minang", "Carousel Minang butuh tema nyata di katalog agar bisa dipamerkan; hasil: satu draf tema.")
+            self.assertTrue(ok)
+            self.assertEqual(self.tb[0]["dept"], "THEMES")
+            self.assertEqual(self.tb[0]["proposedBy"], "Cleo")
+            ok2, msg2 = server.team_propose_work(2, "Cleo", "SOCIAL", "THEMES", "Draf tema adat Minang", "Carousel Minang butuh tema nyata di katalog agar bisa dipamerkan; hasil: satu draf tema.")
+            self.assertFalse(ok2)
+        self.assertTrue(any("Draf tema adat Minang" in m["text"] for m in server.load_chat_histories().get("DEPT_THEMES", [])))
+
+    def test_tool_loop_limits_team_asks_per_turn(self):
+        calls = []
+        script = ['x ' + ''.join('[[TOOL_CALL:{"source":"team","action":"ask","to":"Bima","question":"pertanyaan nomor %d yang cukup panjang"}]]' % i for i in range(3)), "selesai"]
+        def fake_unified(*a, **k):
+            calls.append(1)
+            return script[min(len(calls) - 1, 1)], "FAKE"
+        asked = []
+        with _Patch(run_agent_llm_unified=fake_unified, team_ask_colleague=lambda *a: (asked.append(a) or (True, "jawab"))):
+            ex = []
+            server.run_agent_with_tool_loop("m", "", "", "s", [], "p", executed_tools=ex, room="SOCIAL", agent_id=2, agent_name="Cleo")
+        self.assertEqual(len(asked), 2)
+        self.assertTrue(any("maksimal 2" in t["summary"] for t in ex if t["source"] == "TEAM"))
+
+    def test_browser_save_keeps_server_posted_messages(self):
+        server.post_room_chat("SOCIAL", {"id": 17, "name": "Senna", "role": "Lead"}, "catatan pemeriksa asli")
+        server.merge_client_chat_histories({"DEPT_SOCIAL": [{"sender": "CEO", "isCEO": True, "text": "halo"}], "10": []})
+        texts = [m["text"] for m in server.load_chat_histories()["DEPT_SOCIAL"]]
+        self.assertIn("halo", texts)
+        self.assertIn("catatan pemeriksa asli", texts)
+
+    def test_stale_tab_does_not_erase_ceo_message(self):
+        server.merge_client_chat_histories({"TOWNHALL": [{"id": "cli_1", "isCEO": True, "text": "lama"},
+                                                         {"id": "cli_2", "isCEO": True, "text": "pesan baru CEO"}]})
+        server.merge_client_chat_histories({"TOWNHALL": [{"id": "cli_1", "isCEO": True, "text": "lama"}]})
+        texts = [m["text"] for m in server.load_chat_histories()["TOWNHALL"]]
+        self.assertEqual(texts, ["lama", "pesan baru CEO"])
+
+    def test_reset_clears_room_on_purpose(self):
+        server.merge_client_chat_histories({"TOWNHALL": [{"id": "cli_1", "isCEO": True, "text": "hapus aku"}]})
+        server.post_room_chat("TOWNHALL", {"id": 10, "name": "Raka", "role": "GM"}, "balasan")
+        server.merge_client_chat_histories({}, cleared=["TOWNHALL"])
+        self.assertNotIn("TOWNHALL", server.load_chat_histories())
+
+    def test_townhall_posts_go_to_meeting_room(self):
+        server.post_room_chat("TOWNHALL", {"id": 10, "name": "Raka", "role": "GM"}, "Rapat dimulai")
+        self.assertEqual(server.load_chat_histories()["TOWNHALL"][-1]["text"], "Rapat dimulai")
+
+
+class GmTriageAndOutage(unittest.TestCase):
+    def setUp(self):
+        import tempfile, json as _j
+        self.tmp = tempfile.mkdtemp()
+        self.chat = os.path.join(self.tmp, "chat.json")
+        with open(self.chat, "w") as f:
+            _j.dump({}, f)
+        self.p = _Patch(CHAT_HISTORY_FILE=self.chat, bump_world_chat_version=lambda *a, **k: None,
+                        _resolve_agent_model_creds=lambda aid: ("m", "", ""))
+        self.p.__enter__()
+        self.item = {"id": "t1", "title": "Carousel tema Minang", "instruction": "Buat carousel"}
+        self.sq = server.DEPT_SQUADS["SOCIAL"]
+
+    def tearDown(self):
+        self.p.__exit__()
+
+    def _run(self, raw):
+        with _Patch(run_agent_llm_unified=lambda *a, **k: (raw, "FAKE")):
+            return server.gm_triage_task(self.item, "SOCIAL", self.sq["staff"][0], self.sq["manager"], "belum lulus", "hasil", "kurang data")
+
+    def test_retry_gives_new_instruction(self):
+        f = self._run('{"decision":"RETRY","instruction":"Pakai foto tema Minang dari katalog","note":"coba lagi"}')
+        self.assertEqual(f["status"], "TODO")
+        self.assertIn("[ARAHAN RAKA]", f["instruction"])
+        self.assertEqual(f["triaged"], 1)
+
+    def test_reassign_moves_to_teammate(self):
+        f = self._run('{"decision":"REASSIGN","assignTo":"Arka","instruction":"ambil alih","note":"Arka lebih cocok"}')
+        self.assertEqual(f["status"], "TODO")
+        self.assertEqual(f["picId"], 1)
+        self.assertIn("@Arka", server.load_chat_histories()["DEPT_SOCIAL"][-1]["text"])
+
+    def test_escalate_only_then_goes_to_ceo(self):
+        self.assertEqual(self._run('{"decision":"ESCALATE","instruction":"Perlu izin harga promo"}')["status"], "BUTUH_CEO")
+
+    def test_garbage_or_unreachable_falls_back(self):
+        self.assertIsNone(self._run("tidak tahu"))
+        def boom(*a, **k):
+            raise RuntimeError("down")
+        with _Patch(run_agent_llm_unified=boom):
+            self.assertIsNone(server.gm_triage_task(self.item, "SOCIAL", self.sq["staff"][0], self.sq["manager"], "x"))
+
+    def test_outage_waits_for_quota_reset_but_not_for_slow_router(self):
+        server._note_model_outage(RuntimeError("Antigravity CLI (gemini-4-neon-high) gagal merespons (kuota CLI gemini habis, pulih sekitar 2 jam 0 menit)."))
+        self.assertGreater(server._MODEL_OUTAGE["until"] - time.time(), 7000)
+        server._note_model_outage(RuntimeError("Model utama (x) gagal: Antigravity CLI (g) gagal merespons (kuota CLI gemini habis, pulih sekitar 80 jam 0 menit). | Model Fallback (ams-hermes) juga gagal: Timeout: Model 'ams-hermes' tidak merespons dari http://r"))
+        self.assertLess(server._MODEL_OUTAGE["until"] - time.time(), 700)
+        server._MODEL_OUTAGE["until"] = 0
+
+    def test_quota_gated_cli_model_not_picked_as_fallback(self):
+        server._AGY_QUOTA_UNTIL["claude"] = time.time() + 3600
+        server._AGY_QUOTA_UNTIL["gemini"] = time.time() + 3600
+        try:
+            fb = server._resolve_fallback_model_for_agent(10, "Gemini 4 Neon (High)", "Claude Opus 5.5 (Low)")
+            self.assertNotEqual(fb, "Claude Opus 5.5 (Low)")
+            self.assertFalse(str(fb).lower().startswith(("claude", "gemini")), fb)
+        finally:
+            server._AGY_QUOTA_UNTIL["claude"] = 0
+            server._AGY_QUOTA_UNTIL["gemini"] = 0
+
+
+class StaffCalledMeeting(unittest.TestCase):
+    def setUp(self):
+        import tempfile, json as _j
+        self.tmp = tempfile.mkdtemp()
+        self.chat = os.path.join(self.tmp, "chat.json")
+        with open(self.chat, "w") as f:
+            _j.dump({}, f)
+        self.finished = []
+        self.p = _Patch(CHAT_HISTORY_FILE=self.chat, bump_world_chat_version=lambda *a, **k: None,
+                        ensure_obsidian_vault_seeded=lambda force_sync=False: self.tmp,
+                        _resolve_agent_model_creds=lambda aid: ("m", "", ""), set_agents_busy=lambda *a, **k: None,
+                        update_world_state=lambda *a, **k: None, load_world_state=lambda: {},
+                        run_agent_llm_unified=lambda *a, **k: ("Tim kami buat paket promo mitra WO minggu ini; butuh data harga dari Finance.", "FAKE"),
+                        finish_meeting_and_execute_tasks=lambda d: (self.finished.append(d) or {"createdTasks": [{"title": "Paket promo mitra WO"}]}))
+        self.p.__enter__()
+        server._STAFF_MEETING_STATE.update(last=0.0, date="", count=0)
+
+    def tearDown(self):
+        self.p.__exit__()
+        server._STAFF_MEETING_STATE.update(last=0.0, date="", count=0)
+
+    def test_finance_calls_meeting_and_it_produces_tasks_and_transcript(self):
+        brief = "Pendapatan minggu ini turun dibanding minggu lalu dan pesanan paket Symphony berkurang; butuh strategi penjualan."
+        with _Patch(threading=type("T", (), {"Thread": lambda *a, **k: type("X", (), {"start": lambda s: server.run_staff_called_meeting(*k["args"])})()})):
+            ok, msg = server.team_call_meeting(29, "Tika", "FINANCE", "Pendapatan turun minggu ini", ["GROWTH", "SOCIAL"], brief)
+        self.assertTrue(ok, msg)
+        self.assertEqual(len(self.finished), 1)
+        self.assertIn("Rapat Strategi", self.finished[0]["meetingTitle"])
+        town = [m["text"] for m in server.load_chat_histories()["TOWNHALL"]]
+        self.assertTrue(town[0].startswith("Saya panggil rapat"))
+        self.assertTrue(any("[GROWTH]" in t for t in town))
+        self.assertTrue(town[-1].startswith("Keputusan:"))
+
+    def test_cooldown_and_validation(self):
+        self.assertFalse(server.team_call_meeting(29, "Tika", "FINANCE", "Turun", ["GROWTH"], "pendek")[0])
+        self.assertFalse(server.team_call_meeting(29, "Tika", "FINANCE", "Pendapatan turun minggu ini", ["FINANCE"], "x" * 50)[0])
+        server._STAFF_MEETING_STATE.update(last=time.time(), date=time.strftime("%Y-%m-%d"), count=1)
+        ok, msg = server.team_call_meeting(29, "Tika", "FINANCE", "Pendapatan turun minggu ini", ["GROWTH"], "x" * 50)
+        self.assertFalse(ok)
+        self.assertIn("jeda 3 jam", msg)
+
+
+class MeetingMemoryAndAutonomyRules(unittest.TestCase):
+    def test_meeting_result_goes_to_townhall_memory(self):
+        import tempfile
+        tmp = tempfile.mkdtemp()
+        with open(os.path.join(tmp, "TOWNHALL-DECISIONS.md"), "w", encoding="utf-8") as f:
+            f.write("# Memori\n\n## \U0001F4CC Keputusan Lintas-Departemen (Rapat & CEO)\n- lama\n")
+        with _Patch(ensure_obsidian_vault_seeded=lambda force_sync=False: tmp):
+            server.record_meeting_to_townhall_memory("Rapat Strategi: Pendapatan turun", "Fokus paket Symphony lewat mitra WO.",
+                                                     [{"dept": "GROWTH", "agentName": "Aldo", "title": "Paket promo mitra WO"}])
+        md = open(os.path.join(tmp, "TOWNHALL-DECISIONS.md"), encoding="utf-8").read()
+        self.assertIn("Rapat Strategi: Pendapatan turun", md)
+        self.assertIn("GROWTH (Aldo): Paket promo mitra WO", md)
+        self.assertLess(md.index("Rapat Strategi"), md.index("- lama"))
+
+    def test_memory_notes_no_longer_require_ceo_approval_for_everything(self):
+        for name in os.listdir(os.path.join(ROOT, "memory")):
+            if name.endswith(".md"):
+                with open(os.path.join(ROOT, "memory", name), encoding="utf-8") as f:
+                    t = f.read()
+                self.assertNotIn("memastikan persetujuan sebelum eksekusi", t, name)
+                self.assertNotIn("wajib dikonfirmasi ke CEO terlebih dahulu", t, name)
+        with open(os.path.join(ROOT, "server.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn("wajib dikonfirmasi ke CEO terlebih dahulu", src)
+
+    def test_team_tools_are_in_every_staff_prompt(self):
+        ctx, _ = server.build_dynamic_mcp_context_with_trace("halo", room="FINANCE", agent_id=29)
+        for k in ('"action":"ask"', '"action":"propose"', '"action":"meeting"', "jangan berhenti di 'tidak bisa'"):
+            self.assertIn(k, ctx)
+
+
+class TeamIntentNudge(unittest.TestCase):
+    def test_described_team_action_gets_one_nudge_then_tool_runs(self):
+        replies = ["Laporan: pendapatan 0. Aksi: propose ke Growth untuk funnel.",
+                   '[[TOOL_CALL:{"source":"team","action":"propose","to":"GROWTH","title":"Audit funnel konversi","brief":"Pendapatan Desember 0 padahal 46 tema aktif; butuh audit funnel dan satu perbaikan."}]]',
+                   "Sudah diusulkan ke Growth."]
+        prompts, proposed = [], []
+        def fake(*a, **k):
+            prompts.append(a[5])
+            return replies[min(len(prompts) - 1, 2)], "FAKE"
+        with _Patch(run_agent_llm_unified=fake, team_propose_work=lambda *a: (proposed.append(a) or (True, "ok"))):
+            out, _ = server.run_agent_with_tool_loop("m", "", "", "s", [], "cek keuangan", executed_tools=[], room="FINANCE", agent_id=29, agent_name="Tika")
+        self.assertEqual(len(proposed), 1)
+        self.assertIn("belum menjalankan alatnya", prompts[1])
+        self.assertEqual(out, "Sudah diusulkan ke Growth.")
+
+    def test_plain_report_is_not_nudged(self):
+        calls = []
+        with _Patch(run_agent_llm_unified=lambda *a, **k: (calls.append(1) or ("Laporan rapi, tidak ada isu.", "FAKE"))):
+            server.run_agent_with_tool_loop("m", "", "", "s", [], "cek", executed_tools=[], room="FINANCE", agent_id=29, agent_name="Tika")
+        self.assertEqual(len(calls), 1)
+
+
+class TownhallFlagGoesStale(unittest.TestCase):
+    def test_flag_blocks_only_for_two_hours(self):
+        self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": False}))
+        self.assertTrue(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 60}))
+        self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 3 * 3600}))
 
 
 if __name__ == "__main__":
