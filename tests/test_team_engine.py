@@ -1152,8 +1152,8 @@ class LightTurnsSkipProductionRules(unittest.TestCase):
         self.assertIn("HASIL KERJA SOCIAL WAJIB", ctx)
 
 
-class ChatDigestToMemory(unittest.TestCase):
-    """Ringkasan otomatis ala Hermes: pesan yang tergeser keluar jendela riwayat diringkas jadi fakta tahan lama di INGATAN.md."""
+class _DigestFixture(unittest.TestCase):
+    """Model palsu + file sementara untuk uji ringkasan memori (tanpa tes sendiri)."""
 
     def setUp(self):
         import tempfile, json as _j
@@ -1188,6 +1188,72 @@ class ChatDigestToMemory(unittest.TestCase):
             return ""
         with open(p, encoding="utf-8") as f:
             return f.read()
+
+
+class NewChatDay(_DigestFixture):
+    """Hari baru = obrolan bersih. Sisa obrolan kemarin diringkas ke memori dan diarsipkan dulu, jadi tim tetap ingat."""
+
+    def setUp(self):
+        super().setUp()
+        self.day_file = os.path.join(self.tmp, "chat_day.json")
+        self.p2 = _Patch(CHAT_DAY_FILE=self.day_file, bump_world_chat_version=lambda *a, **k: None)
+        self.p2.__enter__()
+        server.start_new_chat_day("2026-12-09", background=False)
+
+    def tearDown(self):
+        self.p2.__exit__()
+        super().tearDown()
+
+    def test_new_day_clears_chat_after_saving_memory_and_archive(self):
+        server.save_chat_histories({"DEPT_SOCIAL": self.msgs(3), "TOWNHALL": self.msgs(2)})
+        self.assertTrue(server.maybe_start_new_chat_day("2026-12-10", background=False))
+        self.assertEqual(server.load_chat_histories(), {})
+        self.assertEqual(len(self.calls), 2)  # pesan yang masih di jendela pun ikut diringkas
+        self.assertIn("Reels tanpa harga", self.memory())
+        with open(os.path.join(self.tmp, "arsip", "obrolan", "2026-12-09.md"), encoding="utf-8") as f:
+            self.assertIn("pesan nomor 0 tentang konten", f.read())
+        self.assertFalse(server.maybe_start_new_chat_day("2026-12-10", background=False))
+        self.assertEqual(len(self.calls), 2)
+
+    def test_already_digested_messages_are_not_summarized_again(self):
+        server.save_chat_histories({"DEPT_SOCIAL": self.msgs(14)})
+        server.summarize_room_chat("DEPT_SOCIAL")
+        self.assertEqual(len(self.calls), 1)
+        server.maybe_start_new_chat_day("2026-12-10", background=False)
+        self.assertEqual(len(self.calls), 2)
+        self.assertNotIn("pesan nomor 0 ", self.calls[1])  # hanya sisa yang belum diringkas
+        self.assertIn("pesan nomor 13 ", self.calls[1])
+
+    def test_stale_tab_cannot_bring_yesterday_back(self):
+        old_epoch = server.load_chat_day()["epoch"]
+        server.save_chat_histories({"TOWNHALL": self.msgs(2)})
+        server.maybe_start_new_chat_day("2026-12-10", background=False)
+        fresh_id = f"cli_{int(time.time() * 1000) + 5}_abc"
+        server.merge_client_chat_histories({"TOWNHALL": self.msgs(2) + [{"id": fresh_id, "isCEO": True, "text": "pagi tim"}]}, epoch=old_epoch)
+        self.assertEqual([m["text"] for m in server.load_chat_histories()["TOWNHALL"]], ["pagi tim"])
+
+    def test_current_tab_merges_normally(self):
+        epoch = server.load_chat_day()["epoch"]
+        server.merge_client_chat_histories({"TOWNHALL": self.msgs(2)}, epoch=epoch)
+        self.assertEqual(len(server.load_chat_histories()["TOWNHALL"]), 2)
+
+    def test_server_and_browser_follow_the_chat_day(self):
+        with open(server.__file__, encoding="utf-8") as f:
+            src = f.read()
+        save = src[src.index('self.path.startswith("/api/chat-state/save")'):][:700]
+        self.assertIn("maybe_start_new_chat_day(", save)
+        self.assertIn('epoch=body.get("chatEpoch")', save)
+        self.assertIn('resp["chatEpoch"]', src)
+        with open(os.path.join(os.path.dirname(server.__file__), "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("luxvite_chat_epoch", html)
+        self.assertIn("chatEpoch: CHAT_EPOCH", html)
+        apply = html[html.index("function applyChatAndBoardPayload"):][:900]
+        self.assertIn("data.chatEpoch", apply)
+
+
+class ChatDigestToMemory(_DigestFixture):
+    """Ringkasan otomatis ala Hermes: pesan yang tergeser keluar jendela riwayat diringkas jadi fakta tahan lama di INGATAN.md."""
 
     def test_batch_waits_until_enough_messages_leave_the_window(self):
         self.assertEqual(server.chat_digest_batch(self.msgs(10), "", window=6), [])  # baru 4 di luar jendela
@@ -1242,6 +1308,12 @@ class ChatDigestToMemory(unittest.TestCase):
             src = f.read()
         handler = src[src.index('self.path.startswith("/api/chat-state/save")'):][:600]
         self.assertIn("schedule_chat_digest(", handler)
+
+    def test_staff_only_chatter_is_not_digested(self):
+        staff = [{"id": f"s{i}", "isCEO": False, "sender": "Senna", "text": f"catatan staf {i}"} for i in range(14)]
+        server.save_chat_histories({"DEPT_SOCIAL": staff})
+        server.summarize_room_chat("DEPT_SOCIAL")
+        self.assertEqual(self.calls, [])
 
 
 class CeoRuleDetection(unittest.TestCase):

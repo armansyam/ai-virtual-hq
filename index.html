@@ -6703,6 +6703,16 @@
 
     function applyChatAndBoardPayload(data) {
       if (!data) return;
+      if (data.chatEpoch !== undefined && data.chatEpoch !== null && String(data.chatEpoch) !== String(CHAT_EPOCH)) {
+        const isNewDay = CHAT_EPOCH !== null && Number(data.chatEpoch) > Number(CHAT_EPOCH || 0);
+        CHAT_EPOCH = String(data.chatEpoch);
+        try { localStorage.setItem("luxvite_chat_epoch", CHAT_EPOCH); } catch (e) {}
+        Object.keys(agentChatHistories).forEach(k => {
+          const list = agentChatHistories[k];
+          if (Array.isArray(list)) agentChatHistories[k] = list.filter(m => m && chatMsgTimeMs(m) > Number(data.chatEpoch));
+        });
+        if (isNewDay) updateToast("🌅 Hari baru: obrolan dimulai bersih. Tim tetap ingat keputusan dan arahan Bos lewat memori.");
+      }
       if (data.histories && typeof data.histories === "object") {
         Object.keys(data.histories).forEach(k => {
           if (Array.isArray(data.histories[k]) && data.histories[k].length > 0) {
@@ -6973,6 +6983,13 @@
 
     // Setiap pesan diberi id tetap agar server bisa menggabungkan salinan antar-tab tanpa menimpa pesan yang baru dikirim.
     const _UNSAVED_CHAT_IDS = new Set();
+    // Hari obrolan dari server: tiap hari baru obrolan dimulai bersih (tim tetap ingat lewat memori).
+    // Tab yang masih memegang obrolan kemarin membuangnya, kecuali pesan yang dibuat sesudah hari baru dimulai.
+    let CHAT_EPOCH = (() => { try { return localStorage.getItem("luxvite_chat_epoch"); } catch (e) { return null; } })();
+    function chatMsgTimeMs(m) {
+      const hit = /^(?:cli|srv)_(\d{12,})/.exec(String((m && m.id) || ""));
+      return hit ? Number(hit[1]) : Math.round(Number((m && m.ts) || 0) * 1000);
+    }
     const _PENDING_CLEARED_KEYS = new Set();
     // Pesan tunggu ("Menyiapkan jawaban...") hanya hidup di layar: bertanda transient, tidak pernah disimpan,
     // dan dibuang lewat id-nya, bukan dengan membuang pesan terakhir (yang bisa saja pesan CEO).
@@ -7016,7 +7033,7 @@
         fetch("/api/chat-state/save", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ histories: savable, cleared })
+          body: JSON.stringify({ histories: savable, cleared, chatEpoch: CHAT_EPOCH })
         }).then(r => r.json()).then(data => {
           if (data && data.ok) {
             sendingIds.forEach(id => _UNSAVED_CHAT_IDS.delete(id));

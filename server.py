@@ -94,6 +94,7 @@ CONFIG_DIR = os.path.join(DATA_DIR, "config")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "api_hub_config.json")
 CHAT_HISTORY_FILE = os.path.join(CONFIG_DIR, "chat_histories.json")
 CHAT_DIGEST_STATE_FILE = os.path.join(CONFIG_DIR, "chat_digest_state.json")  # pesan terakhir yang sudah diringkas per ruang
+CHAT_DAY_FILE = os.path.join(CONFIG_DIR, "chat_day.json")  # hari obrolan aktif; hari baru = obrolan bersih
 DIRECTIVES_FILE = os.path.join(CONFIG_DIR, "ceo_directives.json")
 FINANCE_FILE = os.path.join(CONFIG_DIR, "finance_ledger.json")
 HQ_LAYOUT_FILE = os.path.join(CONFIG_DIR, "hq_layout.json")
@@ -3529,6 +3530,30 @@ def _parse_chat_digest(raw):
     return [i for i in items if isinstance(i, dict) and str(i.get("text") or "").strip()][:2] if isinstance(items, list) else []
 
 
+def _digest_messages(key, batch):
+    """Satu panggilan AI kecil: ringkas pesan menjadi paling banyak 2 fakta di INGATAN.md. False bila model gagal (dicoba lagi nanti).
+    Potongan tanpa pesan CEO dilewati tanpa AI: memori ini untuk keputusan dan preferensi CEO."""
+    if not any(m.get("isCEO") for m in batch):
+        return True
+    agent_id, room = _chat_digest_owner(key)
+    convo = "\n".join(f"{'CEO' if m.get('isCEO') else str(m.get('sender') or 'Staf')[:40]}: {str(m.get('text'))[:600]}" for m in batch)
+    sys_p = ("Kamu pencatat memori tim Luxvite. Dari potongan obrolan, ambil PALING BANYAK 2 hal yang tetap berguna minggu depan: "
+             "keputusan atau preferensi yang CEO tegaskan, fakta bisnis tetap, atau pelajaran dari koreksi CEO. "
+             "Abaikan sapaan, status kerja, rencana yang belum disetujui, angka sementara, rahasia, dan data pribadi.")
+    prompt = (f"OBROLAN ({room}):\n{convo}\n\nJawab HANYA JSON: "
+              '[{"kind":"keputusan|preferensi-ceo|fakta-bisnis|pelajaran","text":"satu kalimat lengkap, 20-240 karakter"}] '
+              "atau [] bila tidak ada yang layak disimpan.")
+    try:
+        mid, ep, api_key = _resolve_agent_model_creds(agent_id)
+        raw, _ = run_agent_llm_unified(mid, ep, api_key, sys_p, [], prompt, agent_id=agent_id, room=room, agent_name="Ringkasan memori")
+    except Exception as e:
+        print(f"[digest] {key}: ringkasan ditunda ({e!r})", flush=True)
+        return False
+    for item in _parse_chat_digest(raw):
+        agent_memory_save(item.get("text"), str(item.get("kind") or "fakta-bisnis"), room=room, agent_name="Ringkasan otomatis")
+    return True
+
+
 def summarize_room_chat(key, histories=None):
     """Ringkas pesan yang sudah keluar jendela riwayat di satu ruang. Gagal (kuota/jaringan) = penanda tidak maju, dicoba lagi nanti."""
     if _office_paused():
@@ -3540,27 +3565,119 @@ def summarize_room_chat(key, histories=None):
     batch, new_sig = _chat_digest_plan(hist, str(state.get(key) or ""), window)
     if not new_sig:
         return
-    if batch:
-        agent_id, room = _chat_digest_owner(key)
-        convo = "\n".join(f"{'CEO' if m.get('isCEO') else str(m.get('sender') or 'Staf')[:40]}: {str(m.get('text'))[:600]}" for m in batch)
-        sys_p = ("Kamu pencatat memori tim Luxvite. Dari potongan obrolan, ambil PALING BANYAK 2 hal yang tetap berguna minggu depan: "
-                 "keputusan atau preferensi yang CEO tegaskan, fakta bisnis tetap, atau pelajaran dari koreksi CEO. "
-                 "Abaikan sapaan, status kerja, rencana yang belum disetujui, angka sementara, rahasia, dan data pribadi.")
-        prompt = (f"OBROLAN ({room}):\n{convo}\n\nJawab HANYA JSON: "
-                  '[{"kind":"keputusan|preferensi-ceo|fakta-bisnis|pelajaran","text":"satu kalimat lengkap, 20-240 karakter"}] '
-                  "atau [] bila tidak ada yang layak disimpan.")
-        try:
-            mid, ep, api_key = _resolve_agent_model_creds(agent_id)
-            raw, _ = run_agent_llm_unified(mid, ep, api_key, sys_p, [], prompt, agent_id=agent_id, room=room, agent_name="Ringkasan memori")
-        except Exception as e:
-            print(f"[digest] {key}: ringkasan ditunda ({e!r})", flush=True)
-            return
-        for item in _parse_chat_digest(raw):
-            agent_memory_save(item.get("text"), str(item.get("kind") or "fakta-bisnis"), room=room, agent_name="Ringkasan otomatis")
+    if batch and not _digest_messages(key, batch):
+        return
     with _CHAT_DIGEST_LOCK:
         state = _load_chat_digest_state()
         state[key] = new_sig
         _save_chat_digest_state(state)
+
+
+# ---- Hari obrolan: tiap hari obrolan mulai bersih, tim tetap ingat lewat memori ----
+def load_chat_day():
+    try:
+        with open(CHAT_DAY_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and data.get("day"):
+            return {"day": str(data["day"]), "epoch": int(data.get("epoch") or 0)}
+    except (OSError, ValueError, TypeError):
+        pass
+    return {"day": "", "epoch": 0}
+
+
+def _chat_today():
+    try:
+        return str(get_server_office_clock_state().get("dateIso") or "") or time.strftime("%Y-%m-%d")
+    except Exception:
+        return time.strftime("%Y-%m-%d")
+
+
+def _chat_msg_time_ms(m):
+    hit = re.match(r"^(?:cli|srv)_(\d{12,})", str(m.get("id") or ""))
+    if hit:
+        return int(hit.group(1))
+    try:
+        return int(float(m.get("ts") or 0) * 1000)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _archive_chat_day(snapshot, day):
+    """Salinan obrolan hari itu untuk dibaca CEO di vault (arsip/obrolan/<hari>.md). Karyawan tidak membacanya; yang mereka ingat ada di INGATAN."""
+    rooms = []
+    for key in sorted(snapshot):
+        msgs = [m for m in (snapshot.get(key) or []) if isinstance(m, dict) and _chat_digestible(m)]
+        if not msgs:
+            continue
+        lines = [f"## {key}"]
+        for m in msgs:
+            who = "CEO" if m.get("isCEO") else str(m.get("sender") or "Staf")[:60]
+            lines.append(f"- **{who}:** " + str(m.get("text") or "").replace("\n", " ")[:1500])
+        rooms.append("\n".join(lines))
+    if not rooms:
+        return
+    arch_dir = os.path.join(ensure_obsidian_vault_seeded(), "arsip", "obrolan")
+    os.makedirs(arch_dir, exist_ok=True)
+    with open(os.path.join(arch_dir, f"{day or 'tanpa-tanggal'}.md"), "a", encoding="utf-8") as f:
+        f.write(f"---\ntitle: Obrolan {day}\ntags:\n  - arsip-obrolan\n---\n# Obrolan {day}\n\nArsip untuk CEO. Yang penting sudah diringkas ke [[INGATAN]].\n\n"
+                + "\n\n".join(rooms) + "\n")
+
+
+def _close_chat_day(snapshot, old_state, day):
+    """Ringkas sisa obrolan yang belum diringkas (termasuk yang masih di jendela), lalu arsipkan. Tetap jalan walau kantor tutup."""
+    for key, hist in (snapshot or {}).items():
+        if not isinstance(hist, list):
+            continue
+        hist = [m for m in hist if isinstance(m, dict)]
+        start = 0
+        last_sig = str((old_state or {}).get(key) or "")
+        for i, m in enumerate(hist):
+            if last_sig and _chat_msg_sig(m) == last_sig:
+                start = i + 1
+        batch = [m for m in hist[start:] if _chat_digestible(m)][-CHAT_DIGEST_MAX:]
+        if batch:
+            _digest_messages(key, batch)
+    try:
+        _archive_chat_day(snapshot, day)
+    except OSError as e:
+        print(f"[chat-day] arsip gagal: {e!r}", flush=True)
+
+
+def start_new_chat_day(today, background=True):
+    """Kosongkan obrolan sekarang juga (cepat), lalu ringkas + arsipkan salinan kemarin di latar belakang."""
+    with CHAT_HIST_LOCK:
+        prev = load_chat_day()
+        snapshot = load_chat_histories()
+        save_chat_histories({})
+        with _CHAT_DIGEST_LOCK:
+            old_state = _load_chat_digest_state()
+            _save_chat_digest_state({})
+        tmp = CHAT_DAY_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"day": today, "epoch": int(time.time() * 1000)}, f)
+        os.replace(tmp, CHAT_DAY_FILE)
+    _AGY_CLI_SESSIONS.clear()
+    _CLAUDE_CLI_SESSIONS.clear()
+    if any(isinstance(v, list) and v for v in snapshot.values()):
+        bump_world_chat_version(toast_msg="🌅 Hari baru: obrolan dimulai bersih. Tim tetap ingat keputusan dan arahan Bos lewat memori.")
+        if background:
+            threading.Thread(target=_close_chat_day, args=(snapshot, old_state, prev["day"]), daemon=True).start()
+        else:
+            _close_chat_day(snapshot, old_state, prev["day"])
+
+
+def maybe_start_new_chat_day(today=None, background=True):
+    today = today or _chat_today()
+    day = load_chat_day()["day"]
+    if day == today:
+        return False
+    if not day:  # pertama kali dipasang: catat hari ini tanpa mengosongkan obrolan
+        with CHAT_HIST_LOCK:
+            with open(CHAT_DAY_FILE, "w", encoding="utf-8") as f:
+                json.dump({"day": today, "epoch": 0}, f)
+        return False
+    start_new_chat_day(today, background=background)
+    return True
 
 
 def _run_chat_digests(keys):
@@ -7229,11 +7346,16 @@ CHAT_APPROVAL_RULE = (
 )
 
 
-def merge_client_chat_histories(client, cleared=()):
+def merge_client_chat_histories(client, cleared=(), epoch=None):
     """Browser mengirim seluruh riwayatnya. Pesan ber-id yang sudah tersimpan tapi tidak ada di salinan browser
     (tab lain yang salinannya basi, atau pesan staf dari server) tetap dipertahankan, jadi tidak ada pesan yang hilang.
     Ruang yang sengaja direset CEO dikirim lewat `cleared` dan baru dihapus di situ."""
     cleared = {str(k) for k in (cleared or ()) if k}
+    cur_epoch = load_chat_day()["epoch"]
+    if epoch is not None and str(epoch) != str(cur_epoch):
+        # Tab yang masih memegang obrolan kemarin: hanya pesan yang dibuat sesudah hari baru dimulai yang diterima.
+        client = {k: [m for m in v if isinstance(m, dict) and _chat_msg_time_ms(m) > cur_epoch]
+                  for k, v in dict(client or {}).items() if isinstance(v, list)}
     with CHAT_HIST_LOCK:
         server = {k: v for k, v in load_chat_histories().items() if k not in cleared}
         merged = {k: v for k, v in dict(client).items() if k not in cleared or (isinstance(v, list) and v)}
@@ -8653,6 +8775,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 "server_clock": get_server_office_clock_state(),
                 "token_budget": check_daily_token_budget(),
             }
+            resp["chatEpoch"] = load_chat_day()["epoch"]
             if include_chat or int(world.get("chatVersion") or 1) > client_chat_ver:
                 resp["histories"] = load_chat_histories()
                 resp["directives"] = load_ceo_directives()
@@ -9328,7 +9451,8 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             histories = body.get("histories")
             if isinstance(histories, dict):
                 cleared = body.get("cleared") if isinstance(body.get("cleared"), list) else []
-                merge_client_chat_histories(histories, cleared)
+                maybe_start_new_chat_day()
+                merge_client_chat_histories(histories, cleared, epoch=body.get("chatEpoch"))
                 schedule_chat_digest(list(histories.keys()))
             self._send_json(200, {"ok": True, "world": load_world_state()})
             return
@@ -15198,6 +15322,10 @@ def _run_gm_autopilot_background_loop():
                     run_office_housekeeping(force=False)
                 except Exception:
                     pass
+                try:
+                    maybe_start_new_chat_day()  # lewat tengah malam: obrolan bersih, sisa kemarin diringkas ke memori
+                except Exception as cd_err:
+                    print(f"[chat-day] gagal: {cd_err!r}", flush=True)
                 cfg = load_autopilot_config()
                 if cfg.get("enabled"):
                     world = load_world_state()
