@@ -7291,7 +7291,8 @@ def _room_key(room):
 
 def post_room_chat(room, agent, text, kind="team"):
     """Tulis pesan karyawan ke ruang obrolan departemen (DEPT_<ROOM>) agar CEO bisa membaca diskusi tim yang sebenarnya."""
-    body = re.sub(r"\[\[(?:TOOL_CALL|POST_PACKAGE|REEL_REQUEST|THEME_DRAFT|OUTPUT_FILE|GATE)[\s\S]*?\]\]", "", str(text or "")).strip()
+    body = strip_tag_blocks(text, ("POST_PACKAGE", "REEL_REQUEST", "THEME_DRAFT", "OUTPUT_FILE"))
+    body = re.sub(r"\[\[(?:TOOL_CALL|POST_PACKAGE|REEL_REQUEST|THEME_DRAFT|OUTPUT_FILE|GATE)[\s\S]*?\]\]", "", body).strip()
     if not body:
         return None
     msg = {
@@ -12330,6 +12331,44 @@ TEAM_INTENT_RE = re.compile(
     re.IGNORECASE | re.MULTILINE)
 
 
+_TAG_JSON = json.JSONDecoder(strict=False)
+_TAG_TAIL_RE = re.compile(r"\s*\}?\s*\]{1,2}")
+
+
+def _tag_blocks(text, tags):
+    """Cari blok [[TAG:{json}]] secara toleran: JSON dibaca dengan decoder sungguhan, lalu penutup apa pun yang dipakai model
+    (`]]`, `]`, `}]`, atau tidak ada) ikut dibuang. JSON rusak tetap dikembalikan apa adanya agar staf diberi tahu alasannya.
+    Hasil: daftar (tag, awal_blok, akhir_blok, json_mentah)."""
+    text = str(text or "")
+    out = []
+    for m in re.finditer(r"\[\[(" + "|".join(tags) + r"):\s*(?=\{)", text):
+        if out and m.start() < out[-1][2]:
+            continue  # tag di dalam blok sebelumnya (mis. di dalam string JSON)
+        js = m.end()
+        try:
+            _, je = _TAG_JSON.raw_decode(text, js)
+            raw = text[js:je]
+            tail = _TAG_TAIL_RE.match(text, je)
+            end = tail.end() if tail else je
+        except ValueError:
+            close = text.find("]]", js)
+            end = close + 2 if close >= 0 else len(text)
+            raw = text[js:close if close >= 0 else len(text)].rstrip()
+        out.append((m.group(1), m.start(), end, raw))
+    return out
+
+
+def extract_tag_payloads(text, tag):
+    return [raw for _, _, _, raw in _tag_blocks(text, (tag,))]
+
+
+def strip_tag_blocks(text, tags):
+    text = str(text or "")
+    for _, start, end, _ in reversed(_tag_blocks(text, tuple(tags))):
+        text = text[:start] + text[end:]
+    return text.strip()
+
+
 def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, prompt, attachments=None, live_mcp_ctx=None, executed_tools=None, room="", max_steps=5, agent_id=None, agent_name="", stop_check=None):
     """Executes multi-step autonomous [[TOOL_CALL:{...}]] requests with live step status updates in world_state."""
     executed_tools = executed_tools if isinstance(executed_tools, list) else []
@@ -12365,10 +12404,10 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
 
             # Tag kerja nyata (Paket Posting Social, Draf Tema Theme Lab) dieksekusi di langkah mana pun, termasuk yang terakhir;
             # hasilnya ditempel ke jawaban sebagai bukti untuk QA, dan kegagalan validasi dikembalikan ke agen bila masih ada langkah.
-            post_pkgs = re.findall(r"\[\[POST_PACKAGE:\s*(\{[\s\S]*?\})\s*\]\]", str(reply or ""))
-            theme_specs = re.findall(r"\[\[THEME_DRAFT:\s*(\{[\s\S]*?\})\s*\]\]", str(reply or ""))
-            reel_reqs = re.findall(r"\[\[REEL_REQUEST:\s*(\{[\s\S]*?\})\s*\]\]", str(reply or ""))
-            output_files = re.findall(r"\[\[OUTPUT_FILE:\s*(\{[\s\S]*?\})\s*\]\]", str(reply or ""))
+            post_pkgs = extract_tag_payloads(reply, "POST_PACKAGE")
+            theme_specs = extract_tag_payloads(reply, "THEME_DRAFT")
+            reel_reqs = extract_tag_payloads(reply, "REEL_REQUEST")
+            output_files = extract_tag_payloads(reply, "OUTPUT_FILE")
             # Pemeriksa tidak membuat hasil: tag produksi dari QA diabaikan agar satu tugas tidak menghasilkan berkas ganda.
             if who_label.endswith("(QA)"):
                 post_pkgs = theme_specs = reel_reqs = output_files = []
@@ -12421,7 +12460,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                 else:
                     production_failed.append(f"- THEME_DRAFT DITOLAK: {th_res.get('error')}. Perbaiki lalu kirim ulang tag THEME_DRAFT.")
             if post_pkgs or theme_specs or reel_reqs or output_files:
-                reply = re.sub(r"\[\[(?:POST_PACKAGE|THEME_DRAFT|REEL_REQUEST|OUTPUT_FILE):\s*\{[\s\S]*?\}\s*\]\]", "", str(reply or "")).strip()
+                reply = strip_tag_blocks(reply, ("POST_PACKAGE", "THEME_DRAFT", "REEL_REQUEST", "OUTPUT_FILE"))
                 reply += "\n\n" + "\n".join(production_done + [x.lstrip("- ") for x in production_failed])
             retry_production = bool(production_failed) and step_idx < max_steps
 

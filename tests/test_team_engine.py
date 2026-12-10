@@ -1388,5 +1388,41 @@ class TaskboardStaysReadable(unittest.TestCase):
         self.assertIn("function renderTaskboardList(", html)
 
 
+class SloppyTagClosingStillCounts(unittest.TestCase):
+    """Model sering menutup tag hasil dengan `]`, `}]` atau tanpa penutup walau JSON-nya valid. Dulu hasil itu dianggap tidak ada (REVISI)."""
+
+    def test_valid_json_is_read_whatever_the_closing(self):
+        cases = ['[[REEL_REQUEST:{"theme":"badrika","slides":[1,2]}]',
+                 '[[REEL_REQUEST: {"theme":"badrika","slides":[1,2]}\n}]\n\nlanjut',
+                 '[[REEL_REQUEST:{"theme":"badrika","slides":[1,2]}]]',
+                 '[[REEL_REQUEST:{"theme":"badrika","slides":[1,2]}']
+        for text in cases:
+            raws = server.extract_tag_payloads(text, "REEL_REQUEST")
+            self.assertEqual(len(raws), 1, text)
+            self.assertEqual(server.json.loads(raws[0], strict=False)["slides"], [1, 2])
+
+    def test_several_tags_and_strip_leaves_the_rest(self):
+        text = 'Pembuka\n[[OUTPUT_FILE:{"title":"A","content":"x]]y"}]]\nTengah\n[[OUTPUT_FILE:{\n "title": "B"\n}\n}]\nPenutup'
+        self.assertEqual([server.json.loads(r)["title"] for r in server.extract_tag_payloads(text, "OUTPUT_FILE")], ["A", "B"])
+        left = server.strip_tag_blocks(text, ("OUTPUT_FILE",))
+        self.assertEqual([l for l in left.splitlines() if l.strip()], ["Pembuka", "Tengah", "Penutup"])
+
+    def test_broken_json_still_returned_so_staff_hear_why(self):
+        raws = server.extract_tag_payloads('[[POST_PACKAGE:{"title": "A", }]]', "POST_PACKAGE")
+        self.assertEqual(len(raws), 1)
+        with self.assertRaises(ValueError):
+            server.json.loads(raws[0], strict=False)
+
+    def test_tool_loop_saves_package_with_sloppy_closing(self):
+        saved = []
+        reply = 'Siap.\n[[POST_PACKAGE:{\n "title": "Hablur",\n "slides": [{"layout": "photo"}]\n}\n}]\n'
+        with _Patch(run_agent_llm_unified=lambda *a, **k: (reply, "FAKE"),
+                    save_post_package=lambda obj, **k: saved.append(obj) or {"ok": True, "dir": "content-queue/x", "slides": [1]}):
+            out, _ = server.run_agent_with_tool_loop("m", "", "", "s", [], "buat", executed_tools=[], room="SOCIAL", agent_id=2, agent_name="Cleo")
+        self.assertEqual(saved[0]["title"], "Hablur")
+        self.assertIn("✅ Paket posting tersimpan", out)
+        self.assertNotIn("POST_PACKAGE", out)
+
+
 if __name__ == "__main__":
     unittest.main()
