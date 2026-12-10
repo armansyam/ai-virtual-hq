@@ -110,34 +110,54 @@ class MetaClient(Base):
         self.assertEqual(cfg["meta"]["igUserId"], "IG1")
         self.assertEqual(cfg["meta"]["pageToken"], "PT")
 
-    def test_threads_connect_exchanges_short_token(self):
+    def test_threads_connect_exchanges_short_token_with_threads_secret(self):
         hq_social.save_config(_cfg(threadsToken="", threadsUserId=""))
-        self.use([("GET", "threads.net/v1.0/access_token", {"access_token": "THLL", "expires_in": 5184000}),
-                  ("GET", "threads.net/v1.0/me", {"id": "TH1", "username": "luxvite.id"})])
-        res = hq_social.threads_connect("S1", "THshort")
+        fake = self.use([("GET", "threads.net/v1.0/access_token", {"access_token": "THLL", "expires_in": 5184000}),
+                         ("GET", "threads.net/v1.0/me", {"id": "TH1", "username": "luxvite.id"})])
+        res = hq_social.threads_connect("TS1", "THshort")
         self.assertTrue(res["ok"], res)
+        exchange = next(c for c in fake.calls if c[1].endswith("/access_token"))
+        self.assertEqual(exchange[2]["client_secret"], "TS1")  # rahasia aplikasi Threads, bukan rahasia app Meta
         m = hq_social.load_config()["meta"]
         self.assertEqual((m["threadsToken"], m["threadsUserId"], m["threadsUsername"]), ("THLL", "TH1", "luxvite.id"))
+        self.assertEqual(m["threadsAppSecret"], "TS1")
+        self.assertEqual(m["appSecret"], "abcd1234")
         self.assertEqual(m["pageToken"], "PT9876")  # sambungan Instagram/Facebook tidak tersentuh
 
-    def test_threads_connect_accepts_long_lived_token(self):
+    def test_threads_connect_accepts_long_lived_token_via_refresh(self):
         hq_social.save_config(_cfg(threadsToken="", threadsUserId=""))
         self.use([("GET", "threads.net/v1.0/access_token", hq_social.GraphError("Session key invalid", code=190)),
+                  ("GET", "threads.net/v1.0/refresh_access_token", {"access_token": "THLL2", "expires_in": 5000000}),
                   ("GET", "threads.net/v1.0/me", {"id": "TH1", "username": "luxvite.id"})])
-        res = hq_social.threads_connect("S1", "THlong")
+        res = hq_social.threads_connect("TS1", "THlong")
         self.assertTrue(res["ok"], res)
         m = hq_social.load_config()["meta"]
-        self.assertEqual(m["threadsToken"], "THlong")
-        self.assertGreater(m["threadsTokenExpiresAt"], time.time())
+        self.assertEqual(m["threadsToken"], "THLL2")
+        self.assertAlmostEqual(m["threadsTokenExpiresAt"], time.time() + 5000000, delta=60)
+
+    def test_threads_connect_refuses_unexchanged_short_token(self):
+        # Rahasia salah atau token pendek yang tidak bisa ditukar: jangan disimpan seolah berlaku 60 hari.
+        hq_social.save_config(_cfg(threadsToken="", threadsUserId=""))
+        self.use([("GET", "threads.net/v1.0/access_token", hq_social.GraphError("Error validating client secret", code=101)),
+                  ("GET", "threads.net/v1.0/refresh_access_token", hq_social.GraphError("token too young", code=190)),
+                  ("GET", "threads.net/v1.0/me", {"id": "TH1", "username": "luxvite.id"})])
+        res = hq_social.threads_connect("WRONG", "THshort")
+        self.assertFalse(res["ok"])
+        self.assertIn("Threads App Secret", res["error"])
+        self.assertEqual(hq_social.load_config()["meta"]["threadsToken"], "")
 
     def test_threads_connect_rejects_invalid_token(self):
         hq_social.save_config(_cfg(threadsToken="", threadsUserId=""))
         self.use([("GET", "threads.net/v1.0/access_token", hq_social.GraphError("bad", code=190)),
+                  ("GET", "threads.net/v1.0/refresh_access_token", hq_social.GraphError("bad", code=190)),
                   ("GET", "threads.net/v1.0/me", hq_social.GraphError("Invalid OAuth access token", code=190))])
-        res = hq_social.threads_connect("S1", "THbad")
+        res = hq_social.threads_connect("TS1", "THbad")
         self.assertFalse(res["ok"])
         self.assertIn("Threads", res["error"])
         self.assertEqual(hq_social.load_config()["meta"]["threadsToken"], "")
+
+    def test_mask_hides_threads_app_secret(self):
+        self.assertTrue(hq_social.mask_config(_cfg(threadsAppSecret="tsecret99"))["meta"]["threadsAppSecret"].startswith(hq_social.MASK))
 
     def test_publish_refused_without_media_base(self):
         fake = self.use([])
@@ -423,9 +443,25 @@ class SocialEndpoints(unittest.TestCase):
         seen = {}
         with _Patch(hq_social, meta_connect=lambda *a, **k: self.fail("token Facebook tidak boleh diminta ulang"),
                     threads_connect=lambda s, t: (seen.update(s=s, t=t) or {"ok": True, "message": "Threads tersambung."})):
-            res = server.social_meta_save({"appId": "A1", "appSecret": "••••1234", "userToken": "", "threadsToken": "THshort"})
+            res = server.social_meta_save({"appId": "A1", "appSecret": "••••1234", "userToken": "", "threadsAppSecret": "TS1",
+                                           "threadsToken": "THshort"})
         self.assertTrue(res["ok"], res)
-        self.assertEqual(seen, {"s": "abcd1234", "t": "THshort"})
+        self.assertEqual(seen, {"s": "TS1", "t": "THshort"})
+
+    def test_meta_save_threads_reuses_stored_threads_secret(self):
+        cfg = hq_social.load_config()
+        cfg["meta"]["threadsAppSecret"] = "TSstored"
+        hq_social.save_config(cfg)
+        seen = {}
+        with _Patch(hq_social, threads_connect=lambda s, t: (seen.update(s=s) or {"ok": True, "message": "ok"})):
+            server.social_meta_save({"threadsAppSecret": "••••ored", "threadsToken": "THshort"})
+        self.assertEqual(seen["s"], "TSstored")
+
+    def test_meta_save_threads_requires_threads_secret(self):
+        with _Patch(hq_social, threads_connect=lambda *a: self.fail("tanpa Threads App Secret tidak boleh menyambung")):
+            res = server.social_meta_save({"threadsToken": "THshort"})
+        self.assertFalse(res["ok"])
+        self.assertIn("Threads App Secret", res["error"])
 
     def test_ui_has_social_card(self):
         html = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()

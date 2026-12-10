@@ -5763,13 +5763,22 @@ def social_meta_save(body):
         th_tok = ""
     if user_tok.startswith(hq_social.MASK):
         user_tok = ""
-    if th_tok and not user_tok and secret:
-        # Hanya menambah/memperbarui Threads: token Facebook yang sudah tersimpan tetap dipakai.
-        res = hq_social.threads_connect(secret, th_tok)
+    # Threads punya Rahasia aplikasi sendiri (Pengaturan aplikasi → Dasar), berbeda dari App Secret Meta.
+    th_secret = str(body.get("threadsAppSecret") or "").strip()
+    if not th_secret or th_secret.startswith(hq_social.MASK):
+        th_secret = cur.get("threadsAppSecret") or ""
+    if th_tok and not th_secret:
+        return {"ok": False, "error": "Isi Threads App Secret (Pengaturan aplikasi → Dasar → Rahasia aplikasi Threads) bersama Token Threads."}
+    if th_tok and not user_tok:
+        # Hanya menambah/memperbarui Threads: sambungan Instagram/Facebook yang sudah tersimpan tetap dipakai.
+        res = hq_social.threads_connect(th_secret, th_tok)
     elif not (app_id and secret and user_tok):
-        return {"ok": False, "error": "Isi App ID, App Secret, dan Token pengguna dari Graph API Explorer (atau Token Threads saja untuk menyambungkan Threads)."}
+        return {"ok": False, "error": "Isi App ID, App Secret, dan Token pengguna dari Graph API Explorer (atau Threads App Secret + Token Threads saja untuk menyambungkan Threads)."}
     else:
-        res = hq_social.meta_connect(app_id, secret, user_tok, th_tok)
+        res = hq_social.meta_connect(app_id, secret, user_tok)
+        if res.get("ok") and th_tok:
+            th = hq_social.threads_connect(th_secret, th_tok)
+            res = {**res, "message": f"{res.get('message')} {th.get('message') or th.get('error')}"}
     out = social_status_payload()
     out.update({"ok": bool(res.get("ok")), "message": res.get("message") or "", "error": res.get("error") or ""})
     return out

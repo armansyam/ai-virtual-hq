@@ -13,7 +13,7 @@ THREADS = "https://graph.threads.net/v1.0"
 PLATFORMS = ("instagram", "facebook", "threads")
 HASHTAG_WEEKLY_MAX = 30
 DEFAULT_DAILY_LIMIT = 3
-SECRET_KEYS = ("appSecret", "pageToken", "threadsToken", "userToken")
+SECRET_KEYS = ("appSecret", "pageToken", "threadsToken", "userToken", "threadsAppSecret")
 MASK = "••••"
 CONFIG_FILE = ""
 _sleep = time.sleep
@@ -149,7 +149,7 @@ def _g(method, path, params, base=GRAPH):
 
 
 # ---------- Sambungan ----------
-def meta_connect(app_id, app_secret, user_token, threads_token=""):
+def meta_connect(app_id, app_secret, user_token):
     cfg = load_config()
     try:
         ll = _g("GET", "oauth/access_token", {"grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret,
@@ -166,36 +166,36 @@ def meta_connect(app_id, app_secret, user_token, threads_token=""):
     m = cfg.setdefault("meta", {})
     m.update({"appId": app_id, "appSecret": app_secret, "pageId": page.get("id"), "pageName": page.get("name"),
               "pageToken": page.get("access_token"), "pageTokenExpiresAt": 0, "igUserId": ig.get("id") or "", "igUsername": ig.get("username") or ""})
-    note = ""
-    if threads_token:
-        try:
-            _threads_link(m, app_secret, threads_token)
-        except GraphError as e:
-            note = f" Threads belum tersambung: {friendly(e)}"
     save_config(cfg)
-    return {"ok": True, "message": f"Tersambung ke Page {page.get('name')}" + (f" dan @{ig.get('username')}" if ig else " (Instagram belum tertaut ke Page)") + "." + note}
+    return {"ok": True, "message": f"Tersambung ke Page {page.get('name')}" + (f" dan @{ig.get('username')}" if ig else " (Instagram belum tertaut ke Page)") + "."}
 
 
-def _threads_link(m, app_secret, token):
-    """Tukar token Threads pendek menjadi 60 hari. Token yang sudah jangka panjang ditolak penukaran, jadi dipakai apa adanya
-    asalkan /me menerimanya; masa berlakunya diperkirakan 60 hari dan diperpanjang otomatis oleh threads_refresh_if_needed."""
+def _threads_link(m, threads_secret, token):
+    """Tukar token Threads pendek (Graph API Explorer, ±1 jam) menjadi 60 hari memakai Rahasia aplikasi Threads,
+    yang berbeda dari rahasia app Meta. Token yang sudah jangka panjang ditolak penukaran, jadi diperpanjang lewat refresh.
+    Token yang tidak bisa ditukar maupun diperpanjang tidak disimpan, supaya tidak mati diam-diam sejam kemudian."""
     try:
-        th = _g("GET", "access_token", {"grant_type": "th_exchange_token", "client_secret": app_secret, "access_token": token}, base=THREADS)
-        tok, ttl = th.get("access_token") or token, int(th.get("expires_in") or 5184000)
-    except GraphError:
-        tok, ttl = token, 5184000
+        th = _g("GET", "access_token", {"grant_type": "th_exchange_token", "client_secret": threads_secret, "access_token": token}, base=THREADS)
+    except GraphError as exchange_err:
+        try:
+            th = _g("GET", "refresh_access_token", {"grant_type": "th_refresh_token", "access_token": token}, base=THREADS)
+        except GraphError:
+            _g("GET", "me", {"fields": "id", "access_token": token}, base=THREADS)  # token rusak → GraphError aslinya
+            raise GraphError(f"penukaran token ditolak Meta ({exchange_err}). Periksa Threads App Secret (Pengaturan aplikasi → Dasar → "
+                             "Rahasia aplikasi Threads), lalu buat token baru di Graph API Explorer.")
+    tok, ttl = th.get("access_token") or token, int(th.get("expires_in") or 5184000)
     me = _g("GET", "me", {"fields": "id,username", "access_token": tok}, base=THREADS)
     m.update({"threadsToken": tok, "threadsUserId": me.get("id") or "", "threadsUsername": me.get("username") or "",
-              "threadsTokenExpiresAt": time.time() + ttl})
+              "threadsTokenExpiresAt": time.time() + ttl, "threadsAppSecret": threads_secret})
     return me.get("username") or ""
 
 
-def threads_connect(app_secret, token):
+def threads_connect(threads_secret, token):
     """Sambungkan Threads saja; sambungan Instagram/Facebook yang sudah ada tidak disentuh."""
     cfg = load_config()
     m = cfg.setdefault("meta", {})
     try:
-        user = _threads_link(m, app_secret, token)
+        user = _threads_link(m, threads_secret, token)
     except GraphError as e:
         return {"ok": False, "error": f"Threads belum tersambung: {friendly(e)}"}
     save_config(cfg)

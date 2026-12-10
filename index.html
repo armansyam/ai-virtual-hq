@@ -1944,6 +1944,7 @@
               <input id="social-app-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="App Secret" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
               <input id="social-user-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Token pengguna (Graph API Explorer)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
               <input id="social-threads-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Token Threads (opsional)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              <input id="social-threads-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Threads App Secret (untuk Threads)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button onclick="saveMetaConnection()" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Simpan &amp; Sambung</button>
@@ -1956,7 +1957,7 @@
                 <li>Salin <b>App ID</b> dan <b>App Secret</b> dari Pengaturan App → Dasar.</li>
                 <li>Buka <b>Graph API Explorer</b>, pilih app itu, centang izin: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments, business_management. Klik Generate Access Token dan pilih Page Luxvite.id.</li>
                 <li>Tempel token di atas lalu Simpan &amp; Sambung. Server menukarnya menjadi token jangka panjang. Token tidak pernah ditampilkan lagi.</li>
-                <li><b>Threads (boleh menyusul):</b> daftarkan akun Threads sebagai Penguji Threads di Peran aplikasi lalu terima undangannya di Threads (Pengaturan → Akun → Izin situs web). Di Graph API Explorer ganti domain ke graph.threads.net, centang threads_basic dan threads_content_publish, Generate Access Token. Tempel di kolom Token Threads saja (kolom lain boleh kosong) lalu Simpan &amp; Sambung.</li>
+                <li><b>Threads (boleh menyusul):</b> daftarkan akun Threads sebagai Penguji Threads di Peran aplikasi lalu terima undangannya di Threads (Pengaturan → Akun → Izin situs web). Di Graph API Explorer ganti domain ke graph.threads.net, pilih app ini, klik Generate Threads Access Token (izin threads_basic dan threads_content_publish otomatis dari use case Threads). Tempel token itu di kolom Token Threads dan <b>Rahasia aplikasi Threads</b> (Pengaturan aplikasi → Dasar, berbeda dari App Secret) di kolom Threads App Secret; kolom lain boleh kosong. Lalu Simpan &amp; Sambung.</li>
               </ol>
             </details>
           </div>
@@ -13614,6 +13615,7 @@
       const set = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v || ""; };
       set("social-app-id", m.appId);
       set("social-app-secret", m.appSecret);
+      set("social-threads-secret", m.threadsAppSecret);
       set("social-daily-limit", s.dailyLimit);
       const ms = document.getElementById("social-media-status");
       if (ms) ms.innerHTML = s.mediaBase
@@ -13641,6 +13643,7 @@
         appSecret: document.getElementById("social-app-secret").value.trim(),
         userToken: document.getElementById("social-user-token").value.trim(),
         threadsToken: document.getElementById("social-threads-token").value.trim(),
+        threadsAppSecret: document.getElementById("social-threads-secret").value.trim(),
       }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
       document.getElementById("social-user-token").value = "";
       document.getElementById("social-threads-token").value = "";
