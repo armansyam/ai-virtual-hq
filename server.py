@@ -7361,7 +7361,7 @@ def _room_key(room):
 
 def post_room_chat(room, agent, text, kind="team"):
     """Tulis pesan karyawan ke ruang obrolan departemen (DEPT_<ROOM>) agar CEO bisa membaca diskusi tim yang sebenarnya."""
-    body = strip_tag_blocks(text, ("POST_PACKAGE", "REEL_REQUEST", "THEME_DRAFT", "OUTPUT_FILE", "EMAIL_REPLY", "DM_REPLY"))
+    body = strip_tag_blocks(text, ("POST_PACKAGE", "REEL_REQUEST", "THEME_DRAFT", "OUTPUT_FILE", "EMAIL_REPLY", "DM_REPLY", "DM_CAMPAIGN"))
     body = re.sub(r"\[\[(?:TOOL_CALL|POST_PACKAGE|REEL_REQUEST|THEME_DRAFT|OUTPUT_FILE|GATE)[\s\S]*?\]\]", "", body).strip()
     if not body:
         return None
@@ -12441,6 +12441,13 @@ def dm_cs_status():
         "sentToday": sum(1 for r in cfg.get("sentLog") or [] if r.get("date") == today),
         "lastPoll": time.strftime("%H:%M", time.localtime(cfg["lastPoll"])) if cfg.get("lastPoll") else "",
         "lastError": cfg.get("lastError") or "",
+        "campaigns": [
+            {"name": c.get("name"), "keyword": c.get("keyword"), "discountPercent": c.get("discountPercent"), "codeMode": c.get("codeMode"),
+             "usesPerCode": c.get("usesPerCode"), "maxCodes": c.get("maxCodes") or c.get("sharedQuota"), "claimed": len(c.get("claims") or {}),
+             "status": "SELESAI" if c.get("status") == "AKTIF" and time.time() > float(c.get("endTs") or 0) else c.get("status"),
+             "requireFollow": c.get("requireFollow"), "proposedBy": c.get("proposedBy")}
+            for c in sorted((cfg.get("campaigns") or {}).values(), key=lambda c: c.get("createdAt") or "", reverse=True)[:6]
+        ],
     }
 
 
@@ -12514,11 +12521,12 @@ def poll_social_dms(force=False):
             dm = {"platform": platform, "conversationId": c.get("id"), "recipientId": sender, "messageId": latest.get("id"),
                   "fromName": frm.get("username") or frm.get("name") or "", "text": text[:3000], "lastCustomerTs": ts,
                   "status": "new", "receivedAt": _now_str("%Y-%m-%d %H:%M:%S")}
+            camp_note = _apply_dm_campaign(cfg, dm)
             inbox[did] = dm
             new_tasks.append({
                 "id": f"task_dm_{did}", "title": f"Balas DM {DM_PLATFORM_LABEL[platform]}: {text[:60]}", "dept": "ADMIN",
                 "picId": head["id"], "status": "TODO", "taskType": "dm_cs", "priority": "HIGH", "dmId": did,
-                "instruction": _dm_task_instruction(did, dm), "artifactFile": "", "updatedAt": _now_str("%Y-%m-%d %H:%M:%S"),
+                "instruction": _dm_task_instruction(did, dm) + camp_note, "artifactFile": "", "updatedAt": _now_str("%Y-%m-%d %H:%M:%S"),
                 "detail": f"DM {DM_PLATFORM_LABEL[platform]} dari {dm['fromName'] or 'pelanggan'}.",
             })
     if len(inbox) > EMAIL_INBOX_KEEP:
@@ -12536,6 +12544,159 @@ def poll_social_dms(force=False):
     return len(new_tasks)
 
 
+# ===== Kampanye DM kata kunci. Growth menyusun aturannya (kata kunci, syarat follow, mode kode, pemakaian per kode, diskon),
+# Keuangan memutuskan, server luxvite.id menegakkan batas persen/margin/kuota CEO. Kode HQ hanya menjaga pagar:
+# satu klaim per akun per kampanye, kupon dibuat sistem (bukan model), dan kode wajib tercantum di balasan.
+DM_CAMPAIGN_MODES = ("per_user", "shared")
+
+
+def _campaign_code_part(text):
+    return re.sub(r"[^A-Z0-9]", "", str(text or "").upper())
+
+
+def propose_dm_campaign(spec, room="", agent_id=None, agent_name=""):
+    if str(room or "").upper() != "GROWTH":
+        return {"ok": False, "error": "kampanye DM hanya diajukan Dept Growth."}
+    try:
+        camp = {
+            "name": str(spec.get("name") or "").strip()[:80],
+            "keyword": str(spec.get("keyword") or "").strip().lower()[:30],
+            "discountPercent": int(spec.get("discountPercent")),
+            "validDays": int(spec.get("validDays")),
+            "requireFollow": bool(spec.get("requireFollow", True)),
+            "codeMode": str(spec.get("codeMode") or "per_user").strip().lower(),
+            "usesPerCode": int(spec.get("usesPerCode") or 1),
+            "sharedQuota": int(spec.get("sharedQuota") or 0),
+            "codePrefix": str(spec.get("codePrefix") or "").strip(),
+            "maxCodes": int(spec.get("maxCodes") or 0),
+            "activeDays": int(spec.get("activeDays") or 14),
+            "replyHint": str(spec.get("replyHint") or "").strip()[:300],
+            "plans": [p for p in (spec.get("plans") or []) if p in ("TIER_1", "TIER_2", "TIER_3")],
+        }
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "discountPercent, validDays, usesPerCode, sharedQuota, maxCodes, activeDays harus angka."}
+    if len(camp["keyword"]) < 3 or not re.fullmatch(r"[a-z0-9 _-]+", camp["keyword"]):
+        return {"ok": False, "error": "keyword wajib 3-30 huruf/angka."}
+    if camp["codeMode"] not in DM_CAMPAIGN_MODES:
+        return {"ok": False, "error": "codeMode harus per_user (kode unik per akun) atau shared (satu kode bersama)."}
+    if not re.fullmatch(r"[A-Z0-9]{2,10}", camp["codePrefix"]):
+        return {"ok": False, "error": "codePrefix wajib 2-10 huruf kapital/angka."}
+    if not (1 <= camp["discountPercent"] <= 100 and 1 <= camp["validDays"] <= 365 and 1 <= camp["activeDays"] <= 90 and camp["usesPerCode"] >= 1):
+        return {"ok": False, "error": "angka di luar rentang wajar (diskon 1-100, validDays 1-365, activeDays 1-90, usesPerCode >= 1)."}
+    if camp["codeMode"] == "shared" and camp["sharedQuota"] < 1:
+        return {"ok": False, "error": "mode shared wajib sharedQuota (total pemakaian kode bersama)."}
+    if camp["codeMode"] == "per_user" and camp["maxCodes"] < 1:
+        return {"ok": False, "error": "mode per_user wajib maxCodes (jumlah akun yang boleh mendapat kode)."}
+    if not camp["name"]:
+        camp["name"] = f"Kampanye DM {camp['keyword'].upper()}"
+    cid = f"dmc_{int(time.time() * 1000)}"
+    camp.update(id=cid, status="MENUNGGU_KEUANGAN", proposedBy=agent_name, createdAt=_now_str("%Y-%m-%d %H:%M:%S"), claims={})
+    cfg = load_dm_cs_config()
+    cfg.setdefault("campaigns", {})[cid] = camp
+    save_dm_cs_config(cfg)
+    mode_txt = (f"kode unik per akun, {camp['usesPerCode']}x pakai per kode, maks {camp['maxCodes']} akun" if camp["codeMode"] == "per_user"
+                else f"satu kode bersama {camp['codePrefix']}, total {camp['sharedQuota']}x pakai")
+    detail = (f"Kata kunci DM '{camp['keyword']}' -> diskon {camp['discountPercent']}% berlaku {camp['validDays']} hari; {mode_txt}; "
+              f"{'wajib follow' if camp['requireFollow'] else 'tanpa syarat follow'}; kampanye {camp['activeDays']} hari.")
+    _queue_agent_action_for_ceo_approval("DM_CAMPAIGN", f"Kampanye DM: {camp['name']}", detail, {"campaignId": cid},
+                                         room="FINANCE", agent_id=agent_id, agent_name=agent_name)
+    return {"ok": True, "campaignId": cid, "detail": detail}
+
+
+def _create_campaign_coupon(camp, code, quota, purpose):
+    args = {"code": code, "discountPercent": camp["discountPercent"], "quotaLimit": int(quota), "validDays": camp["validDays"], "purpose": purpose}
+    if camp.get("plans"):
+        args["applicablePlans"] = camp["plans"]
+    res = call_remote_mcp_tool("luxvite_create_coupon", args, room="GROWTH")
+    return bool(res.get("ok")), str(res.get("error") or "")
+
+
+def dm_campaign_decided(apv, action):
+    """Putusan Keuangan atas usulan kampanye. Mode shared: kode bersama dibuat sekali saat disetujui."""
+    cid = ((apv.get("payload") or {}) if isinstance(apv.get("payload"), dict) else {}).get("campaignId")
+    cfg = load_dm_cs_config()
+    camp = (cfg.get("campaigns") or {}).get(cid)
+    if not camp or camp.get("status") != "MENUNGGU_KEUANGAN":
+        return
+    growth = (DEPT_SQUADS.get("GROWTH") or {}).get("manager") or {"id": 15, "name": "Aldo"}
+    if action != "approve":
+        camp["status"] = "DITOLAK"
+        save_dm_cs_config(cfg)
+        _safe_chat("GROWTH", growth, f"[KAMPANYE DITOLAK] '{camp['name']}' tidak disetujui Keuangan. Susun ulang bila perlu.")
+        return
+    if camp["codeMode"] == "shared":
+        ok, err = _create_campaign_coupon(camp, camp["codePrefix"], camp["sharedQuota"],
+                                          f"Kampanye DM {camp['name']}, kode bersama, Instagram DM, {_now_str('%Y-%m-%d')}")
+        if not ok:
+            camp["status"] = "GAGAL"
+            camp["error"] = err[:200]
+            save_dm_cs_config(cfg)
+            _safe_chat("GROWTH", growth, f"[KAMPANYE GAGAL] Kode bersama '{camp['codePrefix']}' ditolak luxvite.id: {err[:160]}")
+            return
+        camp["sharedCode"] = camp["codePrefix"]
+    now = time.time()
+    camp.update(status="AKTIF", startTs=now, endTs=now + camp["activeDays"] * 86400, approvedAt=_now_str("%Y-%m-%d %H:%M:%S"))
+    save_dm_cs_config(cfg)
+    _safe_chat("GROWTH", growth, f"[KAMPANYE AKTIF] '{camp['name']}': DM berisi '{camp['keyword']}' kini dibalas CS dengan kode diskon.")
+
+
+def _safe_chat(room, agent, text):
+    try:
+        post_room_chat(room, agent, text, kind="campaign")
+    except Exception:
+        pass
+
+
+def _apply_dm_campaign(cfg, dm):
+    """Bila DM memuat kata kunci kampanye aktif: catatan untuk CS (kode, atau alasan tidak dapat kode)."""
+    if dm.get("platform") != "instagram":
+        return ""
+    low = " " + re.sub(r"[^a-z0-9 _-]", " ", str(dm.get("text") or "").lower()) + " "
+    now = time.time()
+    camp = next((c for c in (cfg.get("campaigns") or {}).values()
+                 if c.get("status") == "AKTIF" and now < float(c.get("endTs") or 0) and f" {c.get('keyword')} " in low), None)
+    if not camp:
+        return ""
+    head = f"\n\nKAMPANYE '{camp['name']}' (pelanggan mengirim kata kunci '{camp['keyword']}'): "
+    hint = f" Arahan Growth: {camp['replyHint']}" if camp.get("replyHint") else ""
+    claims = camp.setdefault("claims", {})
+    rid = dm["recipientId"]
+    if rid in claims:
+        dm["couponCode"] = claims[rid]["code"]
+        return head + f"akun ini sudah pernah mendapat kode {claims[rid]['code']}. Ingatkan kode itu; jangan menjanjikan kode baru." + hint
+    if camp["codeMode"] == "per_user" and len(claims) >= camp["maxCodes"]:
+        return head + "kuota kampanye sudah habis. Sampaikan dengan ramah bahwa kode promo ini sudah habis." + hint
+    username = dm.get("fromName") or ""
+    if camp.get("requireFollow"):
+        try:
+            prof = hq_social.ig_user_profile(rid) or {}
+        except Exception:
+            prof = {}
+        username = prof.get("username") or username
+        if not prof.get("is_user_follow_business"):
+            return head + ("pelanggan belum follow (atau status follow tidak terbaca). Jangan beri kode; minta follow akun kita lalu kirim kata kunci "
+                           "itu lagi.") + hint
+    if camp["codeMode"] == "shared":
+        code = camp["sharedCode"]
+    else:
+        code = (camp["codePrefix"] + (_campaign_code_part(username) or _campaign_code_part(rid)[-6:]))[:20]
+        taken = {c.get("code") for c in claims.values()}
+        if code in taken:
+            code = (code[:14] + _campaign_code_part(rid)[-6:])[:20]
+        ok, err = _create_campaign_coupon(camp, code, camp["usesPerCode"],
+                                          f"Kampanye DM {camp['name']} untuk @{username or rid}, Instagram DM, {_now_str('%Y-%m-%d')}")
+        if not ok:
+            _safe_chat("GROWTH", (DEPT_SQUADS.get("GROWTH") or {}).get("manager") or {"id": 15, "name": "Aldo"},
+                       f"[KAMPANYE] Kode untuk @{username or 'pelanggan'} ditolak luxvite.id: {err[:160]}")
+            return head + f"kode belum bisa dibuat ({err[:120]}). Sampaikan bahwa kodenya sedang disiapkan tim; jangan mengarang kode." + hint
+    claims[rid] = {"code": code, "username": username, "ts": now}
+    dm["couponCode"] = code
+    uses = f"bisa dipakai {camp['usesPerCode']}x (boleh dibagi ke teman)" if camp["codeMode"] == "per_user" and camp["usesPerCode"] > 1 else (
+        "kode bersama" if camp["codeMode"] == "shared" else "sekali pakai")
+    return head + (f"WAJIB cantumkan kode {code}: diskon {camp['discountPercent']}%, berlaku {camp['validDays']} hari, {uses}. "
+                   "Jelaskan cara pakainya saat checkout.") + hint
+
+
 def save_dm_draft(spec, room="", agent_name=""):
     did = str(spec.get("dmId") or "").strip()
     body = str(spec.get("body") or "").strip()
@@ -12548,6 +12709,8 @@ def save_dm_draft(spec, room="", agent_name=""):
         return {"ok": False, "error": "body wajib berisi balasan lengkap (minimal 20 karakter)."}
     if len(body) > 900:
         return {"ok": False, "error": "body maksimal 900 karakter (batas DM Meta)."}
+    if dm.get("couponCode") and dm["couponCode"].upper() not in body.upper():
+        return {"ok": False, "error": f"body wajib memuat kode kupon {dm['couponCode']} persis seperti tertulis."}
     stamp = time.strftime("%Y%m%d-%H%M%S")
     rel_dir = f"content-queue/{stamp}-dm-{did}"
     os.makedirs(os.path.join(DATA_DIR, rel_dir), exist_ok=True)
@@ -12945,9 +13108,10 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
             output_files = extract_tag_payloads(reply, "OUTPUT_FILE")
             email_replies = extract_tag_payloads(reply, "EMAIL_REPLY")
             dm_replies = extract_tag_payloads(reply, "DM_REPLY")
+            dm_campaigns = extract_tag_payloads(reply, "DM_CAMPAIGN")
             # Pemeriksa tidak membuat hasil: tag produksi dari QA diabaikan agar satu tugas tidak menghasilkan berkas ganda.
             if who_label.endswith("(QA)"):
-                post_pkgs = theme_specs = reel_reqs = output_files = email_replies = dm_replies = []
+                post_pkgs = theme_specs = reel_reqs = output_files = email_replies = dm_replies = dm_campaigns = []
             production_done, production_failed = [], []
             for raw_reel in reel_reqs[:1]:
                 try:
@@ -12971,6 +13135,16 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                     executed_tools.append({"tool": "File Hasil", "source": "CONTENT", "summary": out_res["file"]})
                 else:
                     production_failed.append(f"- OUTPUT_FILE DITOLAK: {out_res.get('error')}. Perbaiki lalu kirim ulang tag OUTPUT_FILE.")
+            for raw_c in dm_campaigns[:1]:
+                try:
+                    c_res = propose_dm_campaign(json.loads(raw_c, strict=False), room=room, agent_id=agent_id, agent_name=who_label)
+                except (ValueError, TypeError) as c_err:
+                    c_res = {"ok": False, "error": f"JSON DM_CAMPAIGN tidak valid: {c_err}"}
+                if c_res.get("ok"):
+                    production_done.append(f"✅ Kampanye DM diajukan ke Keuangan: {c_res['detail']}")
+                    executed_tools.append({"tool": "Usulan Kampanye DM", "source": "GROWTH", "summary": c_res["campaignId"]})
+                else:
+                    production_failed.append(f"- DM_CAMPAIGN DITOLAK: {c_res.get('error')}. Perbaiki lalu kirim ulang tag DM_CAMPAIGN.")
             for raw_dm in dm_replies[:1]:
                 try:
                     dm_res = save_dm_draft(json.loads(raw_dm, strict=False), room=room, agent_name=who_label)
@@ -13017,8 +13191,8 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                     executed_tools.append({"tool": f"Draft Tema: {slug}", "source": "CONTENT", "summary": str(th_res.get("dir") or "")})
                 else:
                     production_failed.append(f"- THEME_DRAFT DITOLAK: {th_res.get('error')}. Perbaiki lalu kirim ulang tag THEME_DRAFT.")
-            if post_pkgs or theme_specs or reel_reqs or output_files or email_replies or dm_replies:
-                reply = strip_tag_blocks(reply, ("POST_PACKAGE", "THEME_DRAFT", "REEL_REQUEST", "OUTPUT_FILE", "EMAIL_REPLY", "DM_REPLY"))
+            if post_pkgs or theme_specs or reel_reqs or output_files or email_replies or dm_replies or dm_campaigns:
+                reply = strip_tag_blocks(reply, ("POST_PACKAGE", "THEME_DRAFT", "REEL_REQUEST", "OUTPUT_FILE", "EMAIL_REPLY", "DM_REPLY", "DM_CAMPAIGN"))
                 reply += "\n\n" + "\n".join(production_done + [x.lstrip("- ") for x in production_failed])
             retry_production = bool(production_failed) and step_idx < max_steps
 
@@ -14496,6 +14670,18 @@ def _approval_context(apv):
                 f"\n\nKONTEN YANG AKAN TERBIT DI {str(pl.get('platform') or '').upper()}:\nJudul: {it.get('title')}\nFormat: {it.get('format')} · "
                 f"{len(it.get('slides') or [])} slide · QA: {it.get('qa') or '-'} · kritik visual: {it.get('visualScore') or '-'} · jadwal: {it.get('postTime') or '-'}\n"
                 f"Dibuat: {it.get('agentName') or '-'}\nCaption:\n{str(it.get('caption') or '')[:900]}")
+    if apv.get("kind") == "DM_CAMPAIGN":
+        camp = (load_dm_cs_config().get("campaigns") or {}).get(pl.get("campaignId")) or {}
+        lines.append("\n\nUSULAN KAMPANYE DARI GROWTH:\n" + json.dumps({k: camp.get(k) for k in (
+            "keyword", "discountPercent", "validDays", "codeMode", "usesPerCode", "sharedQuota", "maxCodes", "requireFollow", "activeDays", "plans")},
+            ensure_ascii=False))
+        try:
+            rules = call_remote_mcp_tool("luxvite_get_coupon_rules", {}, room="FINANCE")
+            lines.append("\nBATAS KUPON LUXVITE.ID (ditetapkan CEO): " + str(rules.get("result") or rules.get("error"))[:900]
+                         + "\nSebagai Keuangan, cek persen diskon terhadap margin minimum dan sisa slot kupon aktif. Mode per_user memakai satu slot "
+                           "kupon aktif per akun; mode shared hanya satu slot.")
+        except Exception:
+            pass
     dept = str(apv.get("dept") or "").upper()
     team = [t for t in load_taskboard() if str(t.get("dept") or "").upper() == dept]
     if team:
@@ -14592,6 +14778,10 @@ def handle_autopilot_approval_action(approval_id, action):
 
     if not target_item:
         return {"ok": False, "error": "Usulan tidak ditemukan.", "autopilot": load_autopilot_config()}
+
+    if target_item.get("kind") == "DM_CAMPAIGN":
+        dm_campaign_decided(target_item, "approve" if action == "approve" else "dismiss")
+        return {"ok": True, "action": "approved" if action == "approve" else "dismissed", "autopilot": load_autopilot_config()}
 
     if action == "approve" and target_item.get("kind") in ("MCP_TOOL", "IMPORT_SKILL", "SAVE_SKILL", "SOCIAL_PUBLISH"):
         threading.Thread(target=_execute_approved_agent_action, args=(target_item,), daemon=True).start()
@@ -14971,6 +15161,10 @@ def _execute_single_department_project(item, idx=1, total=1):
             "4. Yang mengubah produksi, harga jual, atau mengeluarkan uang menunggu persetujuan kepala departemen (laporkan 'menunggu persetujuan'). Pengecualian: draf tema nonaktif lewat THEME_DRAFT, "
             "dan kupon oleh Growth dalam batas `luxvite_get_coupon_rules` (tulis tujuan & kanal di `purpose`). Finance mengusulkan batas kupon lewat `luxvite_set_coupon_limits` (menunggu persetujuan).\n"
             "5. Setelah tag hasil, tutup dengan ringkasan maksimal 6 baris: apa hasilnya, angka kunci, cara CEO memakainya."
+            + ("\n6. Kampanye DM kata kunci (mis. follow + DM kata kunci -> kode diskon) kamu rancang sendiri lewat "
+               '[[DM_CAMPAIGN:{"name","keyword","discountPercent","validDays","requireFollow":true|false,"codeMode":"per_user|shared",'
+               '"usesPerCode","sharedQuota","codePrefix","maxCodes","activeDays","replyHint"}]]. Pilih aturan yang paling masuk akal untuk tujuannya; '
+               "Keuangan yang memutuskan dan batas kupon luxvite.id tetap berlaku. Tag ini juga dihitung sebagai hasil." if dept == "GROWTH" else "")
         )
         p_prompt = f"TUGAS: {title}\n{instr}\n\nKerjakan sekarang dan simpan hasilnya."
         p_out, p_eng = run_agent_with_tool_loop(

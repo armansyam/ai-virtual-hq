@@ -13865,7 +13865,11 @@
         if (dmBox) dmBox.innerHTML = !dm.connected ? "Sambungkan Instagram &amp; Facebook dulu."
           : `${dm.enabled ? "🟢 Aktif" : "⚪ Nonaktif"} · menunggu dibalas: ${dm.waiting || 0} · terkirim hari ini: ${dm.sentToday || 0}`
             + (dm.lastPoll ? ` · cek terakhir ${escapeHtmlSafe(dm.lastPoll)}` : "")
-            + (dm.lastError ? `<div class="text-amber-300">${escapeHtmlSafe(dm.lastError)}</div>` : "");
+            + (dm.lastError ? `<div class="text-amber-300">${escapeHtmlSafe(dm.lastError)}</div>` : "")
+            + ((dm.campaigns || []).length ? `<div class="mt-1 text-slate-300">Kampanye DM (disusun Growth, diputuskan Keuangan):</div>` + dm.campaigns.map(c =>
+                `<div>· <b>${escapeHtmlSafe(c.name || "")}</b> — kata kunci "${escapeHtmlSafe(c.keyword || "")}", diskon ${c.discountPercent}%, `
+                + (c.codeMode === "shared" ? "kode bersama" : `kode per akun ${c.usesPerCode}x pakai`) + `, ${c.claimed}/${c.maxCodes} terklaim`
+                + `${c.requireFollow ? ", wajib follow" : ""} · <span class="text-sky-300">${escapeHtmlSafe(c.status || "")}</span></div>`).join("") : "");
         const box = document.getElementById("email-cs-status");
         if (box) box.innerHTML = !st.configured ? "Belum tersambung."
           : `${st.enabled ? "🟢 Aktif" : "⚪ Nonaktif"} · menunggu dibalas: ${st.waiting} · terkirim hari ini: ${st.sentToday}/${st.dailyLimit}`

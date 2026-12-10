@@ -470,3 +470,9 @@ def dm_send(platform, recipient_id, text):
         "recipient": json.dumps({"id": str(recipient_id)}), "message": json.dumps({"text": str(text)[:DM_TEXT_MAX]}),
         "messaging_type": "RESPONSE", "access_token": m["pageToken"],
     })
+
+
+def ig_user_profile(igsid):
+    """Profil pengirim DM Instagram, termasuk apakah ia mengikuti akun bisnis kita (butuh instagram_manage_messages)."""
+    m = load_config().get("meta") or {}
+    return _g("GET", str(igsid), {"fields": "username,name,is_user_follow_business", "access_token": m["pageToken"]})
