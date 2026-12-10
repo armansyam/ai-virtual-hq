@@ -1536,5 +1536,15 @@ class ManagerApprovesInsteadOfCeo(unittest.TestCase):
             self.assertTrue(phrase in src, phrase)
 
 
+class TimeoutsFitMeasuredLatency(unittest.TestCase):
+    """10 Des 2026: mac-hermes (9router) berhasil dalam 108-155 dtk untuk prompt staf; Claude Haiku lokal 32 dtk untuk tugas kecil."""
+
+    def test_router_waits_long_enough(self):
+        self.assertGreaterEqual(server.LIVE_LLM_TIMEOUT_SEC, 200)
+
+    def test_local_claude_fallback_waits_long_enough(self):
+        self.assertGreaterEqual(server.LOCAL_CLAUDE_CLI_TIMEOUT_SEC, 100)
+
+
 if __name__ == "__main__":
     unittest.main()

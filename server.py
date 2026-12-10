@@ -2601,6 +2601,9 @@ def submit_claude_oauth_code(raw_code):
         return {"ok": False, "error": f"Gagal mengirim kode ke Claude CLI: {str(e)}"}
 
 
+LOCAL_CLAUDE_CLI_TIMEOUT_SEC = 120  # cadangan staf (Claude Haiku lokal): 32 dtk untuk tugas kecil, prompt staf lebih panjang
+
+
 def call_local_claude_cli(model_display_or_id, system_prompt, history_messages, latest_prompt, attachments=None, live_mcp_ctx=None, session_key="", room="", agent_name=""):
     """Menjalankan prompt langsung melalui sesi lokal Claude Code CLI (`claude -p`) dengan JSON usage + --resume session reuse."""
     claude_bin = find_claude_cli_bin()
@@ -2676,7 +2679,7 @@ def call_local_claude_cli(model_display_or_id, system_prompt, history_messages, 
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=50,
+            timeout=LOCAL_CLAUDE_CLI_TIMEOUT_SEC,
             cwd=BASE_DIR,
             env=env,
         )
@@ -7694,7 +7697,7 @@ def call_live_llm(endpoint_url, api_key, model_id, system_prompt, history_messag
             raise
 
 
-LIVE_LLM_TIMEOUT_SEC = 90  # model gratis di router lambat untuk prompt panjang (katalog alat + memori)
+LIVE_LLM_TIMEOUT_SEC = 240  # endpoint custom (9router): diukur 10 Des 2026, prompt staf selesai 108-155 dtk lewat combo mac-hermes
 
 
 def _call_live_llm_once(req, payload, url, api_key, model_id, room, agent_name):
