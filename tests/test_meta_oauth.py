@@ -162,5 +162,18 @@ class Callback(unittest.TestCase):
         self.assertNotIn("<b>Izin kurang", page)
 
 
+class LogRedaction(unittest.TestCase):
+    def test_login_code_and_state_are_hidden_from_access_log(self):
+        line = '"GET /oauth/meta/callback?code=AQJ3secret&state=abc123 HTTP/1.1" 200 -'
+        out = server._redact_log_line(line)
+        self.assertNotIn("AQJ3secret", out)
+        self.assertNotIn("abc123", out)
+        self.assertIn("/oauth/meta/callback", out)
+
+    def test_other_requests_are_logged_unchanged(self):
+        line = '"GET /api/world-state?chatVersion=7544 HTTP/1.1" 200 -'
+        self.assertEqual(server._redact_log_line(line), line)
+
+
 if __name__ == "__main__":
     unittest.main()

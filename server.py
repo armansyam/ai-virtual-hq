@@ -6086,6 +6086,13 @@ _meta_oauth_states = {}  # state → {"exp", "returnTo"}; sekali pakai, hanya di
 _meta_oauth_lock = threading.Lock()
 
 
+def _redact_log_line(text):
+    """Kode login dan state dari Facebook tidak ikut tercatat di log akses."""
+    if META_OAUTH_PATH not in text:
+        return text
+    return re.sub(r"\b(code|state)=[^&\s\"]+", r"\1=[disembunyikan]", text)
+
+
 def meta_oauth_redirect_uri():
     base = social_media_base()
     return (base.rstrip("/") + META_OAUTH_PATH) if base else ""
@@ -8776,6 +8783,9 @@ def execute_department_work_engine(task_type, body=None):
 
 
 class LuxviteHQHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        super().log_message("%s", _redact_log_line(format % args))
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
