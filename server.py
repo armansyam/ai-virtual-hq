@@ -5571,7 +5571,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
             if _dept_cat == "SOCIAL":
                 soc += ("Terbitkan konten antrean yang sudah lulus pemeriksaan Senna: "
                         "[[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id antrean\",\"platform\":\"instagram|facebook|threads\"}]] "
-                        "(posting pertama per platform menunggu ACC CEO; ada batas harian).")
+                        "(posting pertama per platform diputuskan kepala departemen Social; ada batas harian).")
             lines.append(soc)
         else:
             lines.append("\nMEDIA SOSIAL: akun Meta belum tersambung di Pengaturan, jadi statistik/kompetitor/posting belum tersedia; jangan mengarang angka. "
@@ -6038,7 +6038,7 @@ def social_live_status_line():
     line = "\nSTATUS MEDIA SOSIAL (live dari Pengaturan, mengalahkan catatan lama di memori): " + "; ".join(parts) + "."
     if any(st[p]["connected"] for p in st):
         line += (" Posting lewat alat publish oleh tim Social (konten Siap posting yang lulus QA Senna); posting pertama tiap platform "
-                 "menunggu ACC CEO, sesudahnya otomatis dengan batas harian. Statistik, komentar, kompetitor, dan hashtag dibaca tim Social, Themes, dan Growth.")
+                 "diputuskan Senna (kepala Social), sesudahnya otomatis dengan batas harian. Statistik, komentar, kompetitor, dan hashtag dibaca tim Social, Themes, dan Growth.")
     return line
 
 
@@ -6151,7 +6151,7 @@ def social_tool(action, args, agent_id, agent_name, room):
                     "SOCIAL_PUBLISH", f"Posting pertama {platform}: {str(item.get('title') or '')[:70]}",
                     f"{agent_name} ingin menerbitkan konten pertama ke {platform}. Setelah disetujui, posting berikutnya di {platform} berjalan otomatis "
                     f"(batas {cfg.get('dailyLimit')}/hari).", {"queueId": qid, "platform": platform}, room=room, agent_id=agent_id, agent_name=agent_name)
-                return True, f"Posting pertama di {platform} menunggu ACC CEO. Laporkan statusnya sebagai menunggu ACC, bukan sudah tayang."
+                return True, f"Posting pertama di {platform} menunggu persetujuan kepala departemen. Laporkan statusnya sebagai menunggu persetujuan, bukan sudah tayang."
             res = execute_social_publish(qid, platform)
             return (True, f"Terbit di {platform}: {res.get('permalink') or res.get('id')}") if res.get("ok") else (False, res.get("error"))
         if not st["instagram"]["connected"]:
@@ -6395,8 +6395,8 @@ def ensure_draft_theme_review_task(sync):
                             "SIAP AKTIF (lolos audit, lengkap, layak jual), PERLU PERBAIKAN (sebut masalahnya), atau PENSIUN "
                             "(duplikat/lemah, sebut alasannya). Tanyakan Cleo bila ragu soal daya jualnya untuk konten. Tulis tabel vonis "
                             f"ke vault {DRAFT_THEME_NOTE_REL} (tautkan [[DEPT-THEMES]]). Hasil akhir = daftar usulan untuk CEO: tema mana "
-                            "yang diaktifkan dan mana yang dipensiunkan. Mengaktifkan atau menghapus di produksi adalah keputusan CEO, "
-                            "jadi akhiri dengan meminta keputusan itu; jangan mengubah produksi sendiri."),
+                            "yang diaktifkan dan mana yang dipensiunkan. Mengaktifkan atau menghapus di produksi diputuskan Bima sebagai kepala departemen "
+                            "lewat antrean persetujuan; jangan mengubah produksi tanpa persetujuan itu."),
             "artifactFile": DRAFT_THEME_NOTE_REL, "updatedAt": now_str,
         }
         save_taskboard([task] + tb)
@@ -9554,7 +9554,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 "(omzet, OPEX, diskon, kupon & potongan mitra aktif), lalu hitung batas kupon yang aman: margin bersih tiap paket setelah potongan "
                 "terbesar (kupon ATAU potongan mitra, tidak pernah digabung), fee gateway, dan PPh 0,5% tidak boleh membuat bisnis rugi, dan potongan "
                 "kupon publik tidak boleh lebih menarik dari potongan mitra sampai mitra merasa dirugikan. Usulkan lewat luxvite_set_coupon_limits "
-                "dengan reason berisi angka dasar perhitungan; usulan itu menunggu ACC CEO. Jangan melewati batas keras CEO."
+                "dengan reason berisi angka dasar perhitungan; usulan itu diputuskan kepala departemen. Jangan melewati batas keras CEO."
                 + (f" Catatan CEO: {note}" if note else ""),
                 "ask_finance_coupon_limits",
             )
@@ -10334,7 +10334,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 "ATURAN WAJIB & MEMORI OBSIDIAN:\n"
                 "- Patuhi catatan `OBSIDIAN MEMORY` (`[[00-INDEX]]` & `[[DEPT-...]]`) di bawah sebagai Single Source of Truth agar bebas halusinasi. "
                 "Memori ini bekerja di belakang layar seperti ingatan pegawai: dalam jawaban chat JANGAN menyebut Obsidian, wikilink `[[...]]`, atau nama file memori.\n"
-                "- AKSES TOOL: Gunakan tool baca (get/list/search/check/read/audit) di Katalog Tool via [[TOOL_CALL:...]] / [[LOAD_SKILL:...]] secara mandiri untuk mendapat data nyata. Tool yang mengubah sistem produksi, serta simpan/impor skill, tidak langsung berjalan: masuk antrean ACC CEO, jadi laporkan sebagai 'menunggu ACC', bukan selesai.\n"
+                "- AKSES TOOL: Gunakan tool baca (get/list/search/check/read/audit) di Katalog Tool via [[TOOL_CALL:...]] / [[LOAD_SKILL:...]] secara mandiri untuk mendapat data nyata. Tool yang mengubah sistem produksi, serta simpan/impor skill, tidak langsung berjalan: masuk antrean persetujuan kepala departemen, jadi laporkan sebagai 'menunggu persetujuan', bukan selesai.\n"
                 "- Jawab pertanyaan atau instruksi CEO secara 100% langsung, cerdas, spesifik, berbasis data real-time MCP di bawah (jika tersedia), dan sesuai peranmu.\n"
                 "- Singkat dan langsung: inti jawaban di kalimat pertama, paling panjang sekitar 120 kata kecuali CEO meminta dokumen atau rincian.\n"
                 "- " + CHAT_APPROVAL_RULE + "\n"
@@ -10407,7 +10407,7 @@ def _queue_agent_action_for_ceo_approval(kind, title, detail, payload, room="", 
         "agentName": agent_name or "Tim AI",
         "agentRole": "Permintaan aksi agen",
         "detail": detail[:600],
-        "reason": "Aksi agen yang mengubah sistem atau memasang skill baru wajib ACC CEO.",
+        "reason": "Aksi agen yang mengubah sistem atau memasang skill baru diputuskan kepala departemen.",
         "status": "PENDING",
         "kind": kind,
         "payload": payload,
@@ -10422,7 +10422,8 @@ def _queue_agent_action_for_ceo_approval(kind, title, detail, payload, room="", 
         notify_telegram_approval_proposal(apv)
     except Exception as tg_err:
         print(f"[approval] Telegram notify gagal untuk {apv['id']}: {tg_err}", flush=True)
-    bump_world_chat_version(toast_msg=f"📋 {apv['agentName']} meminta ACC CEO: {apv['title'][:70]}")
+    bump_world_chat_version(toast_msg=f"📋 {apv['agentName']} meminta persetujuan kepala departemen: {apv['title'][:70]}")
+    schedule_manager_approvals()
     return apv["id"]
 
 
@@ -10461,7 +10462,7 @@ def _execute_approved_agent_action(item):
             f"```json\n{json.dumps(res, ensure_ascii=False, indent=2)[:6000]}\n```\n"
         )
     bump_world_chat_version(
-        toast_msg=(f"✅ Aksi ACC CEO berhasil: {item.get('title', '')[:60]}" if res.get("ok") else f"⚠️ Aksi ACC CEO gagal: {str(res.get('error') or '')[:80]}"),
+        toast_msg=(f"✅ Aksi yang disetujui berhasil: {item.get('title', '')[:60]}" if res.get("ok") else f"⚠️ Aksi yang disetujui gagal: {str(res.get('error') or '')[:80]}"),
     )
     return res
 
@@ -12535,7 +12536,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                         agent_name=agent_name,
                     )
                     executed_tools.append({"tool": f"Buat Skill (menunggu ACC): {sv_name}", "source": "SKILL", "summary": apv_id})
-                    tool_results_lines.append(f"- SKILL '{sv_name}' BELUM TERSIMPAN: menunggu ACC CEO (antrean {apv_id}). Jangan laporkan skill ini sudah aktif.")
+                    tool_results_lines.append(f"- SKILL '{sv_name}' BELUM TERSIMPAN: menunggu persetujuan kepala departemen (antrean {apv_id}). Jangan laporkan skill ini sudah aktif.")
                 except Exception as sve:
                     tool_results_lines.append(f"- Parse error SAVE_SKILL: {sve}")
 
@@ -12556,7 +12557,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                         agent_name=agent_name,
                     )
                     executed_tools.append({"tool": f"Import Skill (menunggu ACC): {im_url[:40]}", "source": "SKILL", "summary": apv_id})
-                    tool_results_lines.append(f"- IMPORT SKILL BELUM DIJALANKAN: menunggu ACC CEO (antrean {apv_id}). Jangan laporkan skill ini sudah terpasang.")
+                    tool_results_lines.append(f"- IMPORT SKILL BELUM DIJALANKAN: menunggu persetujuan kepala departemen (antrean {apv_id}). Jangan laporkan skill ini sudah terpasang.")
                 except Exception as ime:
                     tool_results_lines.append(f"- Parse error IMPORT_SKILL_URL: {ime}")
 
@@ -12678,7 +12679,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                         )
                         executed_tools.append({"tool": f"{tname} (menunggu ACC)", "source": "REMOTE_MCP", "summary": apv_id})
                         tool_results_lines.append(
-                            f"- TOOL `{tname}` BELUM DIJALANKAN: tool ini mengubah sistem produksi dan menunggu ACC CEO (antrean {apv_id}) "
+                            f"- TOOL `{tname}` BELUM DIJALANKAN: tool ini mengubah sistem produksi dan menunggu persetujuan kepala departemen (antrean {apv_id}) "
                             f"dengan argumen persis {args_preview}. Laporkan statusnya sebagai menunggu persetujuan, bukan selesai, dan kutip argumen ini apa adanya."
                         )
                         continue
@@ -13131,7 +13132,7 @@ def _default_autopilot_config():
         "gmAgentId": 10,
         "gmAgentName": "👑 Raka",
         "gmAgentRole": "General Manager / COO",
-        "focusAreas": "Pantau kesehatan operasional & bisnis, selesaikan tugas PENDING internal, dan siapkan draf kerja rutin harian. Dept Themes boleh mendorong tema baru ke List Draft server; aksi produksi live di luar Draft wajib ACC CEO.",
+        "focusAreas": "Pantau kesehatan operasional & bisnis, selesaikan tugas PENDING internal, dan siapkan draf kerja rutin harian. Dept Themes boleh mendorong tema baru ke List Draft server; aksi produksi live di luar Draft wajib persetujuan kepala departemen.",
         # Real Office Clock & Schedule (Working Hours / Lunch Break / After-Hours Rest)
         "officeTimezone": "SERVER_LOCAL",
         "officeScheduleEnabled": True,
@@ -13661,7 +13662,7 @@ def run_gm_autopilot_cycle(manual=False):
             '  "taskTitle": "Judul tugas konkret jika CREATE_AND_EXECUTE atau PROPOSE_CEO_APPROVAL",\n'
             '  "taskDetail": "Instruksi kerja detail dan faktual untuk dieksekusi",\n'
             '  "riskLevel": "INTERNAL_SAFE" | "NEEDS_CEO_APPROVAL",\n'
-            '  "approvalReason": "Alasan singkat jika butuh ACC CEO"\n'
+            '  "approvalReason": "Alasan singkat jika butuh persetujuan kepala departemen"\n'
             "}"
         )
 
@@ -13733,7 +13734,8 @@ def run_gm_autopilot_cycle(manual=False):
             apvs.insert(0, approval_item)
             cur["pendingApprovals"] = apvs[:20]
             _save_autopilot_config_unlocked(cur)
-        bump_world_chat_version(toast_msg=f"📋 {gm_name} mengusulkan 1 keputusan yang butuh ACC CEO: {approval_item['title']}")
+        bump_world_chat_version(toast_msg=f"📋 {gm_name} mengusulkan 1 keputusan untuk diputuskan kepala departemen: {approval_item['title']}")
+        schedule_manager_approvals()
         try:
             notify_telegram_approval_proposal(approval_item)
         except Exception as tg_err:
@@ -13892,6 +13894,91 @@ def trigger_gm_autopilot_async(manual=True):
     return {"ok": True, "started": True, "message": "Patroli GM dimulai di latar belakang — pantau status ⚡ Kerja di 3D!", "autopilot": cfg}
 
 
+# Persetujuan oleh kepala departemen: CEO tidak lagi menjadi gerbang. Setiap usulan di pendingApprovals (aksi produksi, skill,
+# posting pertama, usulan Raka, tindak lanjut rapat) diputuskan kepala departemennya; bila yang mengusulkan kepala departemen itu
+# sendiri, Raka yang memutuskan. Model tidak bisa dihubungi = usulan tetap menunggu dan dicoba lagi di putaran berikutnya.
+APPROVAL_HISTORY_MAX = 40
+_MANAGER_APPROVAL_LOCK = threading.Lock()
+
+
+def pick_approval_reviewer(apv):
+    dept = str(apv.get("dept") or "ADMIN").upper()
+    try:
+        requester = int(apv.get("agentId"))
+    except (TypeError, ValueError):
+        requester = None
+    mgr = (DEPT_SQUADS.get(dept) or {}).get("manager")
+    gm = _team_member(hq_team.GM_ID) or {"id": hq_team.GM_ID, "name": "Raka", "role": "General Manager", "room": "ADMIN"}
+    if mgr and mgr.get("id") != requester:
+        return mgr
+    if gm.get("id") != requester:
+        return gm
+    return (DEPT_SQUADS.get("ADMIN") or {}).get("manager") or gm
+
+
+def _manager_decide(apv, reviewer):
+    sys_p = (
+        f"Kamu {reviewer['name']}, {reviewer.get('role', 'kepala departemen')} di Luxvite. CEO menyerahkan persetujuan kepada kepala departemen; "
+        "CEO hanya memberi masukan. Putuskan usulan aksi di bawah.\n"
+        "SETUJUI bila sesuai tugas tim, datanya nyata, sasarannya benar, dan tidak melanggar batas keras di CATATAN-CEO.\n"
+        "TOLAK bila ragu, angkanya belum dicek, bisa merugikan klien/keuangan, salah sasaran, atau melanggar batas CEO.\n"
+        'Jawab HANYA JSON: {"decision":"APPROVE|REJECT","reason":"1-2 kalimat"}'
+    )
+    payload = json.dumps(apv.get("payload") or {}, ensure_ascii=False)[:1500]
+    prompt = (f"USULAN: {apv.get('title')}\nJENIS: {apv.get('kind') or 'TUGAS'}\nDEPARTEMEN: {apv.get('dept')}\nPENGUSUL: {apv.get('agentName')}\n"
+              f"ALASAN BUTUH PERSETUJUAN: {apv.get('reason') or '-'}\nDETAIL:\n{str(apv.get('detail') or '')[:1500]}\nDATA AKSI: {payload}")
+    mid, ep, key = _resolve_agent_model_creds(reviewer["id"])
+    raw, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], prompt, agent_id=reviewer["id"], room=str(apv.get("dept") or "ADMIN"),
+                                   agent_name=f"{reviewer['name']} (Persetujuan)")
+    d = _extract_json_block(raw) or {}
+    decision = str(d.get("decision") or "").strip().upper()
+    if decision not in ("APPROVE", "REJECT"):
+        return None, ""
+    return decision, str(d.get("reason") or "").strip()[:400]
+
+
+def run_manager_approvals(limit=5):
+    """Satu putaran: kepala departemen memutuskan usulan yang menunggu, satu per satu."""
+    if not _MANAGER_APPROVAL_LOCK.acquire(blocking=False):
+        return 0
+    done = 0
+    try:
+        for apv in list(load_autopilot_config().get("pendingApprovals") or [])[:limit]:
+            if _office_paused():
+                break
+            reviewer = pick_approval_reviewer(apv)
+            try:
+                decision, reason = _manager_decide(apv, reviewer)
+            except Exception as e:
+                print(f"[persetujuan] {reviewer['name']} tidak bisa dihubungi untuk '{str(apv.get('title'))[:50]}': {e!r}", flush=True)
+                continue
+            if not decision:
+                continue
+            res = handle_autopilot_approval_action(apv.get("id"), "approve" if decision == "APPROVE" else "dismiss")
+            if not res.get("ok"):
+                continue
+            done += 1
+            entry = {"id": apv.get("id"), "title": apv.get("title"), "dept": apv.get("dept"), "kind": apv.get("kind") or "TUGAS",
+                     "requester": apv.get("agentName"), "reviewer": reviewer["name"], "decision": decision, "reason": reason,
+                     "at": _now_str("%Y-%m-%d %H:%M:%S")}
+            with AUTOPILOT_LOCK:
+                cfg = load_autopilot_config()
+                cfg["approvalHistory"] = ([entry] + list(cfg.get("approvalHistory") or []))[:APPROVAL_HISTORY_MAX]
+                _save_autopilot_config_unlocked(cfg)
+            label = "DISETUJUI" if decision == "APPROVE" else "DITOLAK"
+            try:
+                post_room_chat(str(apv.get("dept") or "ADMIN"), reviewer, f"[{label}] '{str(apv.get('title'))[:80]}': {reason}", kind="approval")
+            except Exception:
+                pass
+    finally:
+        _MANAGER_APPROVAL_LOCK.release()
+    return done
+
+
+def schedule_manager_approvals():
+    threading.Thread(target=run_manager_approvals, daemon=True).start()
+
+
 def handle_autopilot_approval_action(approval_id, action):
     target_item = None
     with AUTOPILOT_LOCK:
@@ -13915,7 +14002,7 @@ def handle_autopilot_approval_action(approval_id, action):
     if not target_item:
         return {"ok": False, "error": "Usulan tidak ditemukan.", "autopilot": load_autopilot_config()}
 
-    if action == "approve" and target_item.get("kind") in ("MCP_TOOL", "IMPORT_SKILL", "SAVE_SKILL"):
+    if action == "approve" and target_item.get("kind") in ("MCP_TOOL", "IMPORT_SKILL", "SAVE_SKILL", "SOCIAL_PUBLISH"):
         threading.Thread(target=_execute_approved_agent_action, args=(target_item,), daemon=True).start()
         return {"ok": True, "action": "approved", "autopilot": load_autopilot_config()}
 
@@ -13928,12 +14015,12 @@ def handle_autopilot_approval_action(approval_id, action):
             if dept in DEPT_SQUADS:
                 _execute_single_department_project({
                     "id": f"task_acc_{int(time.time() * 1000)}",
-                    "title": target_item.get("title", "Tugas ACC CEO"),
+                    "title": target_item.get("title", "Tugas yang disetujui"),
                     "dept": dept,
                     "agentId": aid,
                     "agentName": aname,
                     "agentRole": arole,
-                    "instruction": f"[ACC CEO] {target_item.get('title', '')} — {target_item.get('detail', '')}",
+                    "instruction": f"[DISETUJUI] {target_item.get('title', '')} — {target_item.get('detail', '')}",
                 }, 1, 1)
                 return
             mid, ep, key = _resolve_agent_model_creds(aid)
@@ -13941,7 +14028,7 @@ def handle_autopilot_approval_action(approval_id, action):
             bump_world_chat_version(toast_msg=f"✅ CEO menyetujui usulan GM — {aname} sedang mengeksekusi: {target_item.get('title', '')[:80]}")
             try:
                 execute_department_work_engine("execute_custom_directive", {
-                    "directive": f"[ACC CEO dari Usulan GM] {target_item.get('title', '')} — {target_item.get('detail', '')}",
+                    "directive": f"[DISETUJUI dari Usulan GM] {target_item.get('title', '')} — {target_item.get('detail', '')}",
                     "scope": dept,
                     "agentId": aid,
                     "agentName": aname,
@@ -14072,10 +14159,10 @@ def gm_triage_task(item, dept, pic, checker, reason, p_out="", c_out=""):
     members = [m for m in members if m]
     gm = _team_member(10) or {"id": 10, "name": "Raka", "role": "General Manager", "room": "ADMIN"}
     sys_p = (
-        "Kamu Raka, General Manager Luxvite. Sebuah tugas tim bermasalah. Putuskan sendiri bersama tim; CEO hanya dilibatkan untuk keputusan "
-        "uang/harga, aksi ke akun atau layanan luar, perubahan produksi, hukum, atau data pribadi klien. Masalah isi, kualitas, data kurang, atau salah paham "
-        "diselesaikan tim. Jawab HANYA JSON: {\"decision\":\"RETRY|REASSIGN|ESCALATE|DROP\",\"assignTo\":\"nama anggota tim (untuk REASSIGN)\","
-        "\"instruction\":\"arahan konkret untuk percobaan berikutnya atau hal yang harus diputuskan CEO\",\"note\":\"1-2 kalimat untuk tim\"}"
+        "Kamu Raka, General Manager Luxvite. Sebuah tugas tim bermasalah. Putuskan sendiri bersama tim; CEO hanya memberi masukan, semua keputusan "
+        "diambil tim. ESCALATE hanya bila terhambat akses yang tidak dimiliki tim (akses repo/VPS/akun, kredensial); masalah isi, kualitas, data kurang, "
+        "atau salah paham diselesaikan tim. Jawab HANYA JSON: {\"decision\":\"RETRY|REASSIGN|ESCALATE|DROP\",\"assignTo\":\"nama anggota tim (untuk REASSIGN)\","
+        "\"instruction\":\"arahan konkret untuk percobaan berikutnya atau akses yang dibutuhkan\",\"note\":\"1-2 kalimat untuk tim\"}"
     )
     prompt = (
         f"TUGAS: {item.get('title')}\nDEPARTEMEN: {dept}\nMASALAH: {reason}\nPIC: {pic.get('name')} · PEMERIKSA: {checker.get('name')}\n"
@@ -14109,7 +14196,7 @@ def gm_triage_task(item, dept, pic, checker, reason, p_out="", c_out=""):
                       detail=f"Dialihkan Raka ke {target['name']}: {note}")
         note = f"@{target['name']} tolong ambil alih. {note}"
     elif decision == "ESCALATE":
-        fields.update(status="BUTUH_CEO", detail=f"Raka: perlu keputusan CEO. {instruction or note}")
+        fields.update(status="BUTUH_CEO", detail=f"Raka: terhambat akses. {instruction or note}")
     elif decision == "DROP":
         fields.update(status="GAGAL", detail=f"Dihentikan Raka: {note}")
     else:
@@ -14181,8 +14268,8 @@ def _execute_single_department_project(item, idx=1, total=1):
             "2. Ambil data nyata lewat [[TOOL_CALL:...]] dan minta semuanya sekaligus (maksimal 3 putaran). Angka tidak boleh dari ingatan.\n"
             "3. Data yang tidak bisa dibaca tool ditulis 'belum terverifikasi' di satu bagian tersendiri, lalu tetap selesaikan hasilnya. "
             "Jangan mengarang, jangan berhenti karena satu tool gagal.\n"
-            "4. Yang mengubah produksi, harga jual, atau mengeluarkan uang menunggu ACC CEO (laporkan 'menunggu ACC'). Pengecualian: draf tema nonaktif lewat THEME_DRAFT, "
-            "dan kupon oleh Growth dalam batas `luxvite_get_coupon_rules` (tulis tujuan & kanal di `purpose`). Finance mengusulkan batas kupon lewat `luxvite_set_coupon_limits` (menunggu ACC).\n"
+            "4. Yang mengubah produksi, harga jual, atau mengeluarkan uang menunggu persetujuan kepala departemen (laporkan 'menunggu persetujuan'). Pengecualian: draf tema nonaktif lewat THEME_DRAFT, "
+            "dan kupon oleh Growth dalam batas `luxvite_get_coupon_rules` (tulis tujuan & kanal di `purpose`). Finance mengusulkan batas kupon lewat `luxvite_set_coupon_limits` (menunggu persetujuan).\n"
             "5. Setelah tag hasil, tutup dengan ringkasan maksimal 6 baris: apa hasilnya, angka kunci, cara CEO memakainya."
         )
         p_prompt = f"TUGAS: {title}\n{instr}\n\nKerjakan sekarang dan simpan hasilnya."
@@ -14231,7 +14318,8 @@ def _execute_single_department_project(item, idx=1, total=1):
                 "PUTUSAN (tulis tepat satu tag):\n"
                 "[[GATE:PASS]] hasil tersimpan, bisa langsung dipakai CEO, angka cocok dengan data live, tidak ada karangan. Kekurangan kecil ditulis sebagai catatan, bukan alasan menahan.\n"
                 "[[GATE:REVISI]] ada kesalahan nyata yang BISA diperbaiki PIC sendiri dengan tool yang ada. Sebut maksimal 3 perbaikan spesifik.\n"
-                "[[GATE:BUTUH_CEO]] inti tugas tidak bisa selesai karena perlu keputusan, akses, atau data dari CEO/developer. Sebut maksimal 3 hal yang dibutuhkan.\n"
+                "[[GATE:BUTUH_CEO]] HANYA bila inti tugas terhambat akses yang tidak dimiliki tim (akses repo/VPS/akun, kredensial) sehingga tidak bisa dikerjakan dengan tool apa pun. Sebut aksesnya.\n"
+                "Keputusan isi, prioritas, dan persetujuan adalah wewenangmu sebagai pemeriksa: putuskan sendiri dengan PASS atau REVISI, jangan dilempar ke CEO.\n"
                 "DILARANG memberi REVISI karena data yang memang tidak disediakan tool, atau karena PIC jujur menulis 'belum terverifikasi'.\n"
                 "Jawab maksimal 12 baris: putusan, alasan, perbaikan/kebutuhan."
                 + (
@@ -14286,11 +14374,11 @@ def _execute_single_department_project(item, idx=1, total=1):
                        instruction=f"{base_instr}\n\n[REVISI {rev_round + 1}] Perbaiki hanya kekurangan berikut lalu SIMPAN ULANG hasil lengkapnya. Laporan sebelumnya: {rel_file}\n{c_out[:1800]}")
         else:
             tri = None if item.get("triaged") else gm_triage_task(
-                item, dept, pic, checker, "pemeriksa minta keputusan CEO" if verdict == "BUTUH_CEO" else fail_reason, p_out, c_out)
+                item, dept, pic, checker, "pemeriksa: terhambat akses" if verdict == "BUTUH_CEO" else fail_reason, p_out, c_out)
             if tri:
                 _save_task(artifactFile=rel_file, **tri)
             else:
-                _save_task(status=verdict, artifactFile=rel_file, detail=f"{'Butuh keputusan/akses CEO' if verdict == 'BUTUH_CEO' else fail_reason.capitalize()}: {c_out[:420]}")
+                _save_task(status=verdict, artifactFile=rel_file, detail=f"{'Terhambat akses' if verdict == 'BUTUH_CEO' else fail_reason.capitalize()}: {c_out[:420]}")
         # Memori jangka panjang hanya menyimpan pekerjaan yang lulus; kegagalan cukup di papan tugas dan catatan kinerja.
         if verdict == "PASS":
             record_decision_to_obsidian_vault(
@@ -14309,7 +14397,7 @@ def _execute_single_department_project(item, idx=1, total=1):
         if not will_revise:
             try:
                 post_room_chat(dept, pic, f"Hasil '{title[:80]}' untuk diperiksa @{checker['name']}:\n{p_out[:900]}\n\n(Laporan: {rel_file})", kind="handover")
-                head = {"PASS": "Lulus. ", "BUTUH_CEO": "Perlu keputusan CEO. "}.get(verdict, f"Belum lulus: {pic['name']} {fail_reason}. ")
+                head = {"PASS": "Lulus. ", "BUTUH_CEO": "Terhambat akses. "}.get(verdict, f"Belum lulus: {pic['name']} {fail_reason}. ")
                 post_room_chat(dept, checker, f"{head}'{title[:80]}' (Laporan: {rel_file})\n{c_out[:900]}",
                                kind={"PASS": "review_pass", "BUTUH_CEO": "review_ceo"}.get(verdict, "review"))
             except Exception as rc_err:
@@ -14319,11 +14407,11 @@ def _execute_single_department_project(item, idx=1, total=1):
             "walkMsg": f"📄 {pic['name']} menyerahkan '{title[:44]}' ke {checker['name']} → {verdict}",
             "fromBubble": (f"📄 \"{checker['name']}, hasil '{title[:34]}' belum tersimpan.\"" if no_evidence
                            else f"📄 \"{checker['name']}, hasil '{title[:34]}' sudah tersimpan.\""),
-            "toBubble": {"PASS": "✅ \"Lulus. Siap dipakai CEO.\"", "BUTUH_CEO": "🙋 \"Bagian ini perlu keputusan CEO.\""}.get(verdict, "↺ \"Perbaiki sesuai catatan saya.\""),
+            "toBubble": {"PASS": "✅ \"Lulus. Siap dipakai CEO.\"", "BUTUH_CEO": "🔒 \"Bagian ini terhambat akses.\""}.get(verdict, "↺ \"Perbaiki sesuai catatan saya.\""),
             "artifactFile": rel_file,
         })
         bump_world_chat_version(
-            toast_msg={"PASS": f"✅ [{dept}] {pic['name']} lulus QA: {title[:56]}", "BUTUH_CEO": f"🙋 [{dept}] '{title[:50]}' butuh keputusan CEO"}.get(
+            toast_msg={"PASS": f"✅ [{dept}] {pic['name']} lulus QA: {title[:56]}", "BUTUH_CEO": f"🔒 [{dept}] '{title[:50]}' terhambat akses"}.get(
                 verdict, f"↺ [{dept}] '{title[:46]}' " + ("direvisi sekali lagi" if will_revise else "belum lulus, menunggu arahan CEO")),
             coord_event=coord,
         )
@@ -14608,7 +14696,7 @@ def finish_meeting_and_execute_tasks(body):
             "status": "IN_PROGRESS" if is_safe else "PENDING_APPROVAL",
             "detail": (
                 (f"Diminta oleh Dept {requested_by}. " if requested_by else "")
-                + (f"Auto-eksekusi pasca-rapat oleh {aname} dimulai {now_str}." if is_safe else f"Menunggu ACC CEO sebelum dieksekusi ({aname}).")
+                + (f"Auto-eksekusi pasca-rapat oleh {aname} dimulai {now_str}." if is_safe else f"Menunggu persetujuan kepala departemen ({aname}).")
             ),
             "instruction": instr,
             "artifactFile": "",
@@ -14668,6 +14756,7 @@ def finish_meeting_and_execute_tasks(body):
                     print(f"[approval] Telegram notify gagal untuk {new_apv.get('id')}: {tg_err!r}", flush=True)
             ap_cfg["pendingApprovals"] = p_list[:20]
             _save_autopilot_config_unlocked(ap_cfg)
+        schedule_manager_approvals()
 
     # Start background execution worker immediately!
     if queued_for_bg:
@@ -15366,6 +15455,8 @@ def _run_gm_autopilot_background_loop():
                 except Exception as cd_err:
                     print(f"[chat-day] gagal: {cd_err!r}", flush=True)
                 cfg = load_autopilot_config()
+                if cfg.get("enabled") and cfg.get("pendingApprovals") and not _office_paused() and time.time() >= _MODEL_OUTAGE["until"]:
+                    schedule_manager_approvals()  # kepala departemen memutuskan usulan yang masih menunggu
                 if cfg.get("enabled"):
                     world = load_world_state()
                     budget_info = check_daily_token_budget()

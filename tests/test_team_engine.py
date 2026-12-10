@@ -1466,5 +1466,75 @@ class ModelRoundRobinRetry(unittest.TestCase):
         self.assertEqual(calls, ["UTAMA", "UTAMA"])
 
 
+class ManagerApprovesInsteadOfCeo(unittest.TestCase):
+    """Usulan aksi diputuskan kepala departemen (atau Raka bila yang mengusulkan kepala departemennya sendiri), bukan menunggu CEO."""
+
+    def setUp(self):
+        cfg = server.load_autopilot_config()
+        cfg["pendingApprovals"], cfg["approvalHistory"] = [], []
+        with server.AUTOPILOT_LOCK:
+            server._save_autopilot_config_unlocked(cfg)
+
+    def queue(self, kind="MCP_TOOL", room="SOCIAL", agent_id=None):
+        aid = agent_id if agent_id is not None else server.DEPT_SQUADS["SOCIAL"]["staff"][0]["id"]
+        with _Patch(notify_telegram_approval_proposal=lambda *a, **k: None, schedule_manager_approvals=lambda: None):
+            return server._queue_agent_action_for_ceo_approval(kind, "Atur kupon", "detail", {"tool": "t"}, room=room, agent_id=aid, agent_name="x")
+
+    def test_reviewer_is_manager_unless_manager_asked(self):
+        social = server.DEPT_SQUADS["SOCIAL"]
+        pick = server.pick_approval_reviewer
+        self.assertEqual(pick({"dept": "SOCIAL", "agentId": social["staff"][0]["id"]})["id"], social["manager"]["id"])
+        self.assertEqual(pick({"dept": "SOCIAL", "agentId": social["manager"]["id"]})["id"], server.hq_team.GM_ID)
+        self.assertEqual(pick({"dept": "ENGINEERING", "agentId": server.DEPT_SQUADS["ENGINEERING"]["manager"]["id"]})["id"], server.hq_team.GM_ID)
+        self.assertEqual(pick({"dept": "ADMIN", "agentId": server.hq_team.GM_ID})["id"], server.DEPT_SQUADS["ADMIN"]["manager"]["id"])
+
+    def run_sweep(self, reply):
+        acted = []
+
+        def llm(*a, **k):
+            if isinstance(reply, Exception):
+                raise reply
+            return reply, "FAKE"
+
+        with _Patch(run_agent_llm_unified=llm, _resolve_agent_model_creds=lambda aid: ("m", "", ""),
+                    handle_autopilot_approval_action=lambda i, act: acted.append((i, act)) or {"ok": True},
+                    post_room_chat=lambda *a, **k: None, _office_paused=lambda: False):
+            server.run_manager_approvals()
+        return acted
+
+    def test_approve_runs_the_action(self):
+        apv = self.queue()
+        acted = self.run_sweep('{"decision":"APPROVE","reason":"sesuai batas kupon"}')
+        self.assertEqual(acted, [(apv, "approve")])
+        hist = server.load_autopilot_config()["approvalHistory"][0]
+        self.assertEqual((hist["decision"], hist["reviewer"]), ("APPROVE", server.DEPT_SQUADS["SOCIAL"]["manager"]["name"]))
+
+    def test_reject_dismisses(self):
+        apv = self.queue()
+        self.assertEqual(self.run_sweep('{"decision":"REJECT","reason":"angka belum dicek"}'), [(apv, "dismiss")])
+
+    def test_model_down_leaves_it_pending(self):
+        self.queue()
+        self.assertEqual(self.run_sweep(RuntimeError("Timeout")), [])
+        self.assertEqual(len(server.load_autopilot_config()["pendingApprovals"]), 1)
+
+    def test_first_post_approval_publishes_not_a_project(self):
+        ran = []
+        cfg = server.load_autopilot_config()
+        cfg["pendingApprovals"] = [{"id": "appr_x", "kind": "SOCIAL_PUBLISH", "dept": "SOCIAL", "payload": {"queueId": "q", "platform": "instagram"}}]
+        with server.AUTOPILOT_LOCK:
+            server._save_autopilot_config_unlocked(cfg)
+        with _Patch(_execute_approved_agent_action=lambda item: ran.append(item["kind"]),
+                    _execute_single_department_project=lambda *a, **k: ran.append("PROJECT")):
+            server.handle_autopilot_approval_action("appr_x", "approve")
+            time.sleep(0.2)
+        self.assertEqual(ran, ["SOCIAL_PUBLISH"])
+
+    def test_checker_and_triage_decide_themselves(self):
+        src = open(server.__file__, encoding="utf-8").read()
+        for phrase in ("Keputusan isi, prioritas, dan persetujuan adalah wewenangmu", "ESCALATE hanya bila terhambat akses"):
+            self.assertTrue(phrase in src, phrase)
+
+
 if __name__ == "__main__":
     unittest.main()

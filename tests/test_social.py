@@ -349,10 +349,10 @@ class SocialToolLoop(unittest.TestCase):
         self.hp.__exit__()
         self.p.__exit__()
 
-    def test_publish_first_post_goes_to_ceo(self):
+    def test_publish_first_post_goes_to_manager(self):
         ok, msg = server.social_tool("publish", {"queueId": "q1", "platform": "instagram"}, 17, "Senna", "SOCIAL")
         self.assertTrue(ok, msg)
-        self.assertIn("menunggu ACC", msg)
+        self.assertIn("menunggu persetujuan kepala departemen", msg)
         self.assertEqual(self.apv[0][0][0], "SOCIAL_PUBLISH")
         self.assertEqual(self.published, [])
 
@@ -638,7 +638,7 @@ class CompetitorWatchlist(unittest.TestCase):
         self.assertEqual(len(mine), 1)
         self.assertEqual(mine[0]["agentName"], "Bima")
         self.assertIn("pelangi, sorak", mine[0]["instruction"])
-        self.assertIn("keputusan CEO", mine[0]["instruction"])
+        self.assertIn("antrean persetujuan", mine[0]["instruction"])
         self.assertIsNone(server.ensure_draft_theme_review_task({"on_disk_but_not_yet_on_prod_api": []}))
 
     def test_no_task_when_list_full(self):

@@ -12090,9 +12090,9 @@
           : (isRevisi
             ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">↺ REVISI · belum lulus QA</span>`
             : (isGagal
-              ? `<span class="px-2 py-0.5 rounded-full bg-rose-600/30 text-rose-200 border border-rose-500/60 text-[10px] font-bold">⛔ GAGAL · menunggu CEO</span>`
+              ? `<span class="px-2 py-0.5 rounded-full bg-rose-600/30 text-rose-200 border border-rose-500/60 text-[10px] font-bold">⛔ GAGAL · dihentikan</span>`
               : (t.status === "BUTUH_CEO"
-                ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 text-[10px] font-bold">🙋 BUTUH CEO</span>`
+                ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 text-[10px] font-bold">🔒 TERHAMBAT AKSES</span>`
                 : `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">📌 TODO</span>`))));
       const ag = agents.find(a => a.id === (t.picId ?? t.assigneeId));
       const agLabel = ag ? `${ag.name} (PIC)${t.checkerName ? ` · QA ${t.checkerName}` : ""}` : (t.agentName || t.assigneeName || "Tim AI");
@@ -12133,7 +12133,7 @@
       if (!dyn) return;
       const tasks = Array.isArray(TASKBOARD_ITEMS) ? TASKBOARD_ITEMS : [];
       const count = g => tasks.filter(t => g === "AKTIF" ? (t.status || "TODO") !== "DONE" : (TASK_STATUS_GROUPS[g] || []).includes(t.status || "TODO")).length;
-      const chips = [["AKTIF", "Aktif", "sky"], ["CEO", "🙋 Perlu Bos", "amber"], ["JALAN", "⚡ Dikerjakan", "amber"], ["ANTRE", "📌 Antrean & revisi", "rose"], ["SELESAI", "✓ Selesai", "emerald"], ["SEMUA", "Semua", "slate"]];
+      const chips = [["AKTIF", "Aktif", "sky"], ["CEO", "🔒 Terhambat", "amber"], ["JALAN", "⚡ Dikerjakan", "amber"], ["ANTRE", "📌 Antrean & revisi", "rose"], ["SELESAI", "✓ Selesai", "emerald"], ["SEMUA", "Semua", "slate"]];
       const { total, items } = filterTaskboard(tasks, TASKBOARD_VIEW);
       dyn.innerHTML = `
         <div class="space-y-2.5">
