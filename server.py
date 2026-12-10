@@ -6101,6 +6101,72 @@ def social_meta_save(body):
 
 
 
+PUBLISH_GRACE_SEC = 6 * 3600  # jadwal yang terlewat lebih dari ini dianggap basi dan tidak diterbitkan
+PUBLISH_REVIEW_COOLDOWN_SEC = 24 * 3600
+
+
+def _post_due_ts(post_time):
+    m = re.search(r"(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})", str(post_time or ""))
+    if not m:
+        return None
+    try:
+        return time.mktime(time.strptime(f"{m.group(1)} {int(m.group(2)):02d}:{m.group(3)}", "%Y-%m-%d %H:%M"))
+    except ValueError:
+        return None
+
+
+def _mark_queue_item(item, **fields):
+    """Catat kolom pada item antrean: dibaca ulang di dalam kunci agar tidak menimpa perubahan proses lain."""
+    item.update(fields)
+    with CONTENT_QUEUE_LOCK:
+        cur = load_content_queue()
+        for x in cur:
+            if x.get("id") == item.get("id"):
+                x.update(fields)
+        save_content_queue(cur)
+
+
+def run_scheduled_publishing(now=None, cfg=None):
+    """Satu putaran: konten Siap posting yang jam tayangnya tiba diterbitkan (satu per putaran, batas harian tetap berlaku).
+    Posting pertama di sebuah platform diusulkan dulu ke kepala departemen Social; konten basi atau berjudul TAHAN tidak disentuh."""
+    now = time.time() if now is None else now
+    cfg = hq_social.load_config() if cfg is None else cfg
+    q = load_content_queue()
+    due = []
+    for it in q:
+        ts = _post_due_ts(it.get("postTime"))
+        if (it.get("status") != "SIAP_POSTING" or ts is None or ts > now or now - ts > PUBLISH_GRACE_SEC
+                or str(it.get("title") or "").strip().upper().startswith("TAHAN") or it.get("publishError")):
+            continue
+        due.append((ts, it))
+    for _, it in sorted(due, key=lambda x: x[0]):
+        plat = str(it.get("platform") or "instagram").lower()
+        if not (cfg.get("firstPostApproved") or {}).get(plat):
+            if now - float(it.get("publishReviewAt") or 0) < PUBLISH_REVIEW_COOLDOWN_SEC:
+                continue
+            maker = _team_member(str(it.get("agentName") or "")) or {}
+            _mark_queue_item(it, publishReviewAt=now)
+            _queue_agent_action_for_ceo_approval(
+                "SOCIAL_PUBLISH", f"Posting pertama {plat}: {str(it.get('title') or '')[:70]}",
+                f"Jadwal tayang {it.get('postTime')} sudah tiba. Setelah disetujui, posting berikutnya di {plat} berjalan otomatis "
+                f"(batas {cfg.get('dailyLimit') or 3}/hari).", {"queueId": it.get("id"), "platform": plat},
+                room="SOCIAL", agent_id=maker.get("id"), agent_name=it.get("agentName") or "Tim Social")
+            return "review"
+        res = execute_social_publish(it.get("id"), plat)
+        senna = (DEPT_SQUADS.get("SOCIAL") or {}).get("manager") or {"id": 17, "name": "Senna"}
+        if res.get("ok"):
+            msg = f"[TERBIT] '{str(it.get('title') or '')[:70]}' di {plat}: {res.get('permalink') or res.get('id')}"
+        else:
+            _mark_queue_item(it, publishError=str(res.get("error") or "gagal")[:300])
+            msg = f"[GAGAL TERBIT] '{str(it.get('title') or '')[:70]}' di {plat}: {res.get('error')}"
+        try:
+            post_room_chat("SOCIAL", senna, msg, kind="publish")
+        except Exception:
+            pass
+        return "published" if res.get("ok") else "failed"
+    return None
+
+
 def execute_social_publish(queue_id, platform):
     """Terbitkan satu item antrean konten; sukses → status POSTED + tautan postingan."""
     base = social_media_base()
@@ -13919,6 +13985,27 @@ def pick_approval_reviewer(apv):
     return (DEPT_SQUADS.get("ADMIN") or {}).get("manager") or gm
 
 
+def _approval_context(apv):
+    """Manajer harus tahu apa yang ia setujui: isi konten yang akan terbit, dan pekerjaan timnya saat ini."""
+    lines = []
+    pl = apv.get("payload") if isinstance(apv.get("payload"), dict) else {}
+    if apv.get("kind") == "SOCIAL_PUBLISH" and pl.get("queueId"):
+        it = next((x for x in load_content_queue() if x.get("id") == pl.get("queueId")), None)
+        if it:
+            lines.append(
+                f"\n\nKONTEN YANG AKAN TERBIT DI {str(pl.get('platform') or '').upper()}:\nJudul: {it.get('title')}\nFormat: {it.get('format')} · "
+                f"{len(it.get('slides') or [])} slide · QA: {it.get('qa') or '-'} · kritik visual: {it.get('visualScore') or '-'} · jadwal: {it.get('postTime') or '-'}\n"
+                f"Dibuat: {it.get('agentName') or '-'}\nCaption:\n{str(it.get('caption') or '')[:900]}")
+    dept = str(apv.get("dept") or "").upper()
+    team = [t for t in load_taskboard() if str(t.get("dept") or "").upper() == dept]
+    if team:
+        order = {"IN_PROGRESS": 0, "BUTUH_CEO": 1, "REVISI": 2, "TODO": 3, "DONE": 4}
+        team.sort(key=lambda t: order.get(t.get("status"), 3))
+        lines.append("\n\nPEKERJAAN TIM SAAT INI:\n" + "\n".join(
+            f"- [{t.get('status')}] {str(t.get('title') or '')[:90]} ({t.get('agentName') or t.get('picName') or '-'})" for t in team[:8]))
+    return "".join(lines)
+
+
 def _manager_decide(apv, reviewer):
     sys_p = (
         f"Kamu {reviewer['name']}, {reviewer.get('role', 'kepala departemen')} di Luxvite. CEO menyerahkan persetujuan kepada kepala departemen; "
@@ -13929,7 +14016,8 @@ def _manager_decide(apv, reviewer):
     )
     payload = json.dumps(apv.get("payload") or {}, ensure_ascii=False)[:1500]
     prompt = (f"USULAN: {apv.get('title')}\nJENIS: {apv.get('kind') or 'TUGAS'}\nDEPARTEMEN: {apv.get('dept')}\nPENGUSUL: {apv.get('agentName')}\n"
-              f"ALASAN BUTUH PERSETUJUAN: {apv.get('reason') or '-'}\nDETAIL:\n{str(apv.get('detail') or '')[:1500]}\nDATA AKSI: {payload}")
+              f"ALASAN BUTUH PERSETUJUAN: {apv.get('reason') or '-'}\nDETAIL:\n{str(apv.get('detail') or '')[:1500]}\nDATA AKSI: {payload}"
+              + _approval_context(apv))
     mid, ep, key = _resolve_agent_model_creds(reviewer["id"])
     raw, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], prompt, agent_id=reviewer["id"], room=str(apv.get("dept") or "ADMIN"),
                                    agent_name=f"{reviewer['name']} (Persetujuan)")
@@ -15460,6 +15548,11 @@ def _run_gm_autopilot_background_loop():
                 cfg = load_autopilot_config()
                 if cfg.get("enabled") and cfg.get("pendingApprovals") and not _office_paused() and time.time() >= _MODEL_OUTAGE["until"]:
                     schedule_manager_approvals()  # kepala departemen memutuskan usulan yang masih menunggu
+                if cfg.get("enabled"):
+                    try:
+                        run_scheduled_publishing()  # konten Siap posting terbit saat jam tayangnya tiba
+                    except Exception as pub_err:
+                        print(f"[publish] gagal: {pub_err!r}", flush=True)
                 if cfg.get("enabled"):
                     world = load_world_state()
                     budget_info = check_daily_token_budget()

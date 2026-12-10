@@ -1546,5 +1546,59 @@ class TimeoutsFitMeasuredLatency(unittest.TestCase):
         self.assertGreaterEqual(server.LOCAL_CLAUDE_CLI_TIMEOUT_SEC, 100)
 
 
+class ScheduledPublishing(unittest.TestCase):
+    """Konten SIAP_POSTING terbit sendiri saat jam tayangnya tiba; posting pertama per platform diputuskan Senna dulu."""
+
+    NOW = time.mktime(time.strptime("2026-12-11 19:05", "%Y-%m-%d %H:%M"))
+
+    def item(self, iid, when, title="Verona", status="SIAP_POSTING"):
+        return {"id": iid, "status": status, "qa": "PASS", "platform": "instagram", "title": title, "postTime": when,
+                "caption": "Caption Verona", "format": "carousel", "slides": [1, 2, 3], "agentName": "Cleo"}
+
+    def run_pub(self, items, approved=True):
+        published, queued, saved = [], [], []
+        cfg = {"firstPostApproved": {"instagram": True} if approved else {}}
+        with _Patch(load_content_queue=lambda: items, save_content_queue=lambda q: saved.append(True),
+                    execute_social_publish=lambda qid, plat: published.append((qid, plat)) or {"ok": True, "permalink": "https://ig/p/1"},
+                    _queue_agent_action_for_ceo_approval=lambda *a, **k: queued.append((a, k)) or "appr_1",
+                    post_room_chat=lambda *a, **k: None):
+            server.run_scheduled_publishing(now=self.NOW, cfg=cfg)
+        return published, queued
+
+    def test_due_item_is_published(self):
+        pub, q = self.run_pub([self.item("a", "Jumat 2026-12-11 19:00 WITA")])
+        self.assertEqual(pub, [("a", "instagram")])
+        self.assertEqual(q, [])
+
+    def test_future_stale_and_held_items_wait(self):
+        items = [self.item("future", "Sabtu 2026-12-12 19:00 WITA"), self.item("stale", "Sabtu 2026-11-28 19:00 WITA"),
+                 self.item("held", "Jumat 2026-12-11 18:00 WITA", title="TAHAN - B2B"), self.item("draft", "Jumat 2026-12-11 19:00 WITA", status="SIAP_DIPAKAI")]
+        self.assertEqual(self.run_pub(items), ([], []))
+
+    def test_first_post_goes_to_manager_once(self):
+        items = [self.item("a", "Jumat 2026-12-11 19:00 WITA")]
+        pub, q = self.run_pub(items, approved=False)
+        self.assertEqual(pub, [])
+        self.assertEqual(q[0][0][0], "SOCIAL_PUBLISH")
+        self.assertEqual(q[0][0][3], {"queueId": "a", "platform": "instagram"})
+        self.assertEqual(self.run_pub(items, approved=False), ([], []))  # tidak diusulkan dua kali
+
+    def test_manager_sees_the_content_and_team_work(self):
+        seen = {}
+        q = [self.item("a", "Jumat 2026-12-11 19:00 WITA")]
+        tb = [{"dept": "SOCIAL", "status": "IN_PROGRESS", "title": "Konten Selasa guest memories", "agentName": "Arka"}]
+
+        def llm(mid, ep, key, sys_p, hist, prompt, **k):
+            seen["prompt"] = prompt
+            return '{"decision":"APPROVE","reason":"ok"}', "FAKE"
+
+        with _Patch(load_content_queue=lambda: q, load_taskboard=lambda: tb, run_agent_llm_unified=llm,
+                    _resolve_agent_model_creds=lambda aid: ("m", "", "")):
+            server._manager_decide({"kind": "SOCIAL_PUBLISH", "dept": "SOCIAL", "title": "Posting pertama", "payload": {"queueId": "a", "platform": "instagram"}},
+                                   server.DEPT_SQUADS["SOCIAL"]["manager"])
+        for part in ("Caption Verona", "3 slide", "QA: PASS", "Konten Selasa guest memories"):
+            self.assertTrue(part in seen["prompt"], part)
+
+
 if __name__ == "__main__":
     unittest.main()
