@@ -13,7 +13,7 @@ import smtplib
 import ssl
 from email.header import decode_header, make_header
 from email.message import EmailMessage
-from email.utils import formatdate, make_msgid, parseaddr
+from email.utils import formatdate, getaddresses, make_msgid, parseaddr
 
 IMAP_HOST = "imap.gmail.com"
 SMTP_HOST = "smtp.gmail.com"
@@ -78,6 +78,9 @@ def parse_message(raw):
         "fromName": name.strip(),
         "fromAddr": addr.strip().lower(),
         "to": _dh(msg.get("To")),
+        # Penerima yang tertulis di email (To, Cc, dan header penerusan): dipakai memastikan email memang untuk alamat support.
+        "recipients": sorted({a.lower() for _, a in getaddresses([_dh(msg.get(h)) for h in ("To", "Cc", "X-Original-To", "X-Forwarded-To")
+                                                                   if msg.get(h)]) if a}),
         "subject": _dh(msg.get("Subject")) or "(tanpa subjek)",
         "date": str(msg.get("Date") or ""),
         "body": _new_part(_body_text(msg)),
@@ -85,6 +88,11 @@ def parse_message(raw):
         "precedence": str(msg.get("Precedence") or "").strip().lower(),
         "listUnsubscribe": bool(msg.get("List-Unsubscribe")),
     }
+
+
+def addressed_to(parsed, address):
+    """True hanya bila alamat support tercantum sebagai penerima. Kotak Gmail juga menerima email lain yang tidak boleh dibalas tim."""
+    return str(address or "").strip().lower() in (parsed.get("recipients") or [])
 
 
 def is_automated(parsed, own_addresses=()):

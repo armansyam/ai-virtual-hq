@@ -113,6 +113,16 @@ class EmailFlow(unittest.TestCase):
         self.assertEqual(n, 0)
         self.assertEqual(len(self.tb), 1)
 
+    def test_only_mail_addressed_to_support_is_answered(self):
+        # Gmail juga menerima email pribadi/lain: yang tidak ditujukan ke alamat support tidak boleh dibalas, walau lolos pencarian Gmail.
+        n, seen = self.poll([raw_email(to="luxenary@gmail.example", subject="Tagihan listrik"),
+                             raw_email(to="Teman <teman@contoh.com>", subject="Halo")])
+        self.assertEqual(n, 0)
+        self.assertEqual(self.tb, [])
+        self.assertEqual(seen, [], "email lain tidak boleh ditandai terbaca oleh HQ")
+        n, _ = self.poll([raw_email(to="Rina <rina@contoh.com>", Cc="Luxvite Support <SUPPORT@luxvite.id>")])
+        self.assertEqual(n, 1)
+
     def test_not_configured_does_nothing(self):
         self.state = {"inbox": {}}
         with self.patches():
