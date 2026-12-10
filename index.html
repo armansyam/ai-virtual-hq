@@ -1932,7 +1932,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span class="font-bold text-pink-300 uppercase tracking-wider text-[11px]">Media Sosial (akses karyawan)</span>
-              <p class="text-[10.5px] text-slate-400">Karyawan menerbitkan konten yang lulus pemeriksaan Senna, membaca statistik, memantau kompetitor, dan riset hashtag. Posting pertama tiap platform menunggu ACC Anda.</p>
+              <p class="text-[10.5px] text-slate-400">Karyawan menerbitkan konten yang lulus pemeriksaan Senna, membaca statistik, memantau kompetitor, dan riset hashtag. Posting pertama tiap platform diputuskan Senna.</p>
             </div>
             <button onclick="testSocial()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10.5px] font-semibold">⚡ Uji semua</button>
           </div>
@@ -2010,6 +2010,46 @@
             <div>TikTok · YouTube · LinkedIn — <span class="text-slate-400">Segera</span></div>
             <div>Lewat MCP (Postiz atau MCP per platform) — <span class="text-slate-400">Segera, setelah server homelab di-upgrade</span></div>
           </div>
+        </div>
+
+        <!-- EMAIL CS (gratis): Cloudflare meneruskan alamat support ke Gmail; HQ membaca & membalas lewat App Password -->
+        <div id="email-cs-card" class="rounded-xl bg-[#13131b] border border-sky-500/35 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-bold text-sky-300 uppercase tracking-wider text-[11px]">Email CS (Gmail, gratis)</span>
+              <p class="text-[10.5px] text-slate-400">Email klien ke alamat support menjadi tugas Putri. Balasan diperiksa Raka, lalu terkirim otomatis atas nama alamat support.</p>
+            </div>
+            <button onclick="testEmailCs()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10.5px] font-semibold">⚡ Uji sambungan</button>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-2">
+            <label class="block text-[10px] text-slate-400">Alamat Gmail penerima
+              <input id="email-cs-user" type="email" autocomplete="off" placeholder="nama@gmail.com" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+            </label>
+            <label class="block text-[10px] text-slate-400">App Password Google <span class="text-slate-500">· 16 huruf</span>
+              <input id="email-cs-pass" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+            </label>
+            <label class="block text-[10px] text-slate-400">Alamat support (pengirim balasan)
+              <input id="email-cs-support" type="email" autocomplete="off" placeholder="support@domainanda" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-300"><input id="email-cs-enabled" type="checkbox" class="accent-sky-500"> Aktif</label>
+            <label class="text-[10.5px] text-slate-400">Batas balasan/hari
+              <input id="email-cs-limit" type="number" min="0" max="200" class="ml-1 w-20 px-2 py-1 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+            </label>
+            <button onclick="saveEmailCs()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold">Simpan</button>
+            <span id="email-cs-msg" class="text-[10.5px] text-slate-400"></span>
+          </div>
+          <div id="email-cs-status" class="text-[10.5px] text-slate-400"></div>
+          <details class="text-[10.5px] text-slate-400">
+            <summary class="cursor-pointer text-slate-300">Cara menyiapkan (sekali saja)</summary>
+            <ol class="list-decimal pl-5 pt-1 space-y-0.5">
+              <li>Akun Google penerima: aktifkan <b>Verifikasi 2 Langkah</b>, lalu buka <b>Sandi aplikasi</b> (App Password) dan buat satu untuk HQ. Tempel 16 hurufnya di atas.</li>
+              <li>Gmail → Setelan → Akun → <b>Kirim email sebagai</b> → tambahkan alamat support, server SMTP <code>smtp.gmail.com</code> port 587, nama pengguna = alamat Gmail, sandi = App Password. Kode verifikasi masuk lewat penerusan Cloudflare.</li>
+              <li>Disarankan: di DNS Cloudflare tambahkan <code>include:_spf.google.com</code> pada data SPF domain Anda.</li>
+            </ol>
+            <div class="pt-1">App Password tidak pernah ditampilkan lagi setelah disimpan. HQ hanya membalas email yang masuk ke alamat support; email otomatis dan buletin dilewati.</div>
+          </details>
         </div>
       </div>
 
@@ -9094,6 +9134,8 @@
       }
       if (tabKey === "SOCIAL") {
         loadSocialStatus();
+      loadEmailCs();
+        loadEmailCs();
       }
       if (tabKey === "USAGE") {
         loadUsageAnalyticsUI(CURRENT_USAGE_RANGE);
@@ -13798,6 +13840,53 @@
       const wl = document.getElementById("social-watchlist");
       if (wl) wl.textContent = (s.watchlist || []).length ? s.watchlist.map(u => "@" + u).join(", ") : "Belum ada — tim riset sedang/akan mencarinya.";
     }
+    async function loadEmailCs() {
+      try {
+        const r = await fetch("/api/email-cs/status");
+        if (!r.ok) return;
+        const st = await r.json();
+        const set = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v ?? ""; };
+        set("email-cs-user", st.gmailUser);
+        set("email-cs-support", st.supportAddress);
+        set("email-cs-limit", st.dailyLimit);
+        const en = document.getElementById("email-cs-enabled");
+        if (en) en.checked = !!st.enabled;
+        const pw = document.getElementById("email-cs-pass");
+        if (pw) pw.placeholder = st.configured ? "Tersimpan · isi hanya untuk mengganti" : "xxxx xxxx xxxx xxxx";
+        const box = document.getElementById("email-cs-status");
+        if (box) box.innerHTML = !st.configured ? "Belum tersambung."
+          : `${st.enabled ? "🟢 Aktif" : "⚪ Nonaktif"} · menunggu dibalas: ${st.waiting} · terkirim hari ini: ${st.sentToday}/${st.dailyLimit}`
+            + (st.lastPoll ? ` · cek terakhir ${escapeHtmlSafe(st.lastPoll)}` : "")
+            + (st.lastError ? `<div class="text-rose-300">${escapeHtmlSafe(st.lastError)}</div>` : "");
+      } catch (e) { /* abaikan: kartu tetap bisa diisi */ }
+    }
+
+    async function saveEmailCs() {
+      const msg = document.getElementById("email-cs-msg");
+      const val = (id) => document.getElementById(id).value.trim();
+      msg.className = "text-[10.5px] text-slate-400";
+      msg.textContent = "Menyimpan...";
+      const r = await fetch("/api/email-cs/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+        gmailUser: val("email-cs-user"), appPassword: val("email-cs-pass"), supportAddress: val("email-cs-support"),
+        dailyLimit: val("email-cs-limit"), enabled: document.getElementById("email-cs-enabled").checked }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) document.getElementById("email-cs-pass").value = "";
+      msg.className = j.ok ? "text-[10.5px] text-emerald-300" : "text-[10.5px] text-rose-300";
+      msg.textContent = j.ok ? "Tersimpan." : (j.error || "Gagal menyimpan.");
+      loadEmailCs();
+    }
+
+    async function testEmailCs() {
+      const msg = document.getElementById("email-cs-msg");
+      msg.className = "text-[10.5px] text-slate-400";
+      msg.textContent = "Menguji Gmail...";
+      const r = await fetch("/api/email-cs/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const j = await r.json().catch(() => ({}));
+      msg.className = j.ok ? "text-[10.5px] text-emerald-300" : "text-[10.5px] text-rose-300";
+      msg.textContent = j.message || j.error || "Gagal menguji.";
+      loadEmailCs();
+    }
+
     async function loadSocialStatus() {
       try {
         const r = await fetch("/api/social/status", { credentials: "same-origin" });
