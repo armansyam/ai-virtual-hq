@@ -6092,6 +6092,14 @@ def social_meta_save(body):
         return {"ok": False, "error": "Isi App ID, App Secret, dan Token pengguna dari Graph API Explorer (atau Threads App Secret + Token Threads saja untuk menyambungkan Threads)."}
     else:
         res = hq_social.meta_connect(app_id, secret, user_tok)
+        if res.get("ok"):  # token baru bisa membawa izin pesan: DM dicek ulang sekarang, tidak menunggu jeda 30 menit
+            try:
+                dcfg = load_dm_cs_config()
+                dcfg.update(lastPoll=0, lastError="")
+                save_dm_cs_config(dcfg)
+                threading.Thread(target=poll_social_dms, kwargs={"force": True}, daemon=True).start()
+            except Exception:
+                pass
         if res.get("ok") and th_tok:
             th = hq_social.threads_connect(th_secret, th_tok)
             res = {**res, "message": f"{res.get('message')} {th.get('message') or th.get('error')}"}
