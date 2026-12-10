@@ -12018,91 +12018,139 @@
       }
 
       // TASKBOARD — Interactive Persistent Taskboard with AI Execution Engine
-      const tasks = Array.isArray(TASKBOARD_ITEMS) ? TASKBOARD_ITEMS : [];
-      const doneCnt = tasks.filter(t => t.status === "DONE").length;
-      const inProgCnt = tasks.filter(t => t.status === "IN_PROGRESS").length;
-      const todoCnt = tasks.filter(t => t.status !== "DONE" && t.status !== "IN_PROGRESS").length;
-
-      box.innerHTML = `
-        <div class="space-y-3">
-          <div class="p-3 rounded-xl bg-[#13131b] border border-white/10 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-[11px]">
-              <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold border border-emerald-500/30">✓ Selesai: ${doneCnt}</span>
-              <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">⚡ Dikerjakan: ${inProgCnt}</span>
-              <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold border border-rose-500/30">📌 Antrean: ${todoCnt}</span>
+      // Kerangka (form tambah tugas + filter) digambar sekali; penyegaran langsung hanya mengganti daftar,
+      // jadi mengetik di kotak cari/tugas baru tidak terganggu.
+      if (!box.querySelector("#taskboard-shell")) {
+        const depts = ["SOCIAL", "THEMES", "GROWTH", "ADMIN", "ENGINEERING", "FINANCE"];
+        box.innerHTML = `
+          <div id="taskboard-shell" class="space-y-3">
+            <div class="p-3 rounded-xl bg-[#13131b] border border-sky-500/30 grid grid-cols-1 md:grid-cols-12 gap-2">
+              <input autocomplete="off" id="new-task-title" type="text" placeholder="Tulis tugas baru untuk tim AI (contoh: Buat SOP Follow-up WhatsApp Mitra WO Baru)..." class="md:col-span-6 px-3 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-white focus:outline-none focus:border-sky-400" />
+              <select id="new-task-dept" class="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-slate-200">
+                <option value="DEPT1_SOCIAL">📱 Dept 1 · Konten (Senna)</option>
+                <option value="DEPT2_THEMES">🎨 Dept 2 · Theme Lab (Bima)</option>
+                <option value="DEPT3_GROWTH">🤝 Dept 3 · Growth & Mitra (Aldo)</option>
+                <option value="DEPT4_OPS">🛡️ Dept 4 · CS & Klien (Putri)</option>
+                <option value="DEPT5_ENG">💻 Dept 5 · Engineering (Arya)</option>
+                <option value="DEPT6_FIN">💰 Dept 6 · Keuangan (Tika)</option>
+              </select>
+              <button onclick="addTaskboardItem()" class="md:col-span-3 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer transition">➕ Tambah Tugas Baru</button>
             </div>
-            <div class="text-[10.5px] text-slate-400">Tersimpan di <code>config/taskboard.json</code> · Klik <b>⚡ Eksekusi dgn AI</b> untuk menjalankan staf nyata</div>
-          </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input autocomplete="off" id="taskboard-search" type="search" placeholder="Cari judul, isi, atau nama staf..." oninput="setTaskboardView({ q: this.value })" class="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-white focus:outline-none focus:border-sky-400" />
+              <select id="taskboard-dept" onchange="setTaskboardView({ dept: this.value })" class="px-2.5 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-slate-200">
+                <option value="">Semua departemen</option>
+                ${depts.map(d => `<option value="${d}">${d}</option>`).join("")}
+              </select>
+            </div>
+            <div id="taskboard-dyn"></div>
+          </div>`;
+        const qEl = box.querySelector("#taskboard-search"), dEl = box.querySelector("#taskboard-dept");
+        if (qEl) qEl.value = TASKBOARD_VIEW.q;
+        if (dEl) dEl.value = TASKBOARD_VIEW.dept;
+      }
+      renderTaskboardList();
+    }
 
-          <div class="p-3 rounded-xl bg-[#13131b] border border-sky-500/30 grid grid-cols-1 md:grid-cols-12 gap-2">
-            <input autocomplete="off" id="new-task-title" type="text" placeholder="Tulis tugas baru untuk tim AI (contoh: Buat SOP Follow-up WhatsApp Mitra WO Baru)..." class="md:col-span-6 px-3 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-white focus:outline-none focus:border-sky-400" />
-            <select id="new-task-dept" class="md:col-span-3 px-2.5 py-1.5 rounded-lg bg-[#0d0d14] border border-white/10 text-xs text-slate-200">
-              <option value="DEPT1_SOCIAL">📱 Dept 1 · Konten (Senna)</option>
-              <option value="DEPT2_THEMES">🎨 Dept 2 · Theme Lab (Bima)</option>
-              <option value="DEPT3_GROWTH">🤝 Dept 3 · Growth & Mitra (Aldo)</option>
-              <option value="DEPT4_OPS">🛡️ Dept 4 · CS & Klien (Putri)</option>
-              <option value="DEPT5_ENG">💻 Dept 5 · Engineering (Arya)</option>
-              <option value="DEPT6_FIN">💰 Dept 6 · Keuangan (Tika)</option>
-            </select>
-            <button onclick="addTaskboardItem()" class="md:col-span-3 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs cursor-pointer transition">➕ Tambah Tugas Baru</button>
-          </div>
+    // Papan Tugas: tidak pernah menggambar semua tugas. Yang perlu CEO di atas, lalu dikerjakan, revisi, antrean; selesai disembunyikan
+    // di filternya sendiri. TASKBOARD_PAGE per halaman + "Tampilkan lagi", jadi ribuan tugas tetap ringan.
+    const TASKBOARD_PAGE = 20;
+    const TASK_STATUS_GROUPS = { CEO: ["BUTUH_CEO", "GAGAL"], JALAN: ["IN_PROGRESS"], ANTRE: ["TODO", "REVISI"], SELESAI: ["DONE"] };
+    const TASK_STATUS_RANK = { BUTUH_CEO: 0, GAGAL: 0, IN_PROGRESS: 1, REVISI: 2, TODO: 3, DONE: 4 };
+    let TASKBOARD_VIEW = { status: "AKTIF", dept: "", q: "", limit: TASKBOARD_PAGE };
 
-          <div class="space-y-2.5">
-            ${tasks.map(t => {
-              const isDone = t.status === "DONE";
-              const isProg = t.status === "IN_PROGRESS";
-              const isRevisi = t.status === "REVISI";
-              const isGagal = t.status === "GAGAL";
-              const bdr = isDone ? "border-emerald-500/40" : (isProg ? "border-amber-500/40" : "border-rose-500/40");
-              const statusBadge = isDone
-                ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">✓ DONE</span>`
-                : (isProg
-                  ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">⚡ IN PROGRESS</span>`
-                  : (isRevisi
-                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">↺ REVISI · belum lulus QA</span>`
-                    : (isGagal
-                      ? `<span class="px-2 py-0.5 rounded-full bg-rose-600/30 text-rose-200 border border-rose-500/60 text-[10px] font-bold">⛔ GAGAL · menunggu CEO</span>`
-                      : (t.status === "BUTUH_CEO"
-                        ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 text-[10px] font-bold">🙋 BUTUH CEO</span>`
-                        : `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">📌 TODO</span>`))));
-              const ag = agents.find(a => a.id === (t.picId ?? t.assigneeId));
-              const agLabel = ag ? `${ag.name} (PIC)${t.checkerName ? ` · QA ${t.checkerName}` : ""}` : (t.agentName || t.assigneeName || "Tim AI");
-              return `
-                <div class="p-3.5 rounded-xl bg-[#13131b] border ${bdr} space-y-2">
-                  <div class="flex flex-wrap items-start justify-between gap-2">
-                    <div class="space-y-0.5">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[9.5px]">${escapeHtmlSafe(t.dept || "ALL")}</span>
-                        <span class="text-[10.5px] text-amber-300 font-semibold">👤 ${escapeHtmlSafe(agLabel)}</span>
-                        ${t.updatedAt ? `<span class="text-[9.5px] text-slate-500 font-mono">· ${escapeHtmlSafe(t.updatedAt)}</span>` : ""}
-                      </div>
-                      <div class="font-bold text-white text-xs">${escapeHtmlSafe(t.title)}</div>
-                    </div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                      ${statusBadge}
-                    </div>
-                  </div>
-                  <div class="text-slate-300 text-[11px] leading-relaxed">${escapeHtmlSafe(t.detail || "")}</div>
-                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/5">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <button id="btn-exec-task-${escapeHtmlSafe(t.id)}" onclick="executeTaskboardItemWithAi('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10.5px] cursor-pointer transition flex items-center gap-1">
-                        <span>⚡</span> <span>${isDone ? 'Eksekusi Ulang dgn AI' : 'Eksekusi dgn AI Sekarang'}</span>
-                      </button>
-                      <button onclick="cycleTaskboardStatus('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 font-semibold text-[10.5px] cursor-pointer transition">
-                        🔄 Ubah Status
-                      </button>
-                      ${t.artifactFile ? `<button onclick="closeModals(); openAllOutputsModal()" class="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600/45 border border-purple-400/30 text-purple-200 font-mono text-[10px] cursor-pointer">📄 ${escapeHtmlSafe(t.artifactFile)}</button>` : ""}
-                    </div>
-                    <button onclick="deleteTaskboardItem('${escapeHtmlSafe(t.id)}')" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] cursor-pointer">Hapus</button>
-                  </div>
-                </div>
-              `;
-            }).join("")}
+    function filterTaskboard(tasks, view) {
+      const q = String(view.q || "").trim().toLowerCase();
+      const st = t => t.status || "TODO";
+      const inStatus = t => view.status === "SEMUA" ? true
+        : (view.status === "AKTIF" ? st(t) !== "DONE" : (TASK_STATUS_GROUPS[view.status] || []).includes(st(t)));
+      const list = (tasks || []).filter(t => t && inStatus(t) && (!view.dept || t.dept === view.dept)
+        && (!q || `${t.title || ""} ${t.detail || ""} ${t.agentName || ""} ${t.picName || ""}`.toLowerCase().includes(q)));
+      list.sort((a, b) => ((TASK_STATUS_RANK[st(a)] ?? 3) - (TASK_STATUS_RANK[st(b)] ?? 3))
+        || String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+      return { total: list.length, items: list.slice(0, view.limit || TASKBOARD_PAGE) };
+    }
+
+    function setTaskboardView(patch) {
+      const resetPage = Object.keys(patch).some(k => k !== "limit");
+      TASKBOARD_VIEW = { ...TASKBOARD_VIEW, ...patch, ...(resetPage ? { limit: TASKBOARD_PAGE } : {}) };
+      renderTaskboardList();
+    }
+
+    function taskboardCardHtml(t) {
+      const isDone = t.status === "DONE";
+      const isProg = t.status === "IN_PROGRESS";
+      const isRevisi = t.status === "REVISI";
+      const isGagal = t.status === "GAGAL";
+      const bdr = isDone ? "border-emerald-500/40" : (isProg ? "border-amber-500/40" : "border-rose-500/40");
+      const statusBadge = isDone
+        ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">✓ DONE</span>`
+        : (isProg
+          ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">⚡ IN PROGRESS</span>`
+          : (isRevisi
+            ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">↺ REVISI · belum lulus QA</span>`
+            : (isGagal
+              ? `<span class="px-2 py-0.5 rounded-full bg-rose-600/30 text-rose-200 border border-rose-500/60 text-[10px] font-bold">⛔ GAGAL · menunggu CEO</span>`
+              : (t.status === "BUTUH_CEO"
+                ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/40 text-[10px] font-bold">🙋 BUTUH CEO</span>`
+                : `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 text-[10px] font-bold">📌 TODO</span>`))));
+      const ag = agents.find(a => a.id === (t.picId ?? t.assigneeId));
+      const agLabel = ag ? `${ag.name} (PIC)${t.checkerName ? ` · QA ${t.checkerName}` : ""}` : (t.agentName || t.assigneeName || "Tim AI");
+      return `
+        <div class="p-3.5 rounded-xl bg-[#13131b] border ${bdr} space-y-2">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="space-y-0.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-mono text-[9.5px]">${escapeHtmlSafe(t.dept || "ALL")}</span>
+                <span class="text-[10.5px] text-amber-300 font-semibold">👤 ${escapeHtmlSafe(agLabel)}</span>
+                ${t.updatedAt ? `<span class="text-[9.5px] text-slate-500 font-mono">· ${escapeHtmlSafe(t.updatedAt)}</span>` : ""}
+              </div>
+              <div class="font-bold text-white text-xs">${escapeHtmlSafe(t.title)}</div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${statusBadge}
+            </div>
+          </div>
+          <div class="text-slate-300 text-[11px] leading-relaxed">${escapeHtmlSafe(t.detail || "")}</div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btn-exec-task-${escapeHtmlSafe(t.id)}" onclick="executeTaskboardItemWithAi('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10.5px] cursor-pointer transition flex items-center gap-1">
+                <span>⚡</span> <span>${isDone ? 'Eksekusi Ulang dgn AI' : 'Eksekusi dgn AI Sekarang'}</span>
+              </button>
+              <button onclick="cycleTaskboardStatus('${escapeHtmlSafe(t.id)}')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 font-semibold text-[10.5px] cursor-pointer transition">
+                🔄 Ubah Status
+              </button>
+              ${t.artifactFile ? `<button onclick="closeModals(); openAllOutputsModal()" class="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600/45 border border-purple-400/30 text-purple-200 font-mono text-[10px] cursor-pointer">📄 ${escapeHtmlSafe(t.artifactFile)}</button>` : ""}
+            </div>
+            <button onclick="deleteTaskboardItem('${escapeHtmlSafe(t.id)}')" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] cursor-pointer">Hapus</button>
           </div>
         </div>
       `;
     }
 
+    function renderTaskboardList() {
+      const dyn = document.getElementById("taskboard-dyn");
+      if (!dyn) return;
+      const tasks = Array.isArray(TASKBOARD_ITEMS) ? TASKBOARD_ITEMS : [];
+      const count = g => tasks.filter(t => g === "AKTIF" ? (t.status || "TODO") !== "DONE" : (TASK_STATUS_GROUPS[g] || []).includes(t.status || "TODO")).length;
+      const chips = [["AKTIF", "Aktif", "sky"], ["CEO", "🙋 Perlu Bos", "amber"], ["JALAN", "⚡ Dikerjakan", "amber"], ["ANTRE", "📌 Antrean & revisi", "rose"], ["SELESAI", "✓ Selesai", "emerald"], ["SEMUA", "Semua", "slate"]];
+      const { total, items } = filterTaskboard(tasks, TASKBOARD_VIEW);
+      dyn.innerHTML = `
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            ${chips.map(([key, label, c]) => {
+              const on = TASKBOARD_VIEW.status === key;
+              const n = key === "SEMUA" ? tasks.length : count(key);
+              return `<button onclick="setTaskboardView({ status: '${key}' })" class="px-2.5 py-1 rounded-full border cursor-pointer font-semibold ${on ? `bg-${c}-500/25 text-${c}-200 border-${c}-400/60` : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10"}">${label} · ${n}</button>`;
+            }).join("")}
+          </div>
+          ${items.length ? items.map(taskboardCardHtml).join("") : `<div class="p-4 rounded-xl bg-[#13131b] border border-white/10 text-center text-[11px] text-slate-500">Tidak ada tugas untuk filter ini.</div>`}
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-slate-500">
+            <span>Menampilkan ${items.length} dari ${total} tugas · tugas selesai lama otomatis pindah ke arsip</span>
+            ${total > items.length ? `<button onclick="setTaskboardView({ limit: TASKBOARD_VIEW.limit + TASKBOARD_PAGE })" class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 font-semibold cursor-pointer">Tampilkan ${Math.min(TASKBOARD_PAGE, total - items.length)} lagi</button>` : ""}
+          </div>
+        </div>`;
+    }
     async function saveTaskboardToServer() {
       try {
         await fetch("/api/taskboard/save", {

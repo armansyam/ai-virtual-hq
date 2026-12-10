@@ -1366,5 +1366,27 @@ class ReviewFollowUps(unittest.TestCase):
         self.assertIn("if (j.ok) document.getElementById(threads", fn)
 
 
+class TaskboardStaysReadable(unittest.TestCase):
+    """Papan Tugas tidak menggambar semua tugas: filter status/departemen/cari, yang perlu CEO di atas, 20 per halaman."""
+
+    def html(self):
+        with open(os.path.join(os.path.dirname(server.__file__), "index.html"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_list_is_filtered_sorted_and_paged(self):
+        html = self.html()
+        self.assertIn("const TASKBOARD_PAGE = 20;", html)
+        self.assertIn("function filterTaskboard(", html)
+        body = html[html.index("// TASKBOARD — Interactive Persistent Taskboard"):][:6000]
+        self.assertNotIn("${tasks.map(t =>", body)  # tidak lagi menggambar seluruh daftar
+        self.assertIn("filterTaskboard(", body)
+        self.assertIn("Tampilkan", body)
+
+    def test_typing_in_filters_survives_live_refresh(self):
+        html = self.html()
+        self.assertIn('id="taskboard-shell"', html)
+        self.assertIn("function renderTaskboardList(", html)
+
+
 if __name__ == "__main__":
     unittest.main()

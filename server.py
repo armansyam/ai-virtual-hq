@@ -3654,7 +3654,7 @@ def start_new_chat_day(today, background=True):
             _save_chat_digest_state({})
         tmp = CHAT_DAY_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"day": today, "epoch": int(time.time() * 1000)}, f)
+            json.dump({"day": today, "epoch": max(int(time.time() * 1000), prev["epoch"] + 1)}, f)  # selalu naik
         os.replace(tmp, CHAT_DAY_FILE)
     _AGY_CLI_SESSIONS.clear()
     _CLAUDE_CLI_SESSIONS.clear()
