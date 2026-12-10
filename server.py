@@ -160,7 +160,7 @@ def load_roster():
                 return {"template": raw["template"], "agents": agents}
         except (OSError, ValueError) as err:
             print(f"[roster] {ROSTER_FILE} tidak terbaca, memakai Tim Inti: {err!r}", flush=True)
-    return {"template": "inti", "agents": [dict(a) for a in ROSTER_PRESETS["inti"]["agents"]]}
+    return {"template": "inti", "agents": hq_team.roster_agents()}  # selalu tim terkini, termasuk staf rekrutan
 
 
 def save_roster_data(template_key, agents_list=None):
@@ -8850,6 +8850,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 "token_budget": check_daily_token_budget(),
             }
             resp["chatEpoch"] = load_chat_day()["epoch"]
+            resp["teamSig"] = ",".join(str(m["id"]) for m in hq_team.TEAM)  # berubah saat staf direkrut/diberhentikan
             if include_chat or int(world.get("chatVersion") or 1) > client_chat_ver:
                 resp["histories"] = load_chat_histories()
                 resp["directives"] = load_ceo_directives()
@@ -12263,6 +12264,14 @@ def _email_task_instruction(eid, em):
     )
 
 
+def _cs_pic_id():
+    """Balasan pelanggan ke staf ADMIN yang kata kuncinya paling cocok (staf CS rekrutan bila ada, selain itu kepala CS)."""
+    try:
+        return hq_team.pick_pic("ADMIN", "cs balas email dm pelanggan klien")["id"]
+    except Exception:
+        return ((DEPT_SQUADS.get("ADMIN") or {}).get("manager") or {"id": 8})["id"]
+
+
 def poll_support_inbox(force=False):
     """Email baru ke alamat support menjadi tugas CS untuk kepala CS. Email otomatis, buletin, dan email yang sudah tercatat dilewati."""
     cfg = load_email_cs_config()
@@ -12283,6 +12292,8 @@ def poll_support_inbox(force=False):
     head = (DEPT_SQUADS.get("ADMIN") or {}).get("manager") or {"id": 8, "name": "Putri"}
     new_tasks, seen = [], []
     for uid, p in fetched:
+        if not hq_email.addressed_to(p, cfg["supportAddress"]):
+            continue  # bukan email ke alamat support: tidak disentuh, tidak ditandai terbaca
         seen.append(uid)
         if p["id"] in inbox or hq_email.is_automated(p, own):
             continue
@@ -12291,7 +12302,7 @@ def poll_support_inbox(force=False):
         inbox[p["id"]] = em
         new_tasks.append({
             "id": f"task_email_{p['id']}", "title": f"Balas email: {str(p.get('subject') or '')[:70]}", "dept": "ADMIN",
-            "picId": head["id"], "status": "TODO", "taskType": "email_cs", "priority": "HIGH", "emailId": p["id"],
+            "picId": _cs_pic_id(), "status": "TODO", "taskType": "email_cs", "priority": "HIGH", "emailId": p["id"],
             "instruction": _email_task_instruction(p["id"], em), "artifactFile": "", "updatedAt": _now_str("%Y-%m-%d %H:%M:%S"),
             "detail": f"Email masuk dari {p.get('fromName') or p.get('fromAddr')}.",
         })
@@ -12525,7 +12536,7 @@ def poll_social_dms(force=False):
             inbox[did] = dm
             new_tasks.append({
                 "id": f"task_dm_{did}", "title": f"Balas DM {DM_PLATFORM_LABEL[platform]}: {text[:60]}", "dept": "ADMIN",
-                "picId": head["id"], "status": "TODO", "taskType": "dm_cs", "priority": "HIGH", "dmId": did,
+                "picId": _cs_pic_id(), "status": "TODO", "taskType": "dm_cs", "priority": "HIGH", "dmId": did,
                 "instruction": _dm_task_instruction(did, dm) + camp_note, "artifactFile": "", "updatedAt": _now_str("%Y-%m-%d %H:%M:%S"),
                 "detail": f"DM {DM_PLATFORM_LABEL[platform]} dari {dm['fromName'] or 'pelanggan'}.",
             })
@@ -14263,6 +14274,9 @@ def _resolve_agent_model_creds(agent_id):
     am = saved.get("agent_models") or {}
     models = saved.get("models") or []
     mid = am.get(str(agent_id)) or am.get(agent_id) or ""
+    if not mid and str(agent_id).isdigit():  # staf rekrutan memakai model kepala departemennya
+        src = (hq_team.TEAM_BY_ID.get(int(agent_id)) or {}).get("modelFrom")
+        mid = am.get(str(src)) or am.get(src) or "" if src else ""
     if not mid and models:
         first_m = next((m for m in models if isinstance(m, dict) and m.get("id")), None)
         if first_m:
@@ -14779,6 +14793,9 @@ def handle_autopilot_approval_action(approval_id, action):
     if not target_item:
         return {"ok": False, "error": "Usulan tidak ditemukan.", "autopilot": load_autopilot_config()}
 
+    if target_item.get("kind") == "HIRE_STAFF":
+        hire_decided(target_item, "approve" if action == "approve" else "dismiss")
+        return {"ok": True, "action": "approved" if action == "approve" else "dismissed", "autopilot": load_autopilot_config()}
     if target_item.get("kind") == "DM_CAMPAIGN":
         dm_campaign_decided(target_item, "approve" if action == "approve" else "dismiss")
         return {"ok": True, "action": "approved" if action == "approve" else "dismissed", "autopilot": load_autopilot_config()}
@@ -14827,6 +14844,177 @@ def handle_autopilot_approval_action(approval_id, action):
 
 
 DEPT_SQUADS = hq_team.build_squads()
+
+
+# ===== Rekrut staf oleh kepala departemen (aturan di hq_team). Disimpan di config/team_hires.json.
+HIRES_FILE = os.path.join(CONFIG_DIR, "team_hires.json")
+HIRE_ASK_COOLDOWN_SEC = 7 * 86400
+_HIRES_LOCK = threading.Lock()
+_TEAM_REVIEW = {"ts": 0.0}
+
+
+def load_hires():
+    try:
+        with open(HIRES_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_hires(items):
+    with _HIRES_LOCK:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        tmp = HIRES_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(items, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, HIRES_FILE)
+
+
+def _refresh_team():
+    """Pasang staf tambahan yang AKTIF ke tim dan bentuk ulang squad (objek DEPT_SQUADS yang sama, diganti isinya)."""
+    hq_team.register_hires([h for h in load_hires() if h.get("status") == "AKTIF" and isinstance(h.get("id"), int)])
+    fresh = hq_team.build_squads()
+    DEPT_SQUADS.clear()
+    DEPT_SQUADS.update(fresh)
+
+
+def _task_created_ts(t):
+    m = re.search(r"(\d{13})", str(t.get("id") or ""))
+    if m:
+        return int(m.group(1)) / 1000.0
+    for key in ("createdAt", "updatedAt"):
+        mm = re.match(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})", str(t.get(key) or ""))
+        if mm:
+            try:
+                return time.mktime(time.strptime(f"{mm.group(1)} {mm.group(2)}", "%Y-%m-%d %H:%M:%S"))
+            except ValueError:
+                pass
+    return None
+
+
+def _ask_lead_about_hiring(lead, dept, evidence):
+    member = hq_team.TEAM_BY_ID.get(lead["id"]) or lead
+    team = [f"{m['name']} ({m['role']}, target {m['kpi']['target']}/minggu)" for m in hq_team.TEAM if m["room"] == dept and m["id"] != hq_team.GM_ID]
+    sys_p = (f"Kamu {lead['name']}, {lead.get('role', 'kepala departemen')} di Luxvite. Kamu berwenang mengusulkan staf AI baru untuk timmu; "
+             "GM Raka yang memutuskan. Setiap staf menambah biaya panggilan AI, jadi usulkan hanya bila beban memang tidak tertangani tim yang ada "
+             "(bukan karena tugas macet akibat akses/izin yang belum ada).\n"
+             'Jawab HANYA JSON. Tidak perlu staf: {"hire": false, "reason": "..."}. Perlu staf: {"hire": true, "name": "nama depan unik", '
+             '"role": "peran singkat", "job": "satu kalimat pekerjaan", "output": "hasil yang ditagih", "kw": ["kata kunci tugas"], '
+             '"weeklyTarget": angka, "reason": "alasan dengan angka antrean"}')
+    open_titles = [str(t.get("title") or "")[:80] for t in load_taskboard()
+                   if str(t.get("dept") or "").upper() == dept and t.get("status") in hq_team.RUNNABLE_STATUSES][:12]
+    prompt = (f"BUKTI BEBAN: {evidence['summary']}.\nTIM {dept} SAAT INI: {'; '.join(team)}\n"
+              "TUGAS TERBUKA:\n" + "\n".join(f"- {t}" for t in open_titles) + "\n\nPerlukah staf baru? Bila ya, rancang perannya.")
+    mid, ep, key = _resolve_agent_model_creds(lead["id"])
+    raw, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], prompt, agent_id=lead["id"], room=dept, agent_name=f"{lead['name']} (Rekrut)")
+    return _extract_json_block(raw) or {}
+
+
+def review_team_capacity(now=None):
+    """Departemen yang antreannya menumpuk: kepala departemennya ditanya sekali per 7 hari apakah perlu staf baru."""
+    now = now or time.time()
+    records = load_hires()
+    tasks = load_taskboard()
+    proposed = 0
+    for dept in hq_team.DEPT_KEYS:
+        if _office_paused():
+            break
+        if any(r.get("dept") == dept and now - float(r.get("proposedTs") or 0) < HIRE_ASK_COOLDOWN_SEC for r in records):
+            continue
+        if not hq_team.hire_room_left(dept):
+            continue
+        evidence = hq_team.backlog_evidence(dept, tasks, now, _task_created_ts)
+        if not evidence["ok"]:
+            continue
+        lead = (DEPT_SQUADS.get(dept) or {}).get("manager")
+        if not lead:
+            continue
+        try:
+            ans = _ask_lead_about_hiring(lead, dept, evidence)
+        except Exception as e:
+            print(f"[rekrut] {lead['name']} tidak bisa dihubungi: {e!r}", flush=True)
+            continue
+        if not ans.get("hire"):
+            records.append({"dept": dept, "status": "TIDAK_PERLU", "proposedTs": now, "reason": str(ans.get("reason") or "")[:200]})
+            save_hires(records)
+            continue
+        try:
+            hire = hq_team.make_hire(ans, dept, now, taken_ids=[r["id"] for r in records if isinstance(r.get("id"), int)])
+        except ValueError as e:
+            records.append({"dept": dept, "status": "TIDAK_VALID", "proposedTs": now, "reason": str(e)[:200]})
+            save_hires(records)
+            continue
+        hire.update(status="MENUNGGU_GM", dept=dept, proposedTs=now, proposedBy=lead["name"], evidence=evidence["summary"])
+        records.append(hire)
+        save_hires(records)
+        detail = (f"{lead['name']} mengusulkan {hire['name']} sebagai {hire['role']}: {hire['job']} Target {hire['kpi']['target']} hasil/minggu. "
+                  f"Bukti beban: {evidence['summary']}. Alasan: {hire.get('reason') or '-'}. Masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari: "
+                  "tanpa hasil lulus QA, staf diberhentikan otomatis.")
+        _queue_agent_action_for_ceo_approval("HIRE_STAFF", f"Rekrut {hire['name']} ({hire['role']}) untuk {dept}", detail, {"hireId": hire["id"]},
+                                             room=dept, agent_id=lead["id"], agent_name=lead["name"])
+        proposed += 1
+    return proposed
+
+
+def hire_decided(apv, action):
+    hid = ((apv.get("payload") or {}) if isinstance(apv.get("payload"), dict) else {}).get("hireId")
+    records = load_hires()
+    rec = next((r for r in records if r.get("id") == hid), None)
+    if not rec or rec.get("status") != "MENUNGGU_GM":
+        return
+    dept = rec.get("room") or rec.get("dept")
+    lead = (DEPT_SQUADS.get(dept) or {}).get("manager") or hq_team.GM
+    if action != "approve":
+        rec["status"] = "DITOLAK"
+        save_hires(records)
+        _safe_chat(dept, lead, f"[REKRUT DITOLAK] Usulan staf {rec['name']} ({rec['role']}) tidak disetujui GM.")
+        return
+    if not hq_team.hire_room_left(dept):
+        rec["status"] = "DITOLAK"
+        save_hires(records)
+        _safe_chat(dept, lead, f"[REKRUT DITOLAK] Batas staf tambahan sudah penuh; {rec['name']} tidak jadi bergabung.")
+        return
+    rec.update(status="AKTIF", hiredTs=time.time())
+    save_hires(records)
+    _refresh_team()
+    _safe_chat(dept, lead, f"[STAF BARU] {rec['name']} bergabung sebagai {rec['role']}: {rec['job']} Diperiksa {lead['name']}; "
+                           f"masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari.")
+    bump_world_chat_version(toast_msg=f"👋 {rec['name']} bergabung di {dept} sebagai {rec['role']}")
+
+
+def review_hires(now=None):
+    """Staf tambahan tanpa hasil lulus QA selama masa percobaan diberhentikan; tugasnya kembali ke tim."""
+    now = now or time.time()
+    records = load_hires()
+    idle = set(hq_team.idle_hires([r for r in records if isinstance(r.get("id"), int)], load_performance_log(), now))
+    if not idle:
+        return 0
+    for r in records:
+        if r.get("id") in idle:
+            r.update(status="BERHENTI", endedTs=now)
+            dept = r.get("room") or r.get("dept")
+            lead = (DEPT_SQUADS.get(dept) or {}).get("manager") or hq_team.GM
+            _safe_chat(dept, lead, f"[STAF BERHENTI] {r['name']} tidak menghasilkan satu pun hasil lulus QA dalam {hq_team.HIRE_PROBATION_DAYS} hari, "
+                                   "jadi diberhentikan untuk menghemat biaya.")
+    save_hires(records)
+    _refresh_team()
+    return len(idle)
+
+
+def maybe_review_team(now=None):
+    now = now or time.time()
+    if now - _TEAM_REVIEW["ts"] < 6 * 3600:
+        return
+    _TEAM_REVIEW["ts"] = now
+    review_hires(now)
+    review_team_capacity(now)
+
+
+try:
+    _refresh_team()
+except Exception as _hire_err:
+    print(f"[rekrut] staf tambahan tidak terbaca: {_hire_err!r}", flush=True)
 
 _ACTIVE_TASK_IDS_LOCK = threading.Lock()
 _ACTIVE_RUNNING_TASK_IDS = set()
@@ -16372,6 +16560,10 @@ def _run_gm_autopilot_background_loop():
                         poll_support_inbox()  # email klien ke alamat support menjadi tugas CS (tiap 3 menit)
                     except Exception as em_err:
                         print(f"[email] gagal: {em_err!r}", flush=True)
+                    try:
+                        maybe_review_team()  # rekrut bila antrean menumpuk, berhentikan staf yang tidak menghasilkan (tiap 6 jam)
+                    except Exception as hire_err:
+                        print(f"[rekrut] gagal: {hire_err!r}", flush=True)
                     try:
                         poll_social_dms()  # DM Instagram & Facebook yang belum dibalas menjadi tugas CS
                     except Exception as dm_err:

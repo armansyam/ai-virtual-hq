@@ -7022,6 +7022,11 @@
           if (data.world) {
             applyWorldStateSnapshot(data.world, data, isInitialLoad);
           }
+          // Staf direkrut/diberhentikan: muat ulang daftar staf supaya kantor 3D ikut berubah tanpa memuat ulang halaman.
+          if (data.teamSig && window.__TEAM_SIG && data.teamSig !== window.__TEAM_SIG) {
+            fetch("/api/roster").then(r => r.json()).then(j => { if (j && j.roster) applyRosterFromServer(j.roster); }).catch(() => {});
+          }
+          if (data.teamSig) window.__TEAM_SIG = data.teamSig;
         }
       } catch (e) {}
     }

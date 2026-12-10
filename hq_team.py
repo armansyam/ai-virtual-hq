@@ -365,3 +365,79 @@ def build_scoreboard(events, queue, usage, business=None, tasks=None, now_ts=Non
             "behind": [r["name"] for r in rows if r["status"] == "TERTINGGAL"],
         },
     }
+
+
+# ---------- Rekrut oleh kepala departemen ----------
+# Staf tambahan hanya bila antrean terbukti menumpuk, diputuskan GM, dibatasi jumlahnya, dan diberhentikan bila tidak menghasilkan.
+CORE_IDS = frozenset(m["id"] for m in TEAM)
+HIRE_ID_START = 101
+HIRE_LIMIT_PER_DEPT = 2
+HIRE_LIMIT_TOTAL = 6
+HIRE_MIN_BACKLOG = 5          # tugas terbuka departemen ...
+HIRE_BACKLOG_AGE_SEC = 24 * 3600  # ... yang menunggu lebih dari sehari
+HIRE_PROBATION_DAYS = 14      # tanpa satu pun hasil lulus QA dalam masa ini = diberhentikan
+HIRE_COLORS = (0x38bdf8, 0x22c55e, 0xf472b6, 0xfb923c, 0x818cf8, 0x2dd4bf)
+
+
+def backlog_evidence(dept, tasks, now_ts, ts_of):
+    """Bukti beban dari taskboard: berapa tugas terbuka departemen yang sudah menunggu lebih dari sehari."""
+    ages = []
+    for t in tasks or []:
+        if str(t.get("dept") or "").upper() != dept or t.get("status") not in RUNNABLE_STATUSES:
+            continue
+        ts = ts_of(t)
+        if ts and now_ts - ts > HIRE_BACKLOG_AGE_SEC:
+            ages.append(now_ts - ts)
+    oldest_h = int(max(ages) // 3600) if ages else 0
+    return {"ok": len(ages) >= HIRE_MIN_BACKLOG, "waiting": len(ages), "oldestHours": oldest_h,
+            "summary": f"{len(ages)} tugas {dept} menunggu lebih dari 24 jam (terlama {oldest_h} jam)"}
+
+
+def hires():
+    return [m for m in TEAM if m["id"] not in CORE_IDS]
+
+
+def hire_room_left(dept):
+    extra = hires()
+    return len(extra) < HIRE_LIMIT_TOTAL and sum(1 for m in extra if m["room"] == dept) < HIRE_LIMIT_PER_DEPT
+
+
+def make_hire(spec, dept, now_ts, taken_ids=()):
+    if dept not in DEPT_KEYS:
+        raise ValueError("departemen tidak dikenal")
+    name = re.sub(r"[^A-Za-z ]", "", str(spec.get("name") or "")).strip()[:24]
+    role = str(spec.get("role") or "").strip()[:80]
+    job = str(spec.get("job") or "").strip()[:300]
+    if not (name and role and job):
+        raise ValueError("name, role, dan job wajib diisi")
+    if any(m["name"].lower() == name.lower() for m in TEAM):
+        raise ValueError(f"nama {name} sudah dipakai staf lain")
+    lead = next(m for m in TEAM if m["room"] == dept and m["lead"] and m["id"] != GM_ID)
+    kw = [str(k).strip().lower()[:30] for k in (spec.get("kw") or []) if str(k).strip()][:15]
+    try:
+        target = max(1, min(50, int(spec.get("weeklyTarget") or 1)))
+    except (TypeError, ValueError):
+        target = 1
+    new_id = max([HIRE_ID_START - 1] + [m["id"] for m in TEAM] + [int(i) for i in taken_ids]) + 1
+    return {
+        "id": new_id, "skill": lead["skill"], "name": name, "room": dept, "lead": False, "role": role, "job": job,
+        "output": str(spec.get("output") or "Hasil lulus QA").strip()[:120],
+        "kpi": {"scope": "pic", "target": target, "label": f"{role[:40]} lulus QA / minggu"},
+        "kw": kw, "shirtColor": HIRE_COLORS[new_id % len(HIRE_COLORS)], "hairColor": 0x1e293b,
+        "hiredTs": now_ts, "modelFrom": lead["id"], "reason": str(spec.get("reason") or "").strip()[:300],
+    }
+
+
+def register_hires(active):
+    """Pasang staf tambahan yang aktif ke TEAM (menggantikan daftar sebelumnya). Tim inti tidak tersentuh."""
+    TEAM[:] = [m for m in TEAM if m["id"] in CORE_IDS] + [dict(h) for h in active or [] if h.get("id") not in CORE_IDS]
+    TEAM_BY_ID.clear()
+    TEAM_BY_ID.update({m["id"]: m for m in TEAM})
+
+
+def idle_hires(hire_list, events, now_ts):
+    """Staf tambahan yang melewati masa percobaan tanpa satu pun hasil lulus QA dalam masa itu."""
+    window = HIRE_PROBATION_DAYS * 86400
+    passed = {e.get("picId") for e in events or [] if e.get("result") == "PASS" and now_ts - float(e.get("ts") or 0) <= window}
+    return [h["id"] for h in hire_list
+            if h.get("status", "AKTIF") == "AKTIF" and now_ts - float(h.get("hiredTs") or now_ts) >= window and h["id"] not in passed]
