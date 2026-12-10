@@ -170,6 +170,27 @@ def meta_connect(app_id, app_secret, user_token):
     return {"ok": True, "message": f"Tersambung ke Page {page.get('name')}" + (f" dan @{ig.get('username')}" if ig else " (Instagram belum tertaut ke Page)") + "."}
 
 
+def oauth_dialog_url(app_id, redirect_uri, state, config_id=""):
+    """Alamat dialog login Facebook. App bisnis memakai konfigurasi Facebook Login for Business (config_id),
+    yang sudah memuat daftar izin; tanpa konfigurasi, izin diminta lewat scope."""
+    params = {"client_id": app_id, "redirect_uri": redirect_uri, "state": state, "response_type": "code"}
+    if config_id:
+        params["config_id"] = config_id
+    else:
+        params["scope"] = ",".join(NEEDED_SCOPES)
+    version = GRAPH.rsplit("/", 1)[-1]
+    return f"https://www.facebook.com/{version}/dialog/oauth?" + urllib.parse.urlencode(params)
+
+
+def oauth_exchange_code(app_id, app_secret, redirect_uri, code):
+    """Kode dari dialog login → token pengguna. redirect_uri harus sama persis dengan yang dipakai di dialog."""
+    d = _g("GET", "oauth/access_token", {"client_id": app_id, "client_secret": app_secret, "redirect_uri": redirect_uri, "code": code})
+    tok = d.get("access_token")
+    if not tok:
+        raise GraphError("Meta tidak memberi token dari kode login.")
+    return tok
+
+
 def _threads_link(m, threads_secret, token):
     """Tukar token Threads pendek (Graph API Explorer, ±1 jam) menjadi 60 hari memakai Rahasia aplikasi Threads,
     yang berbeda dari rahasia app Meta. Token yang sudah jangka panjang ditolak penukaran, jadi diperpanjang lewat refresh.

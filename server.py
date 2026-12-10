@@ -8,6 +8,7 @@ import json
 import math
 import time
 import hmac
+import html
 import shlex
 import shutil
 import base64
@@ -6058,6 +6059,90 @@ def social_settings_save(body):
     return social_status_payload()
 
 
+def _after_meta_connect(res):
+    """Langkah sesudah token Meta baru tersimpan (dari tempel token maupun tombol login)."""
+    if res.get("ok"):  # izin yang tidak terbawa token ditunjukkan langsung, supaya tidak perlu menebak
+        try:
+            missing = hq_social.token_missing_scopes()
+            if missing:
+                res = {**res, "message": f"{res.get('message')} Izin belum ada di token ini: {', '.join(missing)}. Sambungkan ulang dan centang izin itu."}
+        except Exception:
+            pass
+    if res.get("ok"):  # token baru bisa membawa izin pesan: DM dicek ulang sekarang, tidak menunggu jeda 30 menit
+        try:
+            dcfg = load_dm_cs_config()
+            dcfg.update(lastPoll=0, lastError="")
+            save_dm_cs_config(dcfg)
+            threading.Thread(target=poll_social_dms, kwargs={"force": True}, daemon=True).start()
+        except Exception:
+            pass
+    return res
+
+
+# ---------- Tombol "Sambungkan dengan Facebook" (OAuth) ----------
+META_OAUTH_PATH = "/oauth/meta/callback"
+META_OAUTH_TTL_SEC = 600
+_meta_oauth_states = {}  # state → {"exp", "returnTo"}; sekali pakai, hanya di memori
+_meta_oauth_lock = threading.Lock()
+
+
+def meta_oauth_redirect_uri():
+    base = social_media_base()
+    return (base.rstrip("/") + META_OAUTH_PATH) if base else ""
+
+
+def meta_oauth_start(body):
+    """Membuat alamat dialog login Facebook. Dipanggil dari HQ yang sudah login; state acak dicatat sekali pakai."""
+    body = body if isinstance(body, dict) else {}
+    redirect_uri = meta_oauth_redirect_uri()
+    if not redirect_uri:
+        return {"ok": False, "error": "Alamat publik HQ (HQ_PUBLIC_URL) belum diatur, jadi Facebook tidak bisa mengembalikan login ke HQ."}
+    m = hq_social.load_config().get("meta") or {}
+    if not (m.get("appId") and m.get("appSecret")):
+        return {"ok": False, "error": "Isi App ID dan App Secret dulu, lalu klik Sambungkan dengan Facebook."}
+    ret = str(body.get("returnTo") or "").strip()
+    if not re.match(r"^https?://[^\s\"'<>]+$", ret):
+        ret = ""
+    state = secrets.token_urlsafe(24)
+    now = time.time()
+    with _meta_oauth_lock:
+        for k in [k for k, v in _meta_oauth_states.items() if v["exp"] < now]:
+            _meta_oauth_states.pop(k, None)
+        _meta_oauth_states[state] = {"exp": now + META_OAUTH_TTL_SEC, "returnTo": ret}
+    url = hq_social.oauth_dialog_url(m["appId"], redirect_uri, state, config_id=str(m.get("oauthConfigId") or ""))
+    return {"ok": True, "url": url}
+
+
+def _meta_oauth_page(title, message, return_to=""):
+    esc = html.escape
+    back = (f'<p><a href="{esc(return_to)}">Kembali ke HQ</a></p>'
+            f'<script>setTimeout(function(){{location.href={json.dumps(return_to)};}},2500)</script>') if return_to else "<p>Tab ini boleh ditutup.</p>"
+    return ('<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{esc(title)}</title><style>body{{font-family:system-ui,sans-serif;max-width:520px;margin:60px auto;padding:0 20px;color:#222}}'
+            f'h1{{font-size:20px}}</style></head><body><h1>{esc(title)}</h1><p>{esc(message)}</p>{back}</body></html>')
+
+
+def meta_oauth_callback(query):
+    """Facebook mengembalikan login ke sini. Hanya state yang dibuat HQ (belum dipakai, belum kedaluwarsa) diterima."""
+    state = str(query.get("state") or "")
+    with _meta_oauth_lock:
+        st = _meta_oauth_states.pop(state, None) if state else None
+    if not st or st["exp"] < time.time():
+        return 400, _meta_oauth_page("Tautan login tidak berlaku", "Login ini kedaluwarsa atau tidak dibuat dari HQ. Ulangi dari tombol Sambungkan dengan Facebook di HQ.")
+    ret = st.get("returnTo") or ""
+    if query.get("error") or not query.get("code"):
+        return 200, _meta_oauth_page("Login dibatalkan", "Sambungan Facebook dibatalkan, tidak ada yang berubah.", ret)
+    m = hq_social.load_config().get("meta") or {}
+    try:
+        token = hq_social.oauth_exchange_code(m.get("appId"), m.get("appSecret"), meta_oauth_redirect_uri(), str(query.get("code")))
+        res = _after_meta_connect(hq_social.meta_connect(m.get("appId"), m.get("appSecret"), token))
+    except Exception as e:
+        res = {"ok": False, "error": hq_social.friendly(e)}
+    if res.get("ok"):
+        return 200, _meta_oauth_page("Facebook tersambung", res.get("message") or "Tersambung.", ret)
+    return 200, _meta_oauth_page("Sambungan gagal", res.get("error") or "Sambungan gagal.", ret)
+
+
 def social_meta_save(body):
     body = body if isinstance(body, dict) else {}
     cur = hq_social.load_config().get("meta") or {}
@@ -6091,22 +6176,7 @@ def social_meta_save(body):
     elif not (app_id and secret and user_tok):
         return {"ok": False, "error": "Isi App ID, App Secret, dan Token pengguna dari Graph API Explorer (atau Threads App Secret + Token Threads saja untuk menyambungkan Threads)."}
     else:
-        res = hq_social.meta_connect(app_id, secret, user_tok)
-        if res.get("ok"):  # izin yang tidak terbawa token ditunjukkan langsung, supaya tidak perlu menebak
-            try:
-                missing = hq_social.token_missing_scopes()
-                if missing:
-                    res = {**res, "message": f"{res.get('message')} Izin belum ada di token ini: {', '.join(missing)}. Buat ulang token dengan izin itu tercentang."}
-            except Exception:
-                pass
-        if res.get("ok"):  # token baru bisa membawa izin pesan: DM dicek ulang sekarang, tidak menunggu jeda 30 menit
-            try:
-                dcfg = load_dm_cs_config()
-                dcfg.update(lastPoll=0, lastError="")
-                save_dm_cs_config(dcfg)
-                threading.Thread(target=poll_social_dms, kwargs={"force": True}, daemon=True).start()
-            except Exception:
-                pass
+        res = _after_meta_connect(hq_social.meta_connect(app_id, secret, user_tok))
         if res.get("ok") and th_tok:
             th = hq_social.threads_connect(th_secret, th_tok)
             res = {**res, "message": f"{res.get('message')} {th.get('message') or th.get('error')}"}
@@ -8831,6 +8901,19 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
 
+        # 2c. Facebook mengembalikan tombol "Sambungkan dengan Facebook" ke sini (lewat alamat publik); dijaga state sekali pakai.
+        if clean_path == META_OAUTH_PATH:
+            status, page = meta_oauth_callback({k: (v[0] if v else "") for k, v in qs_map.items()})
+            raw = page.encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.wfile.write(raw)
+            return
+
         # 3. Strict Admin Firewall for ALL other /api/* routes
         if clean_path.startswith("/api/"):
             if not auth_user:
@@ -9612,6 +9695,9 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
         if clean_path == "/api/social/meta/save":
             self._send_json(200, social_meta_save(body))
+            return
+        if clean_path == "/api/social/meta/oauth-start":
+            self._send_json(200, meta_oauth_start(body))
             return
         if clean_path == "/api/social/test":
             self._send_json(200, {"ok": True, "results": hq_social.meta_test(), **social_status_payload()})

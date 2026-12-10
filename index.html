@@ -1943,7 +1943,12 @@
               <!-- Bagian 1: Instagram + Facebook Page (token pengguna Facebook) -->
               <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-1.5">
                 <div class="text-[11px] font-semibold text-white">1 · Instagram &amp; Facebook Page</div>
-                <p class="text-[10px] text-slate-500">Sudah tersambung? Biarkan. Isi hanya untuk menyambung ulang.</p>
+                <p class="text-[10px] text-slate-500">Sudah tersambung? Biarkan. Untuk menyambung ulang cukup klik tombol ini, lalu setujui di Facebook.</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button onclick="connectFacebookOAuth()" class="px-3 py-1.5 rounded-lg bg-[#1877f2] hover:bg-[#2d88ff] text-white text-[11px] font-semibold">Sambungkan dengan Facebook</button>
+                  <span id="social-oauth-msg" class="text-[10.5px] text-slate-400"></span>
+                </div>
+                <p class="text-[10px] text-slate-500 pt-1">Cara lama (tempel token dari Graph API Explorer):</p>
                 <label class="block text-[10px] text-slate-400">App ID
                   <input id="social-app-id" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
                 </label>
@@ -13941,6 +13946,17 @@
       msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
       msg.textContent = j.ok ? (j.message || "Tersambung.") : (j.error || "Gagal menyambung.");
       if (j.social) _socialFill(j.social);
+    }
+    async function connectFacebookOAuth() {
+      // Login resmi Facebook di tab ini; Facebook mengembalikan ke HQ sesudah izin disetujui.
+      const msg = document.getElementById("social-oauth-msg");
+      msg.className = "text-[10.5px] text-slate-400";
+      msg.textContent = "Membuka Facebook...";
+      const j = await _socialPost("/api/social/meta/oauth-start", { returnTo: location.origin + location.pathname })
+        .catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      if (j.ok && j.url) { location.href = j.url; return; }
+      msg.className = "text-[10.5px] text-rose-300";
+      msg.textContent = j.error || "Gagal membuka login Facebook.";
     }
     async function testSocial() {
       const j = await _socialPost("/api/social/test", {}).catch(() => null);
