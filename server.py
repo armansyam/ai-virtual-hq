@@ -7885,6 +7885,8 @@ def _resolve_model_creds_by_id(model_id):
 
 
 FALLBACK_RETRY_COOLDOWN_SEC = 600
+LLM_RETRY_ROUNDS = 2  # putaran utama->cadangan per panggilan staf
+LLM_RETRY_PAUSE_SEC = 5
 
 
 def _resolve_fallback_model_for_agent(agent_id, primary_model_id, explicit_fallback=""):
@@ -8009,39 +8011,37 @@ def run_agent_llm_unified(model_id, endpoint, api_key, sys_prompt, history, prom
     win_size = int(load_memory_config().get("slidingWindow") or 6)
     sliced_history = list(history[-win_size:]) if isinstance(history, list) else []
     eff_session_key = session_key or (f"agent:{agent_id}" if agent_id is not None else "")
-    t0 = time.time()
-
-    try:
-        reply, engine = _run_single_llm_provider(
-            model_id, endpoint, api_key, sys_prompt, sliced_history, prompt,
-            attachments=attachments, live_mcp_ctx=live_mcp_ctx, win_size=win_size,
-            session_key=eff_session_key, room=room, agent_name=agent_name
-        )
-        record_model_health_event(model_id, True, ms=(time.time() - t0) * 1000)
-        return reply, engine
-    except Exception as primary_err:
-        primary_msg = str(primary_err)
-        err_type = classify_llm_error_type(primary_msg)
-        record_model_health_event(model_id, False, error=primary_msg)
-
-        fb_model = _resolve_fallback_model_for_agent(agent_id, model_id, fallback_model_id)
-        if fb_model:
-            fb_ep, fb_key = _resolve_model_creds_by_id(fb_model)
-            t1 = time.time()
+    # Utama gagal -> cadangan; cadangan juga gagal -> utama dicoba lagi, bergantian sebanyak LLM_RETRY_ROUNDS putaran
+    # dengan jeda singkat, agar satu timeout tidak membuat staf diam. Cadangan ditentukan sekali setelah utama gagal.
+    fb_model, errors = None, []
+    for round_idx in range(LLM_RETRY_ROUNDS):
+        if round_idx:
+            time.sleep(LLM_RETRY_PAUSE_SEC)
+        for is_fb in (False, True):
+            if is_fb and fb_model is None:
+                fb_model = _resolve_fallback_model_for_agent(agent_id, model_id, fallback_model_id) or ""
+            cand = fb_model if is_fb else model_id
+            if not cand:
+                continue
+            ep, key = (_resolve_model_creds_by_id(cand) if is_fb else (endpoint, api_key))
+            t0 = time.time()
             try:
                 # Pengalihan ke fallback senyap di obrolan; riwayat kesehatan model tetap tercatat untuk Pengaturan.
-                reply, fb_engine = _run_single_llm_provider(
-                    fb_model, fb_ep, fb_key, sys_prompt, sliced_history, prompt,
+                reply, engine = _run_single_llm_provider(
+                    cand, ep, key, sys_prompt, sliced_history, prompt,
                     attachments=attachments, live_mcp_ctx=live_mcp_ctx, win_size=win_size,
                     session_key=eff_session_key, room=room, agent_name=agent_name
                 )
-                record_model_health_event(fb_model, True, ms=(time.time() - t1) * 1000)
-                return reply, f"{fb_engine} [Fallback dari {model_id}]"
-            except Exception as fb_err:
-                record_model_health_event(fb_model, False, error=str(fb_err))
-                raise RuntimeError(f"Model utama ({model_id}) gagal: {primary_msg} | Model Fallback ({fb_model}) juga gagal: {fb_err}")
-        raise RuntimeError(primary_msg)
-
+                record_model_health_event(cand, True, ms=(time.time() - t0) * 1000)
+                return reply, (f"{engine} [Fallback dari {model_id}]" if is_fb else engine)
+            except Exception as err:
+                record_model_health_event(cand, False, error=str(err))
+                errors.append((cand, str(err)))
+    last = {}
+    for cand, msg in errors:
+        last[cand] = msg
+    detail = " | ".join(f"{'Model Fallback' if c != model_id else 'Model utama'} ({c}) gagal: {m}" for c, m in last.items())
+    raise RuntimeError(f"Sudah dicoba {len(errors)}x bergantian. {detail}" if len(last) > 1 else (last.get(model_id) or detail))
 
 _COORD_COUNTER = {"idx": 0}
 

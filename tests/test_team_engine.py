@@ -1424,5 +1424,47 @@ class SloppyTagClosingStillCounts(unittest.TestCase):
         self.assertNotIn("POST_PACKAGE", out)
 
 
+class ModelRoundRobinRetry(unittest.TestCase):
+    """Utama gagal -> cadangan; cadangan juga gagal -> utama dicoba lagi, bergantian, dengan batas putaran agar tugas tidak menggantung."""
+
+    def run_with(self, outcomes, fallback="FB"):
+        calls = []
+
+        def fake(model_id, *a, **k):
+            calls.append(model_id)
+            ok = outcomes.pop(0)
+            if not ok:
+                raise RuntimeError(f"Timeout: Model '{model_id}' tidak merespons")
+            return f"jawaban {model_id}", f"API ({model_id})"
+
+        with _Patch(_run_single_llm_provider=fake, record_model_health_event=lambda *a, **k: None,
+                    _resolve_fallback_model_for_agent=lambda *a, **k: fallback,
+                    _resolve_model_creds_by_id=lambda m: ("", ""), LLM_RETRY_PAUSE_SEC=0):
+            try:
+                return calls, server.run_agent_llm_unified("UTAMA", "", "", "s", [], "p", agent_id=3)
+            except RuntimeError as e:
+                return calls, e
+
+    def test_primary_tried_again_after_fallback_fails(self):
+        calls, res = self.run_with([False, False, True])
+        self.assertEqual(calls, ["UTAMA", "FB", "UTAMA"])
+        self.assertEqual(res[0], "jawaban UTAMA")
+
+    def test_fallback_answer_is_used(self):
+        calls, res = self.run_with([False, True])
+        self.assertEqual(calls, ["UTAMA", "FB"])
+        self.assertIn("Fallback dari UTAMA", res[1])
+
+    def test_gives_up_after_bounded_rounds(self):
+        calls, res = self.run_with([False] * 10)
+        self.assertEqual(calls, ["UTAMA", "FB"] * server.LLM_RETRY_ROUNDS)
+        self.assertIsInstance(res, RuntimeError)
+        self.assertIn("FB", str(res))
+
+    def test_without_fallback_primary_is_still_retried(self):
+        calls, res = self.run_with([False, True], fallback="")
+        self.assertEqual(calls, ["UTAMA", "UTAMA"])
+
+
 if __name__ == "__main__":
     unittest.main()
