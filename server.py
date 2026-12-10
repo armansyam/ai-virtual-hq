@@ -12452,7 +12452,8 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
     team_nudged = [False]
 
     try:
-        for step_idx in range(max_steps + 1):
+        save_turn_used = False
+        for step_idx in range(max_steps + 2):  # +1 giliran simpan khusus bila agen masih meminta alat saat langkah habis
             if stop_check and stop_check():
                 raise OfficePausedError()
             step_lbl = f"⚡ {who_label} sedang berpikir ({model_id})..." if step_idx == 0 else f"⚡ {who_label} menyusun hasil langkah ke-{step_idx + 1}..."
@@ -12555,8 +12556,20 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                 clean_final = re.sub(r"\[\[SEARCH_SKILLS:\s*\"?[^\]]+?\"?\s*\]\]", "", clean_final)
                 clean_final = re.sub(r"\[\[SAVE_SKILL:\s*\{[\s\S]*?\}\s*\]\]", "", clean_final)
                 clean_final = re.sub(r"\[\[IMPORT_SKILL_URL:\s*\{[\s\S]*?\}\s*\]\]", "", clean_final).strip()
+                still_asking = step_idx >= max_steps and (matches or skill_loads or skill_searches or skill_saves or skill_imports)
+                # Agen masih meminta alat saat langkah habis: beri satu giliran khusus untuk menyimpan hasil, tanpa alat.
+                if still_asking and not save_turn_used and not who_label.endswith("(QA)"):
+                    save_turn_used = True
+                    cur_history.append({"role": "user", "content": cur_prompt})
+                    cur_history.append({"role": "assistant", "content": reply})
+                    cur_prompt = (
+                        "LANGKAH ALAT SUDAH HABIS. Alat tidak akan dijalankan lagi. Tulis SEKARANG hasil kerja final dari data yang sudah ada "
+                        "dan SIMPAN dengan tag hasil kerja departemenmu (OUTPUT_FILE / POST_PACKAGE / THEME_DRAFT / REEL_REQUEST). "
+                        "Data yang belum didapat tulis 'belum terverifikasi'."
+                    )
+                    continue
                 # Agen masih meminta tool saat langkah habis: teks ini catatan setengah jalan, bukan hasil kerja.
-                if step_idx >= max_steps and (matches or skill_loads or skill_searches or skill_saves or skill_imports):
+                if still_asking:
                     clean_final = (
                         "> [!WARNING] HASIL TIDAK TUNTAS — agen kehabisan langkah saat masih meminta tool; "
                         "isi di bawah adalah catatan proses, bukan deliverable final.\n\n" + clean_final
@@ -14180,6 +14193,102 @@ def build_performance_scoreboard(with_business=True):
     return board
 
 
+STUCK_RETRY_COOLDOWN_SEC = 2 * 3600
+MAX_AUTO_RETRIES = 2
+STUCK_REVIVE_PER_ROUND = 3
+
+
+def archive_tasks(items):
+    """Pindahkan tugas yang ditutup ke config/taskboard_archive.json (terbaru di depan, maks. 500)."""
+    if not items:
+        return
+    old = []
+    if os.path.exists(TASKBOARD_ARCHIVE_FILE):
+        try:
+            with open(TASKBOARD_ARCHIVE_FILE, "r", encoding="utf-8") as f:
+                old = json.load(f) or []
+        except Exception:
+            old = []
+    with open(TASKBOARD_ARCHIVE_FILE, "w", encoding="utf-8") as f:
+        json.dump((list(items) + old)[:500], f, indent=2, ensure_ascii=False)
+
+
+def _task_updated_ts(t):
+    m = re.match(r"(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})", str(t.get("updatedAt") or ""))
+    if not m:
+        return None
+    try:
+        return time.mktime(time.strptime(f"{m.group(1)} {m.group(2)}", "%Y-%m-%d %H:%M:%S"))
+    except ValueError:
+        return None
+
+
+def revive_stuck_tasks(now=None):
+    """Tugas REVISI/GAGAL tidak menunggu CEO: setelah jeda STUCK_RETRY_COOLDOWN_SEC diulang otomatis dengan catatan terakhir
+    (maks. MAX_AUTO_RETRIES kali, penghitung revisi direset); setelah itu ditutup ke arsip dan manajer mengabarkannya.
+    BUTUH_CEO (terhambat akses) tidak disentuh. Mengulang tugas lama tidak memakai kuota tugas baru."""
+    now = time.time() if now is None else now
+    acted, notes = 0, []
+    with TASKBOARD_LOCK:
+        tb = load_taskboard()
+        keep, closed = [], []
+        for t in tb:
+            ts = _task_updated_ts(t)
+            if (acted >= STUCK_REVIVE_PER_ROUND or t.get("status") not in ("REVISI", "GAGAL") or ts is None
+                    or now - ts < STUCK_RETRY_COOLDOWN_SEC):
+                keep.append(t)
+                continue
+            acted += 1
+            dept = str(t.get("dept") or "ADMIN").upper()
+            n = int(t.get("autoRetries") or 0)
+            title = str(t.get("title") or "")[:70]
+            if n >= MAX_AUTO_RETRIES:
+                closed.append({**t, "status": "GAGAL", "closedAt": _now_str("%Y-%m-%d %H:%M:%S"),
+                               "detail": f"Ditutup otomatis setelah {n} percobaan ulang. Terakhir: {str(t.get('detail') or '')[:300]}"})
+                notes.append((dept, f"[DITUTUP] '{title}' ditutup setelah {n} percobaan ulang tetap belum lulus. Buat tugas baru dengan pendekatan lain bila masih perlu."))
+                continue
+            base = str(t.get("baseInstruction") or t.get("instruction") or t.get("title") or "")
+            t.update(status="TODO", autoRetries=n + 1, revisionRound=0, failCount=0, baseInstruction=base,
+                     instruction=(f"{base}\n\n[PERCOBAAN ULANG OTOMATIS {n + 1}/{MAX_AUTO_RETRIES}] Percobaan sebelumnya belum lulus. "
+                                  f"Catatan terakhir: {str(t.get('detail') or '')[:800]}\nPerbaiki itu dan SIMPAN hasil dengan tag yang diwajibkan."),
+                     detail=f"Diulang otomatis ({n + 1}/{MAX_AUTO_RETRIES}).", updatedAt=_now_str("%Y-%m-%d %H:%M:%S"))
+            keep.append(t)
+            notes.append((dept, f"[ULANG] '{title}' dicoba lagi otomatis ({n + 1}/{MAX_AUTO_RETRIES}) dengan catatan pemeriksa terakhir."))
+        if acted:
+            save_taskboard(keep)
+            archive_tasks(closed)
+    for dept, text in notes:
+        mgr = (DEPT_SQUADS.get(dept) or {}).get("manager") or _team_member(hq_team.GM_ID) or {"id": hq_team.GM_ID, "name": "Raka"}
+        try:
+            post_room_chat(dept, mgr, text, kind="triage")
+        except Exception:
+            pass
+    return acted
+
+
+def archive_stale_content(now=None):
+    """Konten Siap posting yang jadwalnya lewat lebih dari PUBLISH_GRACE_SEC tidak akan terbit: arsipkan dan kabari tim Social."""
+    now = time.time() if now is None else now
+    gone = []
+    with CONTENT_QUEUE_LOCK:
+        q = load_content_queue()
+        for it in q:
+            ts = _post_due_ts(it.get("postTime"))
+            if it.get("status") == "SIAP_POSTING" and ts is not None and now - ts > PUBLISH_GRACE_SEC:
+                it.update(status="ARSIP", archivedReason=f"jadwal tayang {it.get('postTime')} terlewat; tidak diterbitkan")
+                gone.append(str(it.get("title") or "")[:50])
+        if gone:
+            save_content_queue(q)
+    if gone:
+        senna = (DEPT_SQUADS.get("SOCIAL") or {}).get("manager") or {"id": 17, "name": "Senna"}
+        try:
+            post_room_chat("SOCIAL", senna, f"[ARSIP] {len(gone)} konten lewat jadwal dan tidak diterbitkan: "
+                           + ", ".join(f"'{g}'" for g in gone[:8]) + ". Slot jadwal yang kosong perlu konten baru.", kind="publish")
+        except Exception:
+            pass
+    return len(gone)
+
+
 def dept_quota_status(dept, tasks=None):
     tasks = tasks if tasks is not None else load_taskboard()
     active = sum(1 for t in tasks if str(t.get("dept") or "").upper() == dept and t.get("status") in hq_team.RUNNABLE_STATUSES)
@@ -14220,6 +14329,18 @@ def _office_paused():
     return bool(load_world_state().get("officeOff"))
 
 QUALITY_GATE_TAG_RE = re.compile(r"\[\[GATE:\s*(PASS|REVISI|BUTUH_CEO)\s*\]\]", re.I)
+
+
+def ensure_gate_verdict(c_out, ask_again):
+    """Pemeriksa yang menjawab tanpa tag putusan (mis. hanya teks 'berpikir') diminta sekali lagi; tanpa ini hasilnya otomatis REVISI."""
+    if QUALITY_GATE_TAG_RE.search(str(c_out or "")):
+        return c_out
+    try:
+        again = str(ask_again() or "")
+    except Exception as e:
+        print(f"[QA] gagal meminta putusan ulang: {e!r}", flush=True)
+        return c_out
+    return again if QUALITY_GATE_TAG_RE.search(again) else c_out
 
 
 def _parse_quality_gate(report_md):
@@ -14426,6 +14547,11 @@ def _execute_single_department_project(item, idx=1, total=1):
                 room=dept, max_steps=2, agent_id=checker["id"], agent_name=f"{checker['name']} (QA)", stop_check=_office_paused,
             )
             c_out = str(c_out or "")
+            c_out = ensure_gate_verdict(c_out, lambda: run_agent_llm_unified(
+                c_mid, c_ep, c_key, c_sys, [{"role": "user", "content": c_prompt}, {"role": "assistant", "content": c_out}],
+                "Jawabanmu belum memuat putusan. Tulis SEKARANG tepat satu tag [[GATE:PASS]], [[GATE:REVISI]], atau [[GATE:BUTUH_CEO]] "
+                "di baris pertama, lalu alasan maksimal 8 baris. Jangan menulis proses berpikir.",
+                agent_id=checker["id"], room=dept, agent_name=f"{checker['name']} (QA)")[0])
             m_ho = re.search(r"\[\[HANDOFF_DEPT:\s*(\{[\s\S]*?\})\s*\]\]", c_out)
             if m_ho:
                 c_out = (c_out[:m_ho.start()] + c_out[m_ho.end():]).strip()
@@ -15553,6 +15679,12 @@ def _run_gm_autopilot_background_loop():
                         run_scheduled_publishing()  # konten Siap posting terbit saat jam tayangnya tiba
                     except Exception as pub_err:
                         print(f"[publish] gagal: {pub_err!r}", flush=True)
+                    try:
+                        archive_stale_content()  # konten yang jadwalnya lewat jauh diarsipkan, tim Social dikabari
+                        if not _office_paused() and time.time() >= _MODEL_OUTAGE["until"]:
+                            revive_stuck_tasks()  # tugas REVISI/GAGAL diulang otomatis, bukan menunggu CEO
+                    except Exception as rv_err:
+                        print(f"[revive] gagal: {rv_err!r}", flush=True)
                 if cfg.get("enabled"):
                     world = load_world_state()
                     budget_info = check_daily_token_budget()

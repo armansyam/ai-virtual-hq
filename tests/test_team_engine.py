@@ -114,6 +114,7 @@ class Engine(unittest.TestCase):
         self.stub("_office_paused", lambda: False)
         self.stub("gm_triage_task", lambda *a, **k: None)  # jangan pernah memanggil model sungguhan (kuota) dari tes
         self.stub("run_agent_with_tool_loop", self.fake_agent)
+        self.stub("run_agent_llm_unified", lambda *a, **k: ("", "FAKE"))  # permintaan putusan ulang pemeriksa: tanpa model sungguhan
         self.pic_reply, self.qa_reply = "✅ File hasil kerja tersimpan: `x`", "[[GATE:PASS]] ok"
 
     def stub(self, name, fn):
@@ -1598,6 +1599,96 @@ class ScheduledPublishing(unittest.TestCase):
                                    server.DEPT_SQUADS["SOCIAL"]["manager"])
         for part in ("Caption Verona", "3 slide", "QA: PASS", "Konten Selasa guest memories"):
             self.assertTrue(part in seen["prompt"], part)
+
+
+class StuckTasksComeBack(unittest.TestCase):
+    """Tugas REVISI/GAGAL tidak menunggu CEO: diulang otomatis (maks. 2x, jeda 2 jam), lalu ditutup ke arsip dengan kabar dari manajer."""
+
+    NOW = time.mktime(time.strptime("2026-12-10 16:00", "%Y-%m-%d %H:%M"))
+
+    def task(self, tid, status="REVISI", updated="2026-12-10 09:00:00 WITA", retries=0, dept="SOCIAL"):
+        return {"id": tid, "status": status, "dept": dept, "title": f"Tugas {tid}", "updatedAt": updated, "autoRetries": retries,
+                "baseInstruction": "Buat carousel", "instruction": "Buat carousel\n\n[REVISI 1] lama", "revisionRound": 1, "failCount": 2,
+                "detail": "Tidak ada hasil tersimpan."}
+
+    def run_rev(self, tb):
+        saved, archived, chats = [], [], []
+        with _Patch(load_taskboard=lambda: tb, save_taskboard=lambda t: saved.append([dict(x) for x in t]),
+                    archive_tasks=lambda items: archived.extend(items), post_room_chat=lambda *a, **k: chats.append(a)):
+            n = server.revive_stuck_tasks(now=self.NOW)
+        return n, (saved[-1] if saved else tb), archived, chats
+
+    def test_old_failure_is_retried_with_fresh_counters(self):
+        n, tb, _, chats = self.run_rev([self.task("a")])
+        t = tb[0]
+        self.assertEqual((t["status"], t["autoRetries"], t["revisionRound"], t["failCount"]), ("TODO", 1, 0, 0))
+        self.assertIn("[PERCOBAAN ULANG OTOMATIS 1/2]", t["instruction"])
+        self.assertIn("Tidak ada hasil tersimpan.", t["instruction"])
+        self.assertNotIn("[REVISI 1] lama", t["instruction"])
+        self.assertTrue(chats)
+
+    def test_recent_failure_and_access_block_wait(self):
+        tb = [self.task("baru", updated="2026-12-10 15:30:00 WITA"), self.task("akses", status="BUTUH_CEO")]
+        n, out, archived, _ = self.run_rev(tb)
+        self.assertEqual(n, 0)
+        self.assertEqual([t["status"] for t in out], ["REVISI", "BUTUH_CEO"])
+
+    def test_after_two_retries_task_is_closed_to_archive(self):
+        n, out, archived, chats = self.run_rev([self.task("habis", retries=2)])
+        self.assertEqual(out, [])
+        self.assertEqual(archived[0]["id"], "habis")
+        self.assertEqual(archived[0]["status"], "GAGAL")
+        self.assertIn("ditutup", chats[0][2])
+
+    def test_at_most_a_few_per_round(self):
+        n, out, _, _ = self.run_rev([self.task(str(i)) for i in range(8)])
+        self.assertEqual(n, server.STUCK_REVIVE_PER_ROUND)
+
+
+class CheckerMustGiveVerdict(unittest.TestCase):
+    def test_missing_verdict_is_asked_again(self):
+        asked = []
+        out = server.ensure_gate_verdict("**Inspecting the file** saya cek dulu", lambda: asked.append(1) or "[[GATE:PASS]] lengkap")
+        self.assertEqual(asked, [1])
+        self.assertEqual(server._parse_quality_gate(out), "PASS")
+
+    def test_present_verdict_is_kept(self):
+        self.assertEqual(server.ensure_gate_verdict("[[GATE:REVISI]] x", lambda: self.fail("tidak perlu bertanya")), "[[GATE:REVISI]] x")
+
+    def test_second_answer_without_verdict_keeps_first(self):
+        self.assertEqual(server.ensure_gate_verdict("A", lambda: "B"), "A")
+
+
+class LastStepSavesWork(unittest.TestCase):
+    def test_agent_still_asking_tools_gets_one_save_turn(self):
+        saved, prompts = [], []
+
+        def llm(mid, ep, key, sys_p, hist, prompt, **k):
+            prompts.append(prompt)
+            if "LANGKAH ALAT SUDAH HABIS" in prompt:
+                return '[[POST_PACKAGE:{"title":"Hablur","slides":[1]}]]', "FAKE"
+            return '[[LOAD_SKILL:"tidak-ada"]]', "FAKE"
+
+        with _Patch(run_agent_llm_unified=llm, read_hq_skill=lambda slug: {"ok": False, "error": "tidak ada"},
+                    save_post_package=lambda obj, **k: saved.append(obj) or {"ok": True, "dir": "content-queue/x", "slides": [1]}):
+            out, _ = server.run_agent_with_tool_loop("m", "", "", "s", [], "buat", executed_tools=[], room="SOCIAL", agent_id=2, agent_name="Cleo", max_steps=2)
+        self.assertEqual(saved[0]["title"], "Hablur")
+        self.assertNotIn("HASIL TIDAK TUNTAS", out)
+
+
+class StaleContentArchived(unittest.TestCase):
+    def test_slots_long_past_are_archived_and_reported(self):
+        now = time.mktime(time.strptime("2026-12-10 16:00", "%Y-%m-%d %H:%M"))
+        q = [{"id": "lama", "status": "SIAP_POSTING", "postTime": "Sabtu 2026-11-28 19:00 WITA", "title": "Lama"},
+             {"id": "besok", "status": "SIAP_POSTING", "postTime": "Jumat 2026-12-11 19:00 WITA", "title": "Besok"},
+             {"id": "doc", "status": "SIAP_DIPAKAI", "postTime": "", "title": "Dok"}]
+        chats = []
+        with _Patch(load_content_queue=lambda: q, save_content_queue=lambda x: None, post_room_chat=lambda *a, **k: chats.append(a)):
+            n = server.archive_stale_content(now=now)
+        self.assertEqual(n, 1)
+        self.assertEqual([x["status"] for x in q], ["ARSIP", "SIAP_POSTING", "SIAP_DIPAKAI"])
+        self.assertIn("jadwal", q[0]["archivedReason"])
+        self.assertIn("Lama", chats[0][2])
 
 
 if __name__ == "__main__":
