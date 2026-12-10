@@ -1939,26 +1939,60 @@
           <div class="rounded-lg bg-[#1a1a26] border border-white/10 p-3 space-y-2">
             <div class="text-[11px] font-semibold text-white">Meta · Instagram, Facebook Page, Threads (satu app developer)</div>
             <div id="social-platform-rows" class="space-y-1 text-[11px]"></div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input id="social-app-id" placeholder="App ID" class="px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-              <input id="social-app-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="App Secret" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-              <input id="social-user-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Token pengguna (Graph API Explorer)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-              <input id="social-threads-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Token Threads (opsional)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-              <input id="social-threads-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="Threads App Secret (untuk Threads)" class="hq-secret px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <button onclick="saveMetaConnection()" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Simpan &amp; Sambung</button>
-              <span id="social-meta-msg" class="text-[10.5px] text-slate-400"></span>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <!-- Bagian 1: Instagram + Facebook Page (token pengguna Facebook) -->
+              <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-1.5">
+                <div class="text-[11px] font-semibold text-white">1 · Instagram &amp; Facebook Page</div>
+                <p class="text-[10px] text-slate-500">Sudah tersambung? Biarkan. Isi hanya untuk menyambung ulang.</p>
+                <label class="block text-[10px] text-slate-400">App ID
+                  <input id="social-app-id" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                </label>
+                <label class="block text-[10px] text-slate-400">App Secret <span class="text-slate-500">· Pengaturan aplikasi → Dasar → Kunci Rahasia Aplikasi</span>
+                  <input id="social-app-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                </label>
+                <label class="block text-[10px] text-slate-400">Token Facebook <span class="text-slate-500">· Graph API Explorer mode graph.facebook.com, diawali EAA</span>
+                  <input id="social-user-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                </label>
+                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button onclick="saveMetaConnection('meta')" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Sambungkan Instagram &amp; Facebook</button>
+                  <span id="social-meta-msg" class="text-[10.5px] text-slate-400"></span>
+                </div>
+              </div>
+              <!-- Bagian 2: Threads (rahasia dan token sendiri) -->
+              <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-1.5">
+                <div class="text-[11px] font-semibold text-white">2 · Threads</div>
+                <p class="text-[10px] text-slate-500">Threads punya rahasia sendiri, berbeda dari App Secret di bagian 1.</p>
+                <label class="block text-[10px] text-slate-400">Rahasia aplikasi Threads <span class="text-slate-500">· Pengaturan aplikasi → Dasar → Rahasia aplikasi Threads</span>
+                  <input id="social-threads-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                </label>
+                <label class="block text-[10px] text-slate-400">Token Threads <span class="text-slate-500">· Graph API Explorer mode graph.threads.net, diawali TH</span>
+                  <input id="social-threads-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                </label>
+                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button onclick="saveMetaConnection('threads')" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Sambungkan Threads</button>
+                  <span id="social-threads-msg" class="text-[10.5px] text-slate-400"></span>
+                </div>
+              </div>
             </div>
             <details class="text-[10.5px] text-slate-400">
-              <summary class="cursor-pointer text-slate-300">Cara mendapatkan token (4 langkah + Threads)</summary>
-              <ol class="list-decimal pl-5 space-y-0.5 pt-1">
-                <li>Daftar di developers.facebook.com, lalu buat app tipe <b>Business</b> (biarkan Development Mode).</li>
-                <li>Salin <b>App ID</b> dan <b>App Secret</b> dari Pengaturan App → Dasar.</li>
-                <li>Buka <b>Graph API Explorer</b>, pilih app itu, centang izin: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments, business_management. Klik Generate Access Token dan pilih Page Luxvite.id.</li>
-                <li>Tempel token di atas lalu Simpan &amp; Sambung. Server menukarnya menjadi token jangka panjang. Token tidak pernah ditampilkan lagi.</li>
-                <li><b>Threads (boleh menyusul):</b> daftarkan akun Threads sebagai Penguji Threads di Peran aplikasi lalu terima undangannya di Threads (Pengaturan → Akun → Izin situs web). Di Graph API Explorer ganti domain ke graph.threads.net, pilih app ini, klik Generate Threads Access Token (izin threads_basic dan threads_content_publish otomatis dari use case Threads). Tempel token itu di kolom Token Threads dan <b>Rahasia aplikasi Threads</b> (Pengaturan aplikasi → Dasar, berbeda dari App Secret) di kolom Threads App Secret; kolom lain boleh kosong. Lalu Simpan &amp; Sambung.</li>
-              </ol>
+              <summary class="cursor-pointer text-slate-300">Cara mendapatkan isiannya</summary>
+              <div class="pt-1 space-y-1.5">
+                <div><b class="text-slate-300">Bagian 1 · Instagram &amp; Facebook</b>
+                  <ol class="list-decimal pl-5 space-y-0.5">
+                    <li>App ID dan Kunci Rahasia Aplikasi ada di developers.facebook.com → app Anda → Pengaturan aplikasi → Dasar.</li>
+                    <li>Buka <b>Graph API Explorer</b>, pilih domain <b>graph.facebook.com</b>, pilih app, Token Pengguna, centang izin: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments, business_management.</li>
+                    <li>Klik Generate Access Token, pilih Page Luxvite.id dan akun Instagram-nya, salin token (diawali EAA) ke kolom Token Facebook.</li>
+                  </ol>
+                </div>
+                <div><b class="text-slate-300">Bagian 2 · Threads</b>
+                  <ol class="list-decimal pl-5 space-y-0.5">
+                    <li>Akun Threads harus terdaftar sebagai Penguji Threads (Peran aplikasi) dan undangannya diterima di Threads → Pengaturan → Akun → Izin situs web.</li>
+                    <li>Rahasia aplikasi Threads ada di Pengaturan aplikasi → Dasar, di bawah ID aplikasi Threads (klik Tampilkan).</li>
+                    <li>Di Graph API Explorer pilih domain <b>graph.threads.net</b>, klik Generate Threads Access Token, salin token (diawali TH). Token ini hanya berlaku sekitar 1 jam sebelum disambungkan; HQ menukarnya menjadi 60 hari.</li>
+                  </ol>
+                </div>
+                <div>Token tidak pernah ditampilkan lagi setelah disimpan.</div>
+              </div>
             </details>
           </div>
           <div class="flex flex-wrap items-end gap-2">
@@ -6673,18 +6707,20 @@
         Object.keys(data.histories).forEach(k => {
           if (Array.isArray(data.histories[k]) && data.histories[k].length > 0) {
             // Gabung, jangan timpa: pesan yang baru dikirim dari tab ini dan belum tersimpan di server tetap tampil.
-            const incoming = stripLegacySeeds(data.histories[k]);
-            const sig = m => (m && m.id) ? `id:${m.id}` : `t:${m && m.isCEO ? 1 : 0}:${m && m.text}`;
-            const have = new Set();
-            incoming.forEach(m => { if (!m) return; have.add(sig(m)); have.add(`t:${m.isCEO ? 1 : 0}:${m.text}`); });
+            // Pesan ber-id dicocokkan lewat id saja; teks hanya untuk pesan lama tanpa id. Semua yang ada di layar
+            // sesudah pesan terakhir yang dikenal server (pesan CEO, balasan yang belum tersimpan, pesan tunggu) dipertahankan.
+            const incoming = stripLegacySeeds(data.histories[k]).filter(m => m && !isChatPlaceholder(m));
+            const ids = new Set(incoming.filter(m => m.id).map(m => m.id));
+            const texts = new Set(incoming.map(m => `${m.isCEO ? 1 : 0}:${m.text}`));
+            const onServer = m => m.id ? ids.has(m.id) : texts.has(`${m.isCEO ? 1 : 0}:${m.text}`);
             const local = Array.isArray(agentChatHistories[k]) ? agentChatHistories[k] : [];
             let lastKnown = -1;
-            local.forEach((m, i) => { if (m && (have.has(sig(m)) || have.has(`t:${m.isCEO ? 1 : 0}:${m.text}`))) lastKnown = i; });
-            const pending = local.slice(lastKnown + 1).filter(m => m && m.isCEO);
+            local.forEach((m, i) => { if (m && !m.transient && onServer(m)) lastKnown = i; });
+            const pending = local.slice(lastKnown + 1).filter(m => m && !onServer(m) && (m.transient || !isChatPlaceholder(m)));
             agentChatHistories[k] = pending.length ? incoming.concat(pending) : incoming;
           }
         });
-        try { localStorage.setItem("luxvite_chat_histories", JSON.stringify(agentChatHistories)); } catch (e) {}
+        try { localStorage.setItem("luxvite_chat_histories", JSON.stringify(savableChatHistories())); } catch (e) {}
         const progModal = document.getElementById("modal-progress");
         if (progModal && !progModal.classList.contains("hidden")) {
           const activeKey = isTownHallChatMode ? "TOWNHALL" : currentModalAgentId;
@@ -6939,6 +6975,25 @@
     // Setiap pesan diberi id tetap agar server bisa menggabungkan salinan antar-tab tanpa menimpa pesan yang baru dikirim.
     const _UNSAVED_CHAT_IDS = new Set();
     const _PENDING_CLEARED_KEYS = new Set();
+    // Pesan tunggu ("Menyiapkan jawaban...") hanya hidup di layar: bertanda transient, tidak pernah disimpan,
+    // dan dibuang lewat id-nya, bukan dengan membuang pesan terakhir (yang bisa saja pesan CEO).
+    const CHAT_PLACEHOLDER_TEXTS = new Set(["Menyiapkan jawaban...", "⏳ Memindai lampiran gambar/file dan menyusun analisis..."]);
+    function newChatId() { return `cli_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`; }
+    function isChatPlaceholder(m) {
+      return Boolean(m && !m.isCEO && (m.transient || CHAT_PLACEHOLDER_TEXTS.has(String(m.text || "").trim())));
+    }
+    function removeChatPlaceholder(historyKey, placeholderId) {
+      const list = agentChatHistories[historyKey];
+      if (Array.isArray(list)) agentChatHistories[historyKey] = list.filter(m => !(m && m.id === placeholderId));
+    }
+    function savableChatHistories() {
+      const out = {};
+      Object.keys(agentChatHistories).forEach(k => {
+        const list = agentChatHistories[k];
+        out[k] = Array.isArray(list) ? list.filter(m => !(m && m.transient)) : list;
+      });
+      return out;
+    }
     function _stampChatIds() {
       Object.keys(agentChatHistories).forEach(k => {
         const list = agentChatHistories[k];
@@ -6957,11 +7012,12 @@
         _stampChatIds();
         const sendingIds = Array.from(_UNSAVED_CHAT_IDS);
         const cleared = Array.from(_PENDING_CLEARED_KEYS);
-        localStorage.setItem("luxvite_chat_histories", JSON.stringify(agentChatHistories));
+        const savable = savableChatHistories();
+        localStorage.setItem("luxvite_chat_histories", JSON.stringify(savable));
         fetch("/api/chat-state/save", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ histories: agentChatHistories, cleared })
+          body: JSON.stringify({ histories: savable, cleared })
         }).then(r => r.json()).then(data => {
           if (data && data.ok) {
             sendingIds.forEach(id => _UNSAVED_CHAT_IDS.delete(id));
@@ -7567,16 +7623,43 @@
       }, 90);
     }
 
+    // Log kerja otomatis (setor hasil, QA, triase, tanya antar staf, rapat) disembunyikan dari obrolan CEO.
+    // Yang tetap tampil: hasil lulus, yang perlu keputusan CEO, dan eskalasi ke CEO.
+    const CHAT_ACTIVITY_VISIBLE_KINDS = new Set(["review_pass", "review_ceo"]);
+    let showTeamActivity = false;
+    function isTeamActivity(m) {
+      if (!m || m.isCEO || !m.auto) return false;
+      if (CHAT_ACTIVITY_VISIBLE_KINDS.has(m.kind)) return false;
+      const t = String(m.text || "");
+      if (m.kind === "review" && (t.startsWith("Lulus.") || t.startsWith("Perlu keputusan CEO."))) return false;
+      if (m.kind === "triage" && t.startsWith("[ESCALATE]")) return false;
+      return true;
+    }
+    function toggleTeamActivity() {
+      showTeamActivity = !showTeamActivity;
+      const activeKey = isTownHallChatMode
+        ? ((currentCustomMeetingPreset && currentCustomMeetingPreset.mode !== "ALL") ? `MTG_${currentCustomMeetingPreset.id}` : "TOWNHALL")
+        : ((currentDeptChatRoom) ? `DEPT_${currentDeptChatRoom}` : currentModalAgentId);
+      renderChatMessages(activeKey, false);
+    }
+
     function renderChatMessages(historyKey, forceScroll = true) {
       const box = document.getElementById("chat-messages-box");
       if (!box) return;
       const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 120;
-      const list = stripLegacySeeds(agentChatHistories[historyKey] || []);
+      const fullList = stripLegacySeeds(agentChatHistories[historyKey] || []);
+      const hiddenCount = fullList.filter(isTeamActivity).length;
+      const list = showTeamActivity ? fullList : fullList.filter(m => !isTeamActivity(m));
+      const activityBar = hiddenCount > 0
+        ? `<div class="flex justify-center"><button type="button" onclick="toggleTeamActivity()" class="px-3 py-1 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[10.5px] text-slate-400 cursor-pointer">${showTeamActivity
+            ? "Sembunyikan aktivitas tim"
+            : `🗂 ${hiddenCount} aktivitas tim disembunyikan (setor hasil, QA, tanya antar staf) · Tampilkan`}</button></div>`
+        : "";
       if (list.length === 0) {
-        box.innerHTML = `<div class="h-full flex items-center justify-center text-center text-[11.5px] text-slate-500 px-6">${chatEmptyHint(historyKey)}</div>`;
+        box.innerHTML = activityBar + `<div class="h-full flex items-center justify-center text-center text-[11.5px] text-slate-500 px-6">${chatEmptyHint(historyKey)}</div>`;
         return;
       }
-      box.innerHTML = list.map(m => {
+      box.innerHTML = activityBar + list.map(m => {
         const attHtml = (Array.isArray(m.attachments) && m.attachments.length > 0)
           ? `<div class="mt-2 flex flex-wrap gap-2">${m.attachments.map(a => a.isImage
               ? `<a href="${a.url}" target="_blank" class="block"><img src="${a.url}" onload="scrollChatToBottom()" alt="${escapeHtmlSafe(a.name)}" class="max-h-40 rounded-lg border border-white/25 shadow object-contain bg-black/30" /></a>`
@@ -7690,13 +7773,17 @@
         : (agents.find(a => a.id === currentModalAgentId) || agents.find(a => a.id === 10) || agents[0]);
       if (!agentChatHistories[historyKey]) agentChatHistories[historyKey] = [];
 
+      const ceoMsgId = newChatId();
+      _UNSAVED_CHAT_IDS.add(ceoMsgId);
       agentChatHistories[historyKey].push({
+        id: ceoMsgId,
         sender: "Kamu (CEO)",
         isCEO: true,
         text: val,
         attachments: attachmentsToSend.map(a => ({ name: a.name, url: a.url, isImage: a.isImage, sizeKb: a.sizeKb }))
       });
       renderChatMessages(historyKey);
+      persistChatHistories();  // simpan pesan CEO sekarang juga, jangan menunggu jawaban
 
       const modelObj = AVAILABLE_MODELS.find(m => m.id === ag.model) || {};
       const isAgyCliModel = !modelObj.endpoint && (
@@ -7712,7 +7799,10 @@
       syncAgent3DPillColors();
       renderSidebarAndTable();
 
+      const placeholderId = newChatId();
       agentChatHistories[historyKey].push({
+        id: placeholderId,
+        transient: true,
         sender: isCustomMeeting
           ? `${currentCustomMeetingPreset.icon || '👔'} ${currentCustomMeetingPreset.name}`
           : (isTownHallChatMode ? "🎙️ Raka & 6 Manajer Departemen" : (isDeptChat ? `💬 Tim Departemen ${currentDeptChatRoom}` : `${ag.name} (${ag.model})`)),
@@ -7728,6 +7818,7 @@
         const apiUrl = isMultiTurnRoom ? "/api/townhall-chat" : "/api/run-agent";
         const winSize = Math.max(2, Number(MEMORY_CONFIG_CACHE.slidingWindow || 6));
         const llmHistory = agentChatHistories[historyKey]
+          .filter(x => !isTeamActivity(x))
           .slice(0, -1)
           .slice(-(winSize + 1))
           .map(x => ({ role: x.isCEO ? "user" : "assistant", content: x.text }));
@@ -7754,7 +7845,7 @@
           })
         });
         const data = await res.json();
-        agentChatHistories[historyKey].pop();
+        removeChatPlaceholder(historyKey, placeholderId);
         ag.isBusyWorking = false;
 
         if (data.ok) {
@@ -7829,7 +7920,7 @@
         }
       } catch (e) {
         ag.isBusyWorking = false;
-        agentChatHistories[historyKey].pop();
+        removeChatPlaceholder(historyKey, placeholderId);
         agentChatHistories[historyKey].push({
           sender: ag.name,
           isCEO: false,
@@ -7873,7 +7964,10 @@
       syncAgent3DPillColors();
       renderSidebarAndTable();
 
+      const placeholderId = newChatId();
       agentChatHistories[historyKey].push({
+        id: placeholderId,
+        transient: true,
         sender: `⚙️ Sistem Eksekusi Kerja Nyata (${ag.name})`,
         isCEO: false,
         text: `⏳ **Mengeksekusi arahan CEO secara nyata...**\n${ag.name} sedang menjalankan tool MCP, menyusun dokumen hasil kerja, dan menyimpan berkasnya ke disk.`
@@ -7898,7 +7992,7 @@
           })
         });
         const data = await res.json();
-        agentChatHistories[historyKey].pop();
+        removeChatPlaceholder(historyKey, placeholderId);
         ag.isBusyWorking = false;
         if (btnEl) btnEl.textContent = oldBtnTxt;
 
@@ -7933,7 +8027,7 @@
       } catch (e) {
         ag.isBusyWorking = false;
         if (btnEl) btnEl.textContent = oldBtnTxt;
-        agentChatHistories[historyKey].pop();
+        removeChatPlaceholder(historyKey, placeholderId);
         agentChatHistories[historyKey].push({
           sender: ag.name,
           isCEO: false,
@@ -13635,18 +13729,18 @@
       const r = await fetch(url, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
       return r.json();
     }
-    async function saveMetaConnection() {
-      const msg = document.getElementById("social-meta-msg");
-      msg.textContent = "Menyambungkan ke Meta...";
-      const j = await _socialPost("/api/social/meta/save", {
-        appId: document.getElementById("social-app-id").value.trim(),
-        appSecret: document.getElementById("social-app-secret").value.trim(),
-        userToken: document.getElementById("social-user-token").value.trim(),
-        threadsToken: document.getElementById("social-threads-token").value.trim(),
-        threadsAppSecret: document.getElementById("social-threads-secret").value.trim(),
-      }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
-      document.getElementById("social-user-token").value = "";
-      document.getElementById("social-threads-token").value = "";
+    async function saveMetaConnection(kind) {
+      // Dua bagian terpisah: "meta" (Instagram + Facebook Page) dan "threads"; masing-masing hanya mengirim isiannya sendiri.
+      const threads = kind === "threads";
+      const val = (id) => document.getElementById(id).value.trim();
+      const msg = document.getElementById(threads ? "social-threads-msg" : "social-meta-msg");
+      msg.className = "text-[10.5px] text-slate-400";
+      msg.textContent = threads ? "Menyambungkan Threads..." : "Menyambungkan Instagram & Facebook...";
+      const body = threads
+        ? { threadsAppSecret: val("social-threads-secret"), threadsToken: val("social-threads-token") }
+        : { appId: val("social-app-id"), appSecret: val("social-app-secret"), userToken: val("social-user-token") };
+      const j = await _socialPost("/api/social/meta/save", body).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      document.getElementById(threads ? "social-threads-token" : "social-user-token").value = "";
       msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
       msg.textContent = j.ok ? (j.message || "Tersambung.") : (j.error || "Gagal menyambung.");
       if (j.social) _socialFill(j.social);

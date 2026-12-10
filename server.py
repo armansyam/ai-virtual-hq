@@ -5264,6 +5264,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
         "Simpan hanya: keputusan/preferensi yang CEO tegaskan, fakta bisnis tetap yang belum ada di FAKTA LIVE, atau pelajaran dari kesalahan/koreksi. "
         "Jangan simpan: sapaan, status kerja, ide yang belum diputuskan, hasil riset panjang (itu OUTPUT_FILE), rahasia/data pribadi. Paling banyak 2 per giliran; jangan umumkan ke CEO setiap kali menyimpan."
     )
+    lines.append(social_live_status_line())
     _dept_cat = _room_key(room) if room else ""
     if _dept_cat in SOCIAL_RESEARCH_DEPTS:
         _ig_on = hq_social.platform_status(hq_social.load_config())["instagram"]["connected"]
@@ -5738,6 +5739,23 @@ def _load_attachment_image_b64(att):
 SOCIAL_RESEARCH_DEPTS = ("SOCIAL", "THEMES", "GROWTH")
 
 
+def social_live_status_line():
+    """Satu baris status akun media sosial untuk SEMUA karyawan (GM, Townhall, meja pribadi), dibaca live dari konfigurasi,
+    supaya tidak ada yang menjawab 'belum tersambung' dari catatan lama. Tanpa token atau rahasia."""
+    try:
+        st = hq_social.platform_status(hq_social.load_config())
+    except Exception:
+        return ""
+    names = {"instagram": "Instagram", "facebook": "Facebook Page", "threads": "Threads"}
+    parts = [f"{names[p]}{(' ' + st[p]['account']) if st[p].get('account') else ''}: {'tersambung' if st[p]['connected'] else 'belum tersambung'}"
+             for p in ("instagram", "facebook", "threads")]
+    line = "\nSTATUS MEDIA SOSIAL (live dari Pengaturan, mengalahkan catatan lama di memori): " + "; ".join(parts) + "."
+    if any(st[p]["connected"] for p in st):
+        line += (" Posting lewat alat publish oleh tim Social (konten Siap posting yang lulus QA Senna); posting pertama tiap platform "
+                 "menunggu ACC CEO, sesudahnya otomatis dengan batas harian. Statistik, komentar, kompetitor, dan hashtag dibaca tim Social, Themes, dan Growth.")
+    return line
+
+
 def social_status_payload():
     social = hq_social.mask_config(hq_social.load_config())
     social.update({"watchlist": competitor_watchlist(), "watchlistNote": COMPETITOR_NOTE_REL, "mediaBase": social_media_base()})
@@ -5763,6 +5781,14 @@ def social_meta_save(body):
         th_tok = ""
     if user_tok.startswith(hq_social.MASK):
         user_tok = ""
+    # Token yang tertukar kolom: Meta menjawab dengan galat yang membingungkan, jadi dicegat di sini.
+    if user_tok.startswith("TH"):
+        return {"ok": False, "error": "Ini token Threads (diawali TH). Tempel di bagian 2 · Threads, bukan di Token Facebook."}
+    if th_tok.startswith("EAA"):
+        return {"ok": False, "error": "Ini token Facebook (diawali EAA). Untuk Threads, buat token di Graph API Explorer mode graph.threads.net."}
+    threads_section = "threadsAppSecret" in body or "threadsToken" in body
+    if threads_section and not th_tok and not user_tok:
+        return {"ok": False, "error": "Isi Token Threads dari Graph API Explorer (mode graph.threads.net)."}
     # Threads punya Rahasia aplikasi sendiri (Pengaturan aplikasi → Dasar), berbeda dari App Secret Meta.
     th_secret = str(body.get("threadsAppSecret") or "").strip()
     if not th_secret or th_secret.startswith(hq_social.MASK):
@@ -7002,6 +7028,38 @@ def post_room_chat(room, agent, text, kind="team"):
     return msg
 
 
+# Pesan tunggu sementara di browser. Tidak boleh tersimpan: kalau tersimpan, penggabungan di browser
+# mengira pesan CEO yang baru dikirim sudah ada di server lalu membuangnya.
+CHAT_PLACEHOLDER_TEXTS = {"Menyiapkan jawaban...", "⏳ Memindai lampiran gambar/file dan menyusun analisis..."}
+
+
+def _is_chat_placeholder(m):
+    if not isinstance(m, dict) or m.get("isCEO"):
+        return False
+    return bool(m.get("transient")) or str(m.get("text") or "").strip() in CHAT_PLACEHOLDER_TEXTS
+
+
+def room_chat_reply_rules(allowed_tags, lead_name):
+    """Aturan jawaban di ruang obrolan CEO (Town Hall, ruang departemen, rapat khusus): satu penjawab, singkat.
+    Dulu satu model memerankan 2-3 orang sekaligus, sehingga tiap pesan CEO dibalas 3-5 pesan panjang."""
+    return (
+        "ATURAN JAWABAN (WAJIB):\n"
+        f"1. Jawab sebagai SATU orang yang paling relevan dengan pesan CEO (bila ragu: {lead_name}). Orang lain ikut bicara "
+        "hanya bila CEO menyebut namanya atau meminta pendapat beberapa orang; paling banyak 2 orang.\n"
+        "2. Singkat dan langsung: jawab inti pertanyaannya di kalimat pertama, lalu rincian seperlunya. Paling panjang sekitar "
+        "120 kata, kecuali CEO meminta dokumen atau rincian. Tanpa basa-basi, tanpa mengulang, tanpa rencana panjang yang tidak diminta.\n"
+        "3. Butuh info dari rekan: tanyakan di belakang layar dengan alat team ask, lalu sampaikan hasilnya sendiri; jangan memerankan rekan.\n"
+        f"4. Awali giliran bicara di baris baru dengan tag persis: {allowed_tags} diikuti kalimatnya (tanpa tanda kutip)."
+    )
+
+
+CHAT_APPROVAL_RULE = (
+    "FASE DISKUSI & KONFIRMASI: tanyakan persetujuan CEO hanya bila ada keputusan yang benar-benar perlu CEO (uang/harga, akun atau "
+    "layanan luar, perubahan produksi, rencana kerja baru yang CEO minta). Tutup dengan satu pertanyaan singkat, mis. \"Bos setuju saya kerjakan?\". "
+    "Sapaan, pertanyaan status, atau pertanyaan biasa cukup dijawab tanpa meminta persetujuan."
+)
+
+
 def merge_client_chat_histories(client, cleared=()):
     """Browser mengirim seluruh riwayatnya. Pesan ber-id yang sudah tersimpan tapi tidak ada di salinan browser
     (tab lain yang salinannya basi, atau pesan staf dari server) tetap dipertahankan, jadi tidak ada pesan yang hilang.
@@ -7018,6 +7076,9 @@ def merge_client_chat_histories(client, cleared=()):
             missing = [m for m in srv_list if isinstance(m, dict) and m.get("id") and m.get("id") not in have]
             if missing:
                 merged[key] = (cli_list + missing)[-ROOM_CHAT_MAX:] if cli_list else missing
+        for key, lst in list(merged.items()):
+            if isinstance(lst, list):
+                merged[key] = [m for m in lst if not _is_chat_placeholder(m)]
         save_chat_histories(merged)
 
 
@@ -9824,9 +9885,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                         f"Ini adalah RUANG OBROLAN INTERNAL DEPARTEMEN {dept_room} ({dept_label}) di perusahaan {comp_name}.\n"
                         f"{build_company_context_block(comp_prof)}\n\n"
                         f"ANGGOTA DI RUANGAN INI:\n" + "\n".join(part_lines) + "\n\n"
-                        "ATURAN PERCAKAPAN RUANGAN DEPARTEMEN:\n"
-                        "1. Hadirkan 2 sampai 3 anggota di ruangan ini yang saling berdiskusi secara natural, teknis, dan solutif sesuai peran masing-masing (CEO sedang melihat/nimbrung di ruang obrolan ruangan ini).\n"
-                        f"2. WAJIB awali setiap giliran bicara di baris baru dengan tag persis: {allowed_tags} diikuti kalimatnya (tanpa tanda kutip pembuka/penutup)."
+                        + room_chat_reply_rules(allowed_tags, first_key.capitalize())
                     )
                     target_room = dept_room
                 else:
@@ -9834,9 +9893,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                         f"Ini adalah {meeting_title or 'RAPAT KHUSUS EKSEKUTIF'} di perusahaan {comp_name} yang dipimpin oleh CEO.\n"
                         f"{build_company_context_block(comp_prof)}\n\n"
                         f"PESERTA RAPAT YANG DIUNDANG (HANYA PESERTA INI YANG HADIR & BOLEH BICARA):\n" + "\n".join(part_lines) + "\n\n"
-                        "ATURAN PERCAKAPAN RAPAT KHUSUS:\n"
-                        "1. Hadirkan 2 sampai 3 peserta rapat yang paling relevan dengan topik CEO saat ini untuk saling menanggapi secara tajam, konkret, dan koordinatif.\n"
-                        f"2. WAJIB awali setiap giliran bicara di baris baru dengan tag persis: {allowed_tags} diikuti kalimatnya (tanpa tanda kutip pembuka/penutup)."
+                        + room_chat_reply_rules(allowed_tags, first_key.capitalize())
                     )
                     target_room = "TOWNHALL"
             else:
@@ -9852,10 +9909,8 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                     f"- Putri (Manajer Dept 4: {dept_map.get('ADMIN', 'CS & Operasional')})\n"
                     f"- Arya (Manajer Dept 5: {dept_map.get('ENGINEERING', 'Engineering & DevOps')})\n"
                     f"- Tika (Manajer Dept 6: {dept_map.get('FINANCE', 'Finance & Cashflow')})\n\n"
-                    "ATURAN PERCAKAPAN WAJIB:\n"
-                    "1. Berbicaralah seperti tim eksekutif nyata yang sedang berdiskusi tajam (bukan daftar bernomor kaku).\n"
-                    "2. Pilih HANYA 2 atau maksimal 3 manajer yang paling relevan untuk menanggapi pesan CEO kali ini.\n"
-                    "3. WAJIB awali setiap giliran bicara di baris baru dengan tag: [[SPEAKER: Raka]] atau [[SPEAKER: Senna]] atau [[SPEAKER: Bima]] atau [[SPEAKER: Aldo]] atau [[SPEAKER: Putri]] atau [[SPEAKER: Arya]] atau [[SPEAKER: Tika]] diikuti kalimat bicaranya."
+                    + room_chat_reply_rules("[[SPEAKER: Raka]] atau [[SPEAKER: Senna]] atau [[SPEAKER: Bima]] atau [[SPEAKER: Aldo]] atau "
+                                            "[[SPEAKER: Putri]] atau [[SPEAKER: Arya]] atau [[SPEAKER: Tika]]", "Raka")
                 )
                 speaker_meta = {
                     "raka":  {"agentId": 10, "sender": "Raka · GM / COO"},
@@ -9873,7 +9928,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 "\nATURAN MEMORI OBSIDIAN & EKSEKUSI OTOMATIS DARI OBROLAN (WAJIB DIPATUHI):\n"
                 "1. ACUAN KEBENARAN: Selalu patuhi catatan `OBSIDIAN MEMORY` (`[[00-INDEX]]` & `[[DEPT-...]]`) di bawah sebagai Single Source of Truth agar tidak halusinasi. "
                 "Memori ini bekerja di belakang layar seperti ingatan pegawai: dalam jawaban chat JANGAN menyebut Obsidian, wikilink `[[...]]`, atau nama file memori.\n"
-                "2. FASE DISKUSI & KONFIRMASI AKTIF: Jika CEO baru bertanya, melempar ide, atau mengkritik/merevisi, diskusikan solusi konkret secara tajam, lalu WAJIB tutup pesan terakhir dengan pertanyaan konfirmasi persetujuan yang jelas (contoh: \"Apakah Bos setuju dengan rencana ini untuk langsung kami kunci ke Memory Obsidian & eksekusi sekarang?\").\n"
+                "2. " + CHAT_APPROVAL_RULE + "\n"
                 "3. FASE EKSEKUSI OTOMATIS SAAT DISETUJUI: Jika pesan terbaru CEO menyatakan SETUJU / ACC / PERINTAH EKSEKUSI atas rencana yang dibahas (misal: \"setuju\", \"oke kerjakan\", \"eksekusi\", \"lanjut\", \"gas\", \"simpan\", \"acc\"), langsung kerjakan hasilnya dan WAJIB sertakan tepat 1 blok tag berikut di baris paling akhir setelah seluruh dialog selesai:\n"
                 "[[EXECUTE_APPROVED:{\"title\":\"Judul singkat keputusan/tugas\",\"dept\":\"" + (dept_room or "ADMIN") + "\",\"decision\":\"1-2 kalimat keputusan final yang dikunci ke Memory Obsidian\",\"relatedDepts\":[\"DEPT-THEMES\"],\"deliverableMd\":\"# Dokumen Hasil Eksekusi Lengkap...\\n(Tulis hasil kerja lengkap dalam Markdown)\"}]]"
             )
@@ -9986,7 +10041,8 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 "Memori ini bekerja di belakang layar seperti ingatan pegawai: dalam jawaban chat JANGAN menyebut Obsidian, wikilink `[[...]]`, atau nama file memori.\n"
                 "- AKSES TOOL: Gunakan tool baca (get/list/search/check/read/audit) di Katalog Tool via [[TOOL_CALL:...]] / [[LOAD_SKILL:...]] secara mandiri untuk mendapat data nyata. Tool yang mengubah sistem produksi, serta simpan/impor skill, tidak langsung berjalan: masuk antrean ACC CEO, jadi laporkan sebagai 'menunggu ACC', bukan selesai.\n"
                 "- Jawab pertanyaan atau instruksi CEO secara 100% langsung, cerdas, spesifik, berbasis data real-time MCP di bawah (jika tersedia), dan sesuai peranmu.\n"
-                "- FASE DISKUSI & KONFIRMASI AKTIF: Jika CEO sedang berdiskusi, melempar ide, atau mengkritik/merevisi, berikan analisis & solusi konkret, lalu WAJIB tutup jawabanmu dengan pertanyaan konfirmasi persetujuan yang jelas (contoh: \"Apakah Bos setuju dengan rencana ini untuk langsung saya kunci ke Memory Obsidian & eksekusi sekarang?\").\n"
+                "- Singkat dan langsung: inti jawaban di kalimat pertama, paling panjang sekitar 120 kata kecuali CEO meminta dokumen atau rincian.\n"
+                "- " + CHAT_APPROVAL_RULE + "\n"
                 "- FASE EKSEKUSI OTOMATIS SAAT DISETUJUI: Jika pesan terbaru CEO menyatakan SETUJU / ACC / PERINTAH EKSEKUSI (misal: \"setuju\", \"oke kerjakan\", \"eksekusi\", \"lanjut\", \"gas\", \"simpan\", \"acc\"), langsung kerjakan hasilnya secara tuntas dan WAJIB sertakan tepat 1 blok tag berikut di baris paling akhir jawabanmu:\n"
                 f"[[EXECUTE_APPROVED:{{\"title\":\"Judul singkat keputusan/tugas\",\"dept\":\"{room}\",\"decision\":\"1-2 kalimat keputusan final yang dikunci ke Memory Obsidian\",\"relatedDepts\":[],\"deliverableMd\":\"# Dokumen Hasil Eksekusi Lengkap...\\n(Tulis hasil kerja lengkap dalam Markdown)\"}}]]"
             )
@@ -13802,12 +13858,27 @@ def _execute_single_department_project(item, idx=1, total=1):
             room=dept, max_steps=6, agent_id=pic["id"], agent_name=pic["name"], stop_check=_office_paused,
         )
         p_out = str(p_out or "").strip()
+        # Format/tag hasil salah: PIC membetulkannya di giliran yang sama, tanpa pesan setor/tolak di obrolan dan tanpa putaran baru.
+        no_evidence = not hq_team.has_evidence(dept, p_out, f"{title} {base_instr}")
+        if no_evidence and not _office_paused():
+            fix_prompt = (f"{p_prompt}\n\nJAWABANMU TADI BELUM MENYIMPAN HASIL: wajib {DEPT_OUTPUT_RULE[dept]} yang diterima sistem. "
+                          f"Baca pesan DITOLAK di bawah bila ada, lalu kirim ulang hasil lengkapnya sekarang dengan tag yang benar.\n\n"
+                          f"JAWABANMU TADI (potongan):\n{p_out[:3000]}")
+            fix_out, fix_eng = run_agent_with_tool_loop(
+                p_mid, p_ep, p_key, p_sys, [], fix_prompt, live_mcp_ctx=p_ctx, executed_tools=p_tools,
+                room=dept, max_steps=3, agent_id=pic["id"], agent_name=pic["name"], stop_check=_office_paused,
+            )
+            fix_out = str(fix_out or "").strip()
+            if hq_team.has_evidence(dept, fix_out, f"{title} {base_instr}"):
+                p_out, p_eng, no_evidence = fix_out, fix_eng, False
+            else:
+                p_out = f"{p_out}\n\n--- Percobaan perbaikan format ---\n{fix_out}"
         set_agents_busy([pic["id"]], False)
         tools_used = ", ".join(sorted({str(x.get("tool") or "") for x in p_tools if isinstance(x, dict) and x.get("tool")})) or "-"
 
         # 2. Gerbang bukti (tanpa AI), lalu pemeriksa
         handoff_obj = None
-        if not hq_team.has_evidence(dept, p_out, f"{title} {base_instr}"):
+        if no_evidence:
             verdict, c_eng = "REVISI", "gerbang bukti (tanpa AI)"
             c_out = f"Tidak ada hasil tersimpan. Wajib mengirim {DEPT_OUTPUT_RULE[dept]} yang diterima sistem; baca pesan DITOLAK di jawaban sebelumnya bila ada."
         else:
@@ -13865,7 +13936,8 @@ def _execute_single_department_project(item, idx=1, total=1):
                 f"- **Pemeriksa:** {checker['name']} · engine: `{c_eng}`\n- **Putusan:** `{verdict}`" + (f" (revisi putaran {rev_round})" if rev_round else "") +
                 f"\n- **Waktu:** {now_str}\n\n## Catatan pemeriksa\n{c_out}\n\n## Hasil {pic['name']}\n{p_out}\n"
             )
-        will_revise = verdict == "REVISI" and rev_round < MAX_REVISION_ROUNDS
+        # Gagal format dua kali (asli + perbaikan di tempat) tidak diberi putaran baru: langsung ke Raka/CEO dengan alasan jelas.
+        will_revise = verdict == "REVISI" and rev_round < MAX_REVISION_ROUNDS and not no_evidence
         record_performance(tid, title, dept, pic, checker, verdict, rev_round, rel_file)
         mark_queue_outputs([x.get("summary") for x in p_tools if isinstance(x, dict) and x.get("source") == "CONTENT"], verdict, supersede=will_revise)
         update_agent_deliverable(pic["id"], f"{verdict} dari {checker['name']}: {title}", f"[{verdict} · diperiksa {checker['name']}]\n{p_out[:650]}", rel_file)
@@ -13896,11 +13968,14 @@ def _execute_single_department_project(item, idx=1, total=1):
                                              staff_names=pic["name"], deliverable_md=p_out, task_id=tid)
             except Exception as wh_err:
                 print(f"[webhook] Gagal mengirim deliverable '{title[:60]}': {wh_err!r}", flush=True)
-        try:
-            post_room_chat(dept, pic, f"Hasil '{title[:80]}' untuk diperiksa @{checker['name']}:\n{p_out[:900]}\n\n(Laporan: {rel_file})", kind="handover")
-            post_room_chat(dept, checker, {"PASS": "Lulus. ", "BUTUH_CEO": "Perlu keputusan CEO. "}.get(verdict, "Belum lulus, perbaiki dulu. ") + c_out[:900], kind="review")
-        except Exception as rc_err:
-            print(f"[room-chat] gagal menulis diskusi '{title[:50]}': {rc_err!r}", flush=True)
+        # Putaran revisi tidak ditulis ke obrolan (cukup di laporan & papan tugas); obrolan hanya mencatat hasil akhir.
+        if not will_revise:
+            try:
+                post_room_chat(dept, pic, f"Hasil '{title[:80]}' untuk diperiksa @{checker['name']}:\n{p_out[:900]}\n\n(Laporan: {rel_file})", kind="handover")
+                post_room_chat(dept, checker, {"PASS": "Lulus. ", "BUTUH_CEO": "Perlu keputusan CEO. "}.get(verdict, "Belum lulus setelah revisi. ") + c_out[:900],
+                               kind={"PASS": "review_pass", "BUTUH_CEO": "review_ceo"}.get(verdict, "review"))
+            except Exception as rc_err:
+                print(f"[room-chat] gagal menulis diskusi '{title[:50]}': {rc_err!r}", flush=True)
         coord = generate_data_driven_coordination_event(custom_context={
             "fromId": pic["id"], "fromName": pic["name"], "fromRole": pic["role"], "toId": checker["id"], "toName": checker["name"], "toRole": checker["role"],
             "walkMsg": f"📄 {pic['name']} menyerahkan '{title[:44]}' ke {checker['name']} → {verdict}",

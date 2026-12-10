@@ -414,6 +414,22 @@ class SocialEndpoints(unittest.TestCase):
         hq_social.init(self.tmp)
         hq_social.save_config(_cfg())
 
+    def test_every_staff_sees_live_social_status(self):
+        # GM di Townhall / meja pribadi juga harus tahu akun sudah tersambung, bukan menjawab dari catatan lama.
+        for room, aid in (("TOWNHALL", 10), ("FINANCE", 29), ("", 10)):
+            ctx, _ = server.build_dynamic_mcp_context_with_trace("apakah sudah bisa akses instagram?", room=room, agent_id=aid)
+            self.assertIn("STATUS MEDIA SOSIAL", ctx, room)
+            self.assertIn("Instagram @luxvite.id: tersambung", ctx)
+            self.assertIn("Facebook Page Luxvite.id: tersambung", ctx)
+            self.assertIn("Threads: tersambung", ctx)
+            for raw in ("abcd1234", "PT9876", "THT5555"):
+                self.assertNotIn(raw, ctx)
+
+    def test_live_social_status_when_disconnected(self):
+        hq_social.save_config({"meta": {}})
+        ctx, _ = server.build_dynamic_mcp_context_with_trace("halo", room="TOWNHALL", agent_id=10)
+        self.assertIn("Instagram: belum tersambung", ctx)
+
     def test_status_never_leaks_tokens(self):
         out = json.dumps(server.social_status_payload())
         for raw in ("abcd1234", "PT9876", "THT5555"):
@@ -456,6 +472,28 @@ class SocialEndpoints(unittest.TestCase):
         with _Patch(hq_social, threads_connect=lambda s, t: (seen.update(s=s) or {"ok": True, "message": "ok"})):
             server.social_meta_save({"threadsAppSecret": "••••ored", "threadsToken": "THshort"})
         self.assertEqual(seen["s"], "TSstored")
+
+    def test_meta_save_rejects_threads_token_in_facebook_field(self):
+        with _Patch(hq_social, meta_connect=lambda *a: self.fail("token Threads tidak boleh dikirim ke Facebook")):
+            res = server.social_meta_save({"appId": "A1", "appSecret": "••••1234", "userToken": "THAAxyz123"})
+        self.assertFalse(res["ok"])
+        self.assertIn("token Threads", res["error"])
+
+    def test_meta_save_rejects_facebook_token_in_threads_field(self):
+        with _Patch(hq_social, threads_connect=lambda *a: self.fail("token Facebook tidak boleh dikirim ke Threads")):
+            res = server.social_meta_save({"threadsAppSecret": "TS1", "threadsToken": "EAAxyz123"})
+        self.assertFalse(res["ok"])
+        self.assertIn("token Facebook", res["error"])
+
+    def test_meta_save_threads_section_without_token_says_so(self):
+        res = server.social_meta_save({"threadsAppSecret": "TS1", "threadsToken": ""})
+        self.assertFalse(res["ok"])
+        self.assertIn("Token Threads", res["error"])
+
+    def test_ui_has_separate_threads_section(self):
+        html = open(os.path.join(ROOT, "index.html"), encoding="utf-8").read()
+        for k in ("saveMetaConnection('meta')", "saveMetaConnection('threads')", 'id="social-threads-msg"', "Rahasia aplikasi Threads"):
+            self.assertIn(k, html)
 
     def test_meta_save_threads_requires_threads_secret(self):
         with _Patch(hq_social, threads_connect=lambda *a: self.fail("tanpa Threads App Secret tidak boleh menyambung")):

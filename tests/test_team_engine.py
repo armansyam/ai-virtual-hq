@@ -129,6 +129,8 @@ class Engine(unittest.TestCase):
             return self.qa_reply, "palsu"
         if isinstance(self.pic_reply, Exception):
             raise self.pic_reply
+        if isinstance(self.pic_reply, list):
+            return self.pic_reply.pop(0), "palsu"
         if executed_tools is not None:
             executed_tools.append({"tool": "File Hasil", "source": "CONTENT", "summary": "content-queue/uji/x.md"})
         return self.pic_reply, "palsu"
@@ -146,15 +148,32 @@ class Engine(unittest.TestCase):
         self.assertEqual(len(self.vault), 1)
         self.assertTrue(os.path.exists(os.path.join(server.DATA_DIR, t["artifactFile"])))
 
-    def test_no_evidence_skips_qa_then_stops_after_one_revision(self):
+    def test_no_evidence_fixed_in_place_without_qa_or_chat(self):
+        # Format salah dibetulkan PIC di giliran yang sama; tidak ada pesan setor/tolak di obrolan, tidak ada putaran baru.
+        self.stub("gm_triage_task", lambda *a, **k: None)
+        self.pic_reply = ["Rencana kerja panjang tanpa file", "✅ File hasil kerja tersimpan: `x`"]
+        t = self.run_task()
+        self.assertEqual(t["status"], "DONE")
+        self.assertEqual(self.calls, ["Tika", "Tika", "Raka (QA)"])
+
+    def test_no_evidence_twice_stops_without_new_round(self):
+        self.stub("gm_triage_task", lambda *a, **k: None)
         self.pic_reply = "Rencana kerja panjang tanpa file"
         t = self.run_task()
-        self.assertEqual((t["status"], t["revisionRound"]), ("TODO", 1))
-        server._execute_single_department_project(t)
-        t = server.load_taskboard()[0]
         self.assertEqual(t["status"], "REVISI")
         self.assertEqual(self.calls, ["Tika", "Tika"])
         self.assertEqual(self.vault, [])
+
+    def test_revision_round_posts_nothing_to_room_chat(self):
+        server.save_chat_histories({})
+        self.qa_reply = "[[GATE:REVISI]] angka salah"
+        self.run_task()
+        self.assertNotIn("DEPT_FINANCE", server.load_chat_histories())
+        self.qa_reply = "[[GATE:PASS]] ok"
+        server._execute_single_department_project(server.load_taskboard()[0])
+        texts = [m["text"] for m in server.load_chat_histories()["DEPT_FINANCE"]]
+        self.assertEqual(len(texts), 2)
+        self.assertTrue(texts[-1].startswith("Lulus."))
 
     def test_needs_ceo_stops_without_retry(self):
         self.qa_reply = "[[GATE:BUTUH_CEO]] perlu kunci Midtrans"
@@ -831,6 +850,51 @@ class TeamDiscussionAndVisibleChat(unittest.TestCase):
         server.merge_client_chat_histories({"TOWNHALL": [{"id": "cli_1", "isCEO": True, "text": "lama"}]})
         texts = [m["text"] for m in server.load_chat_histories()["TOWNHALL"]]
         self.assertEqual(texts, ["lama", "pesan baru CEO"])
+
+    def test_room_chat_answers_with_one_person_briefly(self):
+        rules = server.room_chat_reply_rules("[[SPEAKER: Raka]] atau [[SPEAKER: Senna]]", "Raka")
+        self.assertIn("SATU orang", rules)
+        self.assertIn("120 kata", rules)
+        self.assertIn("jangan memerankan rekan", rules)
+        self.assertNotIn("2 sampai 3", rules)
+        src = open(server.__file__, encoding="utf-8").read()
+        for old in ("Hadirkan 2 sampai 3", "HANYA 2 atau maksimal 3"):
+            self.assertNotIn(old, src)
+
+    def test_confirmation_question_only_for_real_decisions(self):
+        self.assertIn("hanya bila", server.CHAT_APPROVAL_RULE)
+        src = open(server.__file__, encoding="utf-8").read()
+        self.assertNotIn("WAJIB tutup pesan terakhir dengan pertanyaan konfirmasi", src)
+        self.assertNotIn("WAJIB tutup jawabanmu dengan pertanyaan konfirmasi", src)
+
+    def test_chat_ui_hides_team_activity_by_default(self):
+        html = open(os.path.join(os.path.dirname(server.__file__), "index.html"), encoding="utf-8").read()
+        self.assertIn("function isTeamActivity(", html)
+        self.assertIn("toggleTeamActivity()", html)
+        self.assertIn('"review_pass", "review_ceo"', html)
+        self.assertIn(".filter(x => !isTeamActivity(x))", html)  # log kerja tidak ikut dikirim ke model sebagai riwayat obrolan
+
+    def test_waiting_placeholders_never_stored(self):
+        # "Menyiapkan jawaban..." yang tersimpan membuat penggabungan di browser membuang pesan CEO berikutnya.
+        server.merge_client_chat_histories({"TOWNHALL": [
+            {"id": "cli_1", "isCEO": True, "text": "halo"},
+            {"id": "cli_2", "isCEO": False, "text": "Menyiapkan jawaban..."},
+            {"id": "cli_3", "isCEO": False, "transient": True, "text": "⏳ Memindai lampiran gambar/file dan menyusun analisis..."},
+            {"id": "cli_4", "isCEO": False, "text": "Halo Bos"}]})
+        texts = [m["text"] for m in server.load_chat_histories()["TOWNHALL"]]
+        self.assertEqual(texts, ["halo", "Halo Bos"])
+
+    def test_old_stored_placeholders_are_cleaned(self):
+        server.save_chat_histories({"DEPT_THEMES": [{"id": "s1", "isCEO": False, "text": "Menyiapkan jawaban..."},
+                                                    {"id": "s2", "isCEO": False, "text": "isi asli"}]})
+        server.merge_client_chat_histories({})
+        self.assertEqual([m["text"] for m in server.load_chat_histories()["DEPT_THEMES"]], ["isi asli"])
+
+    def test_chat_ui_removes_placeholder_by_id_not_last_message(self):
+        html = open(os.path.join(os.path.dirname(server.__file__), "index.html"), encoding="utf-8").read()
+        self.assertNotIn("agentChatHistories[historyKey].pop()", html)
+        self.assertIn("removeChatPlaceholder(historyKey", html)
+        self.assertIn("transient: true", html)
 
     def test_reset_clears_room_on_purpose(self):
         server.merge_client_chat_histories({"TOWNHALL": [{"id": "cli_1", "isCEO": True, "text": "hapus aku"}]})
