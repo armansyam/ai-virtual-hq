@@ -445,3 +445,28 @@ def engagement_rate(post, followers):
     inter = sum(int(post.get(k) or 0) for k in ("like_count", "comments_count", "saved", "shares"))
     base = post.get("reach") or followers or 0
     return round(inter / base, 4) if base else 0.0
+
+
+# ---------- Pesan langsung (DM) Instagram & Facebook Page ----------
+# Butuh izin token instagram_manage_messages (Instagram) dan pages_messaging (Facebook). Meta hanya mengizinkan balasan
+# dalam 24 jam sejak pesan terakhir pelanggan (messaging_type RESPONSE).
+DM_PLATFORMS = ("instagram", "messenger")
+DM_TEXT_MAX = 1000
+
+
+def dm_conversations(platform, limit=15):
+    """Percakapan terbaru beserta 5 pesan terakhirnya (terbaru dulu). platform: instagram | messenger."""
+    m = load_config().get("meta") or {}
+    rows = _g("GET", f"{m['pageId']}/conversations", {
+        "platform": platform, "limit": max(1, min(25, int(limit))), "access_token": m["pageToken"],
+        "fields": "id,updated_time,messages.limit(5){id,message,created_time,from}",
+    }).get("data") or []
+    return [{"id": c.get("id"), "platform": platform, "messages": (c.get("messages") or {}).get("data") or []} for c in rows]
+
+
+def dm_send(platform, recipient_id, text):
+    m = load_config().get("meta") or {}
+    return _g("POST", f"{m['pageId']}/messages", {
+        "recipient": json.dumps({"id": str(recipient_id)}), "message": json.dumps({"text": str(text)[:DM_TEXT_MAX]}),
+        "messaging_type": "RESPONSE", "access_token": m["pageToken"],
+    })

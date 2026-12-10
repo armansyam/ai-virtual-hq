@@ -2016,8 +2016,8 @@
         <div id="email-cs-card" class="rounded-xl bg-[#13131b] border border-sky-500/35 p-4 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span class="font-bold text-sky-300 uppercase tracking-wider text-[11px]">Email CS (Gmail, gratis)</span>
-              <p class="text-[10.5px] text-slate-400">Email klien ke alamat support menjadi tugas Putri. Balasan diperiksa Raka, lalu terkirim otomatis atas nama alamat support.</p>
+              <span class="font-bold text-sky-300 uppercase tracking-wider text-[11px]">Customer Service · Email &amp; DM</span>
+              <p class="text-[10.5px] text-slate-400">Email ke alamat support dan DM Instagram/Facebook menjadi tugas Putri. Balasan diperiksa Raka, lalu terkirim otomatis.</p>
             </div>
             <button onclick="testEmailCs()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10.5px] font-semibold">⚡ Uji sambungan</button>
           </div>
@@ -2041,6 +2041,11 @@
             <span id="email-cs-msg" class="text-[10.5px] text-slate-400"></span>
           </div>
           <div id="email-cs-status" class="text-[10.5px] text-slate-400"></div>
+          <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-1">
+            <label class="flex items-center gap-1.5 text-[11px] text-slate-200"><input id="dm-cs-enabled" type="checkbox" class="accent-sky-500" onchange="saveDmCs()"> Balas DM Instagram &amp; Facebook</label>
+            <div id="dm-cs-status" class="text-[10.5px] text-slate-400"></div>
+            <div class="text-[10px] text-slate-500">Memakai sambungan Meta di atas. Token perlu izin <code>instagram_manage_messages</code> dan <code>pages_messaging</code>. Meta hanya mengizinkan balasan dalam 24 jam sejak pesan terakhir pelanggan.</div>
+          </div>
           <details class="text-[10.5px] text-slate-400">
             <summary class="cursor-pointer text-slate-300">Cara menyiapkan (sekali saja)</summary>
             <ol class="list-decimal pl-5 pt-1 space-y-0.5">
@@ -13853,6 +13858,14 @@
         if (en) en.checked = !!st.enabled;
         const pw = document.getElementById("email-cs-pass");
         if (pw) pw.placeholder = st.configured ? "Tersimpan · isi hanya untuk mengganti" : "xxxx xxxx xxxx xxxx";
+        const dm = st.dm || {};
+        const dmEn = document.getElementById("dm-cs-enabled");
+        if (dmEn) dmEn.checked = !!dm.enabled;
+        const dmBox = document.getElementById("dm-cs-status");
+        if (dmBox) dmBox.innerHTML = !dm.connected ? "Sambungkan Instagram &amp; Facebook dulu."
+          : `${dm.enabled ? "🟢 Aktif" : "⚪ Nonaktif"} · menunggu dibalas: ${dm.waiting || 0} · terkirim hari ini: ${dm.sentToday || 0}`
+            + (dm.lastPoll ? ` · cek terakhir ${escapeHtmlSafe(dm.lastPoll)}` : "")
+            + (dm.lastError ? `<div class="text-amber-300">${escapeHtmlSafe(dm.lastError)}</div>` : "");
         const box = document.getElementById("email-cs-status");
         if (box) box.innerHTML = !st.configured ? "Belum tersambung."
           : `${st.enabled ? "🟢 Aktif" : "⚪ Nonaktif"} · menunggu dibalas: ${st.waiting} · terkirim hari ini: ${st.sentToday}/${st.dailyLimit}`
@@ -13873,6 +13886,12 @@
       if (j.ok) document.getElementById("email-cs-pass").value = "";
       msg.className = j.ok ? "text-[10.5px] text-emerald-300" : "text-[10.5px] text-rose-300";
       msg.textContent = j.ok ? "Tersimpan." : (j.error || "Gagal menyimpan.");
+      loadEmailCs();
+    }
+
+    async function saveDmCs() {
+      await fetch("/api/dm-cs/save", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: document.getElementById("dm-cs-enabled").checked }) }).catch(() => {});
       loadEmailCs();
     }
 

@@ -106,7 +106,7 @@ EVIDENCE_BY_DEPT = {
     "SOCIAL": ("✅ Paket posting tersimpan", "✅ Reels dirender"),
     "THEMES": ("✅ Draf tema",),
     "GROWTH": ("✅ File hasil kerja tersimpan",),
-    "ADMIN": ("✅ File hasil kerja tersimpan", "✅ Draf balasan email tersimpan"),
+    "ADMIN": ("✅ File hasil kerja tersimpan", "✅ Draf balasan email tersimpan", "✅ Draf balasan DM tersimpan"),
     "ENGINEERING": ("✅ File hasil kerja tersimpan",),
     "FINANCE": ("✅ File hasil kerja tersimpan",),
 }
