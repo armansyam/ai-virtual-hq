@@ -93,6 +93,7 @@ except Exception:
 CONFIG_DIR = os.path.join(DATA_DIR, "config")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "api_hub_config.json")
 CHAT_HISTORY_FILE = os.path.join(CONFIG_DIR, "chat_histories.json")
+CHAT_DIGEST_STATE_FILE = os.path.join(CONFIG_DIR, "chat_digest_state.json")  # pesan terakhir yang sudah diringkas per ruang
 DIRECTIVES_FILE = os.path.join(CONFIG_DIR, "ceo_directives.json")
 FINANCE_FILE = os.path.join(CONFIG_DIR, "finance_ledger.json")
 HQ_LAYOUT_FILE = os.path.join(CONFIG_DIR, "hq_layout.json")
@@ -3238,7 +3239,7 @@ _MEM_STOP = set("yang dan di ke dari untuk dengan pada ini itu atau juga akan su
 _MEM_DELIV_CACHE = {"stamp": None, "rows": []}
 CEO_NOTE = "CATATAN-CEO.md"
 CEO_NOTE_MAX = 30
-_CEO_RULE_RE = re.compile(r"\b(mulai sekarang|mulai hari ini|ke depan(?:nya)?|kedepannya|jangan pernah|jangan lagi|selalu (?:pakai|gunakan|tulis|cek|sertakan|kirim)|catat(?:lah)?(?: ya| bahwa| ini)?|simpan(?:lah)? (?:ini|aturan|pakem)|ingat(?:lah)?(?: ya| bahwa| ini)|jadikan (?:aturan|pakem|standar))\b", re.I)
+_CEO_RULE_RE = re.compile(r"\b(mulai sekarang|mulai hari ini|(?<!hari )(?<!jam )(?<!minggu )(?<!pekan )(?<!bulan )(?<!tahun )ke depan(?:nya)?|kedepannya|jangan pernah|jangan lagi|selalu (?:pakai|gunakan|tulis|cek|sertakan|kirim)|catat(?:lah)?(?: ya| bahwa| ini)?|simpan(?:lah)? (?:ini|aturan|pakem)|ingat(?:lah)?(?: ya| bahwa| ini)|jadikan (?:aturan|pakem|standar))\b", re.I)
 
 
 def _mem_tokens(text):
@@ -3443,6 +3444,152 @@ def _agent_memory_block(vault_dir, user_prompt):
         pick = set(ranked[:8]) | set(range(3))
         bullets = [bullets[i] for i in sorted(pick)]
     return "\n".join(b[:300] for b in bullets)[:2000]
+
+
+# ---- Ringkasan obrolan ke memori (cara Hermes) ----
+# Karyawan hanya membaca slidingWindow pesan terakhir. Pesan yang tergeser keluar diringkas per CHAT_DIGEST_BATCH pesan oleh
+# satu panggilan AI kecil menjadi paling banyak 2 fakta tahan lama di INGATAN.md (lewat saringan agent_memory_save),
+# sehingga yang penting tetap diingat tanpa mengirim seluruh obrolan ke model.
+CHAT_DIGEST_BATCH = 6
+CHAT_DIGEST_MAX = 30           # tumpukan lama: hanya bagian terbaru yang dibaca, sisanya dilewati
+CHAT_DIGEST_VISIBLE_AUTO = ("review_pass", "review_ceo", "meeting_decision")
+_CHAT_DIGEST_LOCK = threading.Lock()
+_CHAT_DIGEST_STATE = {"running": False, "again": set()}
+
+
+def _chat_msg_sig(m):
+    if m.get("id"):
+        return str(m["id"])
+    return "t:" + hashlib.sha1(f"{1 if m.get('isCEO') else 0}:{m.get('text') or ''}".encode("utf-8")).hexdigest()[:16]
+
+
+def _chat_digestible(m):
+    if not str(m.get("text") or "").strip() or m.get("transient") or _is_chat_placeholder(m):
+        return False
+    return not (m.get("auto") and m.get("kind") not in CHAT_DIGEST_VISIBLE_AUTO)
+
+
+def _chat_digest_plan(history, last_sig, window):
+    """(pesan yang diringkas, penanda baru) atau ([], None) bila belum cukup pesan yang keluar jendela."""
+    hist = [m for m in (history or []) if isinstance(m, dict)]
+    outside = hist[:-window] if len(hist) > window else []
+    start = 0
+    if last_sig:
+        for i, m in enumerate(outside):
+            if _chat_msg_sig(m) == last_sig:
+                start = i + 1
+    pending = outside[start:]
+    if len(pending) < CHAT_DIGEST_BATCH:
+        return [], None
+    return [m for m in pending if _chat_digestible(m)][-CHAT_DIGEST_MAX:], _chat_msg_sig(outside[-1])
+
+
+def chat_digest_batch(history, last_sig, window=6):
+    return _chat_digest_plan(history, last_sig, window)[0]
+
+
+def _load_chat_digest_state():
+    try:
+        with open(CHAT_DIGEST_STATE_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_chat_digest_state(state):
+    tmp = CHAT_DIGEST_STATE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, CHAT_DIGEST_STATE_FILE)
+
+
+def _chat_digest_owner(key):
+    """(id karyawan yang meringkas, ruang untuk label memori). Ruang departemen diringkas pemimpinnya, rapat oleh Raka."""
+    k = str(key)
+    if k.startswith("DEPT_"):
+        dept = k[5:]
+        lead = (DEPT_SQUADS.get(dept) or {}).get("manager") or {}
+        return int(lead.get("id") or 10), dept
+    if k.isdigit():
+        member = _team_member(int(k)) or {}
+        return int(k), str(member.get("room") or "UMUM")
+    return 10, "TOWNHALL" if k == "TOWNHALL" else "RAPAT"
+
+
+def _parse_chat_digest(raw):
+    txt = str(raw or "")
+    a, b = txt.find("["), txt.rfind("]")
+    if a < 0 or b <= a:
+        return []
+    try:
+        items = json.loads(txt[a:b + 1])
+    except ValueError:
+        return []
+    return [i for i in items if isinstance(i, dict) and str(i.get("text") or "").strip()][:2] if isinstance(items, list) else []
+
+
+def summarize_room_chat(key, histories=None):
+    """Ringkas pesan yang sudah keluar jendela riwayat di satu ruang. Gagal (kuota/jaringan) = penanda tidak maju, dicoba lagi nanti."""
+    if _office_paused():
+        return
+    hist = (histories if histories is not None else load_chat_histories()).get(key) or []
+    window = int(load_memory_config().get("slidingWindow") or 6)
+    with _CHAT_DIGEST_LOCK:
+        state = _load_chat_digest_state()
+    batch, new_sig = _chat_digest_plan(hist, str(state.get(key) or ""), window)
+    if not new_sig:
+        return
+    if batch:
+        agent_id, room = _chat_digest_owner(key)
+        convo = "\n".join(f"{'CEO' if m.get('isCEO') else str(m.get('sender') or 'Staf')[:40]}: {str(m.get('text'))[:600]}" for m in batch)
+        sys_p = ("Kamu pencatat memori tim Luxvite. Dari potongan obrolan, ambil PALING BANYAK 2 hal yang tetap berguna minggu depan: "
+                 "keputusan atau preferensi yang CEO tegaskan, fakta bisnis tetap, atau pelajaran dari koreksi CEO. "
+                 "Abaikan sapaan, status kerja, rencana yang belum disetujui, angka sementara, rahasia, dan data pribadi.")
+        prompt = (f"OBROLAN ({room}):\n{convo}\n\nJawab HANYA JSON: "
+                  '[{"kind":"keputusan|preferensi-ceo|fakta-bisnis|pelajaran","text":"satu kalimat lengkap, 20-240 karakter"}] '
+                  "atau [] bila tidak ada yang layak disimpan.")
+        try:
+            mid, ep, api_key = _resolve_agent_model_creds(agent_id)
+            raw, _ = run_agent_llm_unified(mid, ep, api_key, sys_p, [], prompt, agent_id=agent_id, room=room, agent_name="Ringkasan memori")
+        except Exception as e:
+            print(f"[digest] {key}: ringkasan ditunda ({e!r})", flush=True)
+            return
+        for item in _parse_chat_digest(raw):
+            agent_memory_save(item.get("text"), str(item.get("kind") or "fakta-bisnis"), room=room, agent_name="Ringkasan otomatis")
+    with _CHAT_DIGEST_LOCK:
+        state = _load_chat_digest_state()
+        state[key] = new_sig
+        _save_chat_digest_state(state)
+
+
+def _run_chat_digests(keys):
+    while True:
+        try:
+            histories = load_chat_histories()
+            for k in keys:
+                summarize_room_chat(k, histories)
+        except Exception as e:
+            print(f"[digest] gagal: {e!r}", flush=True)
+        with _CHAT_DIGEST_LOCK:
+            keys = sorted(_CHAT_DIGEST_STATE["again"])
+            _CHAT_DIGEST_STATE["again"] = set()
+            if not keys:
+                _CHAT_DIGEST_STATE["running"] = False
+                return
+
+
+def schedule_chat_digest(keys):
+    """Dipanggil setiap obrolan disimpan; satu utas latar per waktu, pemeriksaannya murah (tanpa AI) sampai ada cukup pesan."""
+    keys = [str(k) for k in (keys or []) if str(k)]
+    if not keys:
+        return
+    with _CHAT_DIGEST_LOCK:
+        if _CHAT_DIGEST_STATE["running"]:
+            _CHAT_DIGEST_STATE["again"].update(keys)
+            return
+        _CHAT_DIGEST_STATE["running"] = True
+    threading.Thread(target=_run_chat_digests, args=(keys,), daemon=True).start()
 
 
 def capture_ceo_standing_rule(prompt, room="", source="chat"):
@@ -4370,6 +4517,22 @@ def search_trusted_skills_online(query=""):
     return {"ok": True, "query": q, "results": results[:10]}
 
 
+# Giliran kerja = CEO meminta hasil dibuat/diubah atau menyetujui rencana. Sapaan dan pertanyaan status bukan giliran kerja:
+# aturan produksi dan skill penuh tidak ikut dikirim (hemat token); bila perlu, karyawan tetap bisa memuatnya lewat LOAD_SKILL.
+_WORK_TURN_RE = re.compile(
+    r"\b(buat(?:kan|lah)?|bikin(?:kan)?|susun(?:kan|lah)?|tulis(?:kan|lah)?|desain(?:kan)?|rancang(?:kan)?|kerja(?:kan|in)|garap|"
+    r"revisi|perbaiki|ubah|ganti|render|eksekusi|terbitkan|posting(?:kan)?|publish|unggah|upload|draf(?:t)?(?:kan)?|lanjut(?:kan)?|"
+    r"gas|acc|setuju|sepakat|jalankan|siapkan|cari(?:kan)?|riset|analisis|hitung|audit|cek)\b", re.I)
+
+
+_SHORT_YES_RE = re.compile(r"^\s*(ya|iya|yes|oke|ok|okay|boleh|silakan|sip|mantap)\b", re.I)
+
+
+def is_work_turn(user_prompt):
+    t = str(user_prompt or "")
+    return bool(_WORK_TURN_RE.search(t) or (len(t) <= 60 and _SHORT_YES_RE.search(t)))
+
+
 def build_skills_context_for_agent(user_prompt="", room="", agent_id=None, force_skills=None):
     """Progressive Disclosure Skills Engine:
     - Stage 1: Injects ONLY compact 1-line index of ENABLED skills assigned to this agent/dept (~15 tokens/skill).
@@ -4432,6 +4595,8 @@ def build_skills_context_for_agent(user_prompt="", room="", agent_id=None, force
             if len(overlap) >= 2:
                 matched = True
 
+        if matched and not force_skills and not is_work_turn(user_prompt):
+            matched = False  # pertanyaan ringan: cukup katalog singkat
         if matched and len(loaded_blocks) < 2:
             try:
                 full_md = open(sk["absPath"], "r", encoding="utf-8", errors="ignore").read(4800).strip()
@@ -5314,10 +5479,14 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
     room_key = {"DEPT1_SOCIAL": "SOCIAL", "DEPT2_THEMES": "THEMES", "DEPT3_GROWTH": "GROWTH", "DEPT4_OPS": "ADMIN", "DEPT5_ENG": "ENGINEERING", "DEPT6_FIN": "FINANCE"}.get(
         str(room or "").strip().upper(), str(room or "").strip().upper()
     )
-    if room_key == "SOCIAL":
+    # Aturan produksi (format hasil, gaya visual, brief tema) hanya untuk giliran kerja; sapaan/status cukup tanpa itu.
+    work_turn = bool(force_skills) or is_work_turn(user_prompt)
+    if not work_turn and room_key in ("SOCIAL", "GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "THEMES"):
+        lines.append("Giliran ini percakapan/status: jawab langsung. Aturan format hasil kerja dan skill penuh dimuat otomatis saat CEO meminta hasil dibuat.")
+    if work_turn and room_key == "SOCIAL":
         build_live_system_facts_block()
         lines.append(hq_visual.tool_guide(_SYSTEM_FACTS_CACHE.get("themes") or [], _ui_assets()))
-    if room_key in ("GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "THEMES"):
+    if work_turn and room_key in ("GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "THEMES"):
         lines.append(
             "HASIL KERJA WAJIB BERUPA FILE SIAP PAKAI (bukan rencana/ringkasan). Simpan hasil lengkap dengan (JSON valid):\n"
             '[[OUTPUT_FILE:{"title":"Judul hasil","format":"md|csv|html|txt","purpose":"untuk apa CEO/tim memakai file ini",'
@@ -5325,10 +5494,10 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
             "Dilarang mengarang data: nama/kontak calon mitra, angka penjualan, atau testimoni yang tidak ada di data live. "
             "Bila data belum ada, tulis kolom/bagian itu sebagai 'perlu diisi CEO'."
         )
-    fb = output_feedback_block(room_key)
+    fb = output_feedback_block(room_key) if work_turn else ""
     if fb:
         lines.append(fb)
-    if room_key == "THEMES":
+    if work_turn and room_key == "THEMES":
         lines.append(
             "MEMBUAT TEMA BARU = kirim BRIEF KONSEP lewat THEME_DRAFT; Theme Atelier lalu membuka ruang kerja tim: Vino menulis master "
             "HTML/CSS baru dari nol di atas kontrak engine (token, label Studio, skrip runtime), sistem mengaudit kontrak, merender dengan data "
@@ -9160,6 +9329,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             if isinstance(histories, dict):
                 cleared = body.get("cleared") if isinstance(body.get("cleared"), list) else []
                 merge_client_chat_histories(histories, cleared)
+                schedule_chat_digest(list(histories.keys()))
             self._send_json(200, {"ok": True, "world": load_world_state()})
             return
 
@@ -13860,7 +14030,10 @@ def _execute_single_department_project(item, idx=1, total=1):
         p_out = str(p_out or "").strip()
         # Format/tag hasil salah: PIC membetulkannya di giliran yang sama, tanpa pesan setor/tolak di obrolan dan tanpa putaran baru.
         no_evidence = not hq_team.has_evidence(dept, p_out, f"{title} {base_instr}")
-        if no_evidence and not _office_paused():
+        if no_evidence and _office_paused():
+            set_agents_busy([pic["id"]], False)
+            raise OfficePausedError()  # tugas kembali ke antrean, bukan dianggap gagal
+        if no_evidence:
             fix_prompt = (f"{p_prompt}\n\nJAWABANMU TADI BELUM MENYIMPAN HASIL: wajib {DEPT_OUTPUT_RULE[dept]} yang diterima sistem. "
                           f"Baca pesan DITOLAK di bawah bila ada, lalu kirim ulang hasil lengkapnya sekarang dengan tag yang benar.\n\n"
                           f"JAWABANMU TADI (potongan):\n{p_out[:3000]}")
@@ -13938,6 +14111,7 @@ def _execute_single_department_project(item, idx=1, total=1):
             )
         # Gagal format dua kali (asli + perbaikan di tempat) tidak diberi putaran baru: langsung ke Raka/CEO dengan alasan jelas.
         will_revise = verdict == "REVISI" and rev_round < MAX_REVISION_ROUNDS and not no_evidence
+        fail_reason = "tidak menyimpan hasil meski sudah diminta membetulkan format" if no_evidence else "belum lulus setelah revisi"
         record_performance(tid, title, dept, pic, checker, verdict, rev_round, rel_file)
         mark_queue_outputs([x.get("summary") for x in p_tools if isinstance(x, dict) and x.get("source") == "CONTENT"], verdict, supersede=will_revise)
         update_agent_deliverable(pic["id"], f"{verdict} dari {checker['name']}: {title}", f"[{verdict} · diperiksa {checker['name']}]\n{p_out[:650]}", rel_file)
@@ -13949,11 +14123,11 @@ def _execute_single_department_project(item, idx=1, total=1):
                        instruction=f"{base_instr}\n\n[REVISI {rev_round + 1}] Perbaiki hanya kekurangan berikut lalu SIMPAN ULANG hasil lengkapnya. Laporan sebelumnya: {rel_file}\n{c_out[:1800]}")
         else:
             tri = None if item.get("triaged") else gm_triage_task(
-                item, dept, pic, checker, "pemeriksa minta keputusan CEO" if verdict == "BUTUH_CEO" else "belum lulus setelah revisi", p_out, c_out)
+                item, dept, pic, checker, "pemeriksa minta keputusan CEO" if verdict == "BUTUH_CEO" else fail_reason, p_out, c_out)
             if tri:
                 _save_task(artifactFile=rel_file, **tri)
             else:
-                _save_task(status=verdict, artifactFile=rel_file, detail=f"{'Butuh keputusan/akses CEO' if verdict == 'BUTUH_CEO' else 'Belum lulus setelah revisi'}: {c_out[:420]}")
+                _save_task(status=verdict, artifactFile=rel_file, detail=f"{'Butuh keputusan/akses CEO' if verdict == 'BUTUH_CEO' else fail_reason.capitalize()}: {c_out[:420]}")
         # Memori jangka panjang hanya menyimpan pekerjaan yang lulus; kegagalan cukup di papan tugas dan catatan kinerja.
         if verdict == "PASS":
             record_decision_to_obsidian_vault(
@@ -13972,14 +14146,16 @@ def _execute_single_department_project(item, idx=1, total=1):
         if not will_revise:
             try:
                 post_room_chat(dept, pic, f"Hasil '{title[:80]}' untuk diperiksa @{checker['name']}:\n{p_out[:900]}\n\n(Laporan: {rel_file})", kind="handover")
-                post_room_chat(dept, checker, {"PASS": "Lulus. ", "BUTUH_CEO": "Perlu keputusan CEO. "}.get(verdict, "Belum lulus setelah revisi. ") + c_out[:900],
+                head = {"PASS": "Lulus. ", "BUTUH_CEO": "Perlu keputusan CEO. "}.get(verdict, f"Belum lulus: {pic['name']} {fail_reason}. ")
+                post_room_chat(dept, checker, f"{head}'{title[:80]}' (Laporan: {rel_file})\n{c_out[:900]}",
                                kind={"PASS": "review_pass", "BUTUH_CEO": "review_ceo"}.get(verdict, "review"))
             except Exception as rc_err:
                 print(f"[room-chat] gagal menulis diskusi '{title[:50]}': {rc_err!r}", flush=True)
-        coord = generate_data_driven_coordination_event(custom_context={
+        coord = None if will_revise else generate_data_driven_coordination_event(custom_context={
             "fromId": pic["id"], "fromName": pic["name"], "fromRole": pic["role"], "toId": checker["id"], "toName": checker["name"], "toRole": checker["role"],
             "walkMsg": f"📄 {pic['name']} menyerahkan '{title[:44]}' ke {checker['name']} → {verdict}",
-            "fromBubble": f"📄 \"{checker['name']}, hasil '{title[:34]}' sudah tersimpan.\"",
+            "fromBubble": (f"📄 \"{checker['name']}, hasil '{title[:34]}' belum tersimpan.\"" if no_evidence
+                           else f"📄 \"{checker['name']}, hasil '{title[:34]}' sudah tersimpan.\""),
             "toBubble": {"PASS": "✅ \"Lulus. Siap dipakai CEO.\"", "BUTUH_CEO": "🙋 \"Bagian ini perlu keputusan CEO.\""}.get(verdict, "↺ \"Perbaiki sesuai catatan saya.\""),
             "artifactFile": rel_file,
         })

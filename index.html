@@ -6723,8 +6723,7 @@
         try { localStorage.setItem("luxvite_chat_histories", JSON.stringify(savableChatHistories())); } catch (e) {}
         const progModal = document.getElementById("modal-progress");
         if (progModal && !progModal.classList.contains("hidden")) {
-          const activeKey = isTownHallChatMode ? "TOWNHALL" : currentModalAgentId;
-          renderChatMessages(activeKey, false);
+          renderChatMessages(activeChatHistoryKey(), false);
         }
       }
       if (Array.isArray(data.directives)) {
@@ -7108,7 +7107,7 @@
             isCEO: false,
             text: `**Notulen Dikunci ke Memory Obsidian:**\n${data.meetingSummary || "-"}\n\n**${tasks.length} Task Otomatis Dibuat (${data.queuedCount || 0} langsung dikerjakan di background):**\n${lines || "- Tidak ada task baru."}\n\n*Rapat dibubarkan — staf terkait sekarang sedang berjalan ke mejanya & mengerjakan tugas secara nyata. Pantau progresnya di Papan Tugas & 3D HQ!*`
           });
-          renderChatMessages(historyKey);
+          renderChatIfActive(historyKey);
           persistChatHistories();
           renderSidebarAndTable();
           if (inTownHallMeeting) {
@@ -7427,6 +7426,8 @@
     }
 
     function openTownHallDiscussionModal(fromRemoteSync = false) {
+      // Rapat khusus yang dibuka sebelumnya tidak boleh terbawa: Town Hall selalu memakai riwayat TOWNHALL.
+      if (currentCustomMeetingPreset && currentCustomMeetingPreset.mode !== "ALL") currentCustomMeetingPreset = null;
       isTownHallChatMode = true;
       currentDeptChatRoom = "";
       currentModalAgentId = 10;
@@ -7625,7 +7626,7 @@
 
     // Log kerja otomatis (setor hasil, QA, triase, tanya antar staf, rapat) disembunyikan dari obrolan CEO.
     // Yang tetap tampil: hasil lulus, yang perlu keputusan CEO, dan eskalasi ke CEO.
-    const CHAT_ACTIVITY_VISIBLE_KINDS = new Set(["review_pass", "review_ceo"]);
+    const CHAT_ACTIVITY_VISIBLE_KINDS = new Set(["review_pass", "review_ceo", "meeting_decision"]);
     let showTeamActivity = false;
     function isTeamActivity(m) {
       if (!m || m.isCEO || !m.auto) return false;
@@ -7635,12 +7636,21 @@
       if (m.kind === "triage" && t.startsWith("[ESCALATE]")) return false;
       return true;
     }
+    // Kunci riwayat ruang obrolan yang sedang terbuka (sama dengan yang dipakai saat mengirim pesan).
+    // Penyegaran berkala dulu selalu menggambar Town Hall/meja pribadi, sehingga rapat khusus dan ruang departemen tertimpa.
+    function activeChatHistoryKey() {
+      if (isTownHallChatMode) {
+        return (currentCustomMeetingPreset && currentCustomMeetingPreset.mode !== "ALL") ? `MTG_${currentCustomMeetingPreset.id}` : "TOWNHALL";
+      }
+      return currentDeptChatRoom ? `DEPT_${currentDeptChatRoom}` : currentModalAgentId;
+    }
+    // Balasan yang datang setelah CEO pindah ruang disimpan ke ruangnya sendiri, tidak digambar ke ruang yang sedang terbuka.
+    function renderChatIfActive(historyKey) {
+      if (String(historyKey) === String(activeChatHistoryKey())) renderChatMessages(historyKey);
+    }
     function toggleTeamActivity() {
       showTeamActivity = !showTeamActivity;
-      const activeKey = isTownHallChatMode
-        ? ((currentCustomMeetingPreset && currentCustomMeetingPreset.mode !== "ALL") ? `MTG_${currentCustomMeetingPreset.id}` : "TOWNHALL")
-        : ((currentDeptChatRoom) ? `DEPT_${currentDeptChatRoom}` : currentModalAgentId);
-      renderChatMessages(activeKey, false);
+      renderChatMessages(activeChatHistoryKey(), false);
     }
 
     function renderChatMessages(historyKey, forceScroll = true) {
@@ -7871,7 +7881,7 @@
                   autoExecution: idx === lastIdx ? autoExec : null,
                   artifactFile: (idx === lastIdx && autoExec) ? autoExec.artifactFile : ""
                 });
-                renderChatMessages(historyKey);
+                renderChatIfActive(historyKey);
                 persistChatHistories();
 
                 agents.forEach(a => { a.activeBubbleText = ""; });
@@ -7894,7 +7904,7 @@
               autoExecution: autoExec,
               artifactFile: autoExec ? autoExec.artifactFile : ""
             });
-            renderChatMessages(historyKey);
+            renderChatIfActive(historyKey);
             const shortLine = (data.reply || "").split("\n")[0];
             ag.activeBubbleText = `💬 ${ag.name}: "${shortLine.length > 60 ? shortLine.slice(0, 57) + '...' : shortLine}"`;
             setTimeout(() => { ag.activeBubbleText = ""; }, 4000);
@@ -7928,13 +7938,13 @@
         });
       }
       syncAgent3DPillColors();
-      renderChatMessages(historyKey);
+      renderChatIfActive(historyKey);
       persistChatHistories();
     }
 
     async function approveAndDispatchFromChat() {
       const isDeptChat = Boolean(currentDeptChatRoom && !isTownHallChatMode);
-      const historyKey = isTownHallChatMode ? "TOWNHALL" : (isDeptChat ? `DEPT_${currentDeptChatRoom}` : currentModalAgentId);
+      const historyKey = activeChatHistoryKey();
       const list = agentChatHistories[historyKey] || [];
       const ag = agents.find(a => a.id === currentModalAgentId) || agents.find(a => a.id === 10) || agents[0];
       const lastUserMsg = [...list].reverse().find(m => m.isCEO);
@@ -8010,7 +8020,7 @@
             toolCalls: exec.toolCalls || [],
             artifactFile: repFile
           });
-          renderChatMessages(historyKey);
+          renderChatIfActive(historyKey);
           persistChatHistories();
           renderSidebarAndTable();
 
@@ -8023,6 +8033,11 @@
             setTimeout(() => runCoordinationAnimation(exec.coordination), 600);
           }
           updateToast(`🚀 Eksekusi Selesai! Berkas hasil kerja baru disimpan di: ${repFile || "Papan Tugas"}`);
+        } else {
+          // Tanpa ini pesan tunggu tetap tampil di layar walau sudah dibuang dari riwayat.
+          agentChatHistories[historyKey].push({ sender: ag.name, isCEO: false, text: `⚠️ ${data.error || "Eksekusi belum berhasil. Coba lagi sebentar lagi."}` });
+          renderChatIfActive(historyKey);
+          persistChatHistories();
         }
       } catch (e) {
         ag.isBusyWorking = false;
@@ -8033,7 +8048,7 @@
           isCEO: false,
           text: `⚠️ Gagal mengeksekusi arahan ke server lokal: ${e.message}`
         });
-        renderChatMessages(historyKey);
+        renderChatIfActive(historyKey);
       }
       syncAgent3DPillColors();
     }
@@ -11874,10 +11889,10 @@
         ensureDepartmentChatSeed(rKey);
         const hKey = `DEPT_${rKey}`;
         if (item.fromBubble) {
-          agentChatHistories[hKey].push({ sender: `${sender.name} · ${sender.role}`, isCEO: false, text: item.fromBubble.replace(/^[^:]+:\s*/, "").replace(/^"|"$/g, "") });
+          agentChatHistories[hKey].push({ transient: true, auto: true, kind: "coordination", sender: `${sender.name} · ${sender.role}`, isCEO: false, text: item.fromBubble.replace(/^[^:]+:\s*/, "").replace(/^"|"$/g, "") });
         }
         if (item.toBubble) {
-          agentChatHistories[hKey].push({ sender: `${receiver.name} · ${receiver.role}`, isCEO: false, text: item.toBubble.replace(/^[^:]+:\s*/, "").replace(/^"|"$/g, "") });
+          agentChatHistories[hKey].push({ transient: true, auto: true, kind: "coordination", sender: `${receiver.name} · ${receiver.role}`, isCEO: false, text: item.toBubble.replace(/^[^:]+:\s*/, "").replace(/^"|"$/g, "") });
         }
         if (currentDeptChatRoom === rKey && !document.getElementById("modal-progress")?.classList.contains("hidden")) {
           renderChatMessages(hKey, true);
@@ -13740,7 +13755,7 @@
         ? { threadsAppSecret: val("social-threads-secret"), threadsToken: val("social-threads-token") }
         : { appId: val("social-app-id"), appSecret: val("social-app-secret"), userToken: val("social-user-token") };
       const j = await _socialPost("/api/social/meta/save", body).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
-      document.getElementById(threads ? "social-threads-token" : "social-user-token").value = "";
+      if (j.ok) document.getElementById(threads ? "social-threads-token" : "social-user-token").value = "";  // galat: token tetap, cukup pindah kolom
       msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
       msg.textContent = j.ok ? (j.message || "Tersambung.") : (j.error || "Gagal menyambung.");
       if (j.social) _socialFill(j.social);

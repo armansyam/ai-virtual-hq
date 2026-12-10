@@ -112,6 +112,7 @@ class Engine(unittest.TestCase):
         self.stub("dispatch_deliverable_webhook", lambda **k: None)
         self.stub("record_decision_to_obsidian_vault", lambda **k: self.vault.append(k))
         self.stub("_office_paused", lambda: False)
+        self.stub("gm_triage_task", lambda *a, **k: None)  # jangan pernah memanggil model sungguhan (kuota) dari tes
         self.stub("run_agent_with_tool_loop", self.fake_agent)
         self.pic_reply, self.qa_reply = "✅ File hasil kerja tersimpan: `x`", "[[GATE:PASS]] ok"
 
@@ -139,6 +140,45 @@ class Engine(unittest.TestCase):
         item = {"id": "t1", "title": "Laporan kesehatan keuangan", "dept": "FINANCE", "instruction": "Tulis laporan", **kw}
         server._execute_single_department_project(item)
         return next(t for t in server.load_taskboard() if t["id"] == "t1")
+
+    def test_visible_result_names_task_and_report(self):
+        server.save_chat_histories({})
+        self.run_task()
+        last = server.load_chat_histories()["DEPT_FINANCE"][-1]["text"]
+        self.assertIn("Laporan kesehatan keuangan", last)
+        self.assertIn("reports/", last)
+
+    def test_no_evidence_wording_is_honest(self):
+        server.save_chat_histories({})
+        reasons, coords = [], []
+        self.stub("gm_triage_task", lambda *a, **k: reasons.append(a[4]) or None)
+        self.stub("generate_data_driven_coordination_event", lambda custom_context=None, **k: coords.append(custom_context) or {})
+        self.pic_reply = "Rencana kerja panjang tanpa file"
+        self.run_task()
+        last = server.load_chat_histories()["DEPT_FINANCE"][-1]["text"]
+        self.assertNotIn("setelah revisi", last)
+        self.assertIn("tidak menyimpan hasil", last)
+        self.assertNotIn("setelah revisi", reasons[0])
+        self.assertNotIn("sudah tersimpan", coords[0]["fromBubble"])
+
+    def test_revision_round_sends_no_coordination_bubble(self):
+        coords = []
+        self.stub("generate_data_driven_coordination_event", lambda custom_context=None, **k: coords.append(custom_context) or {})
+        self.qa_reply = "[[GATE:REVISI]] angka salah"
+        self.run_task()
+        self.assertEqual(coords, [])
+
+    def test_pause_before_fix_turn_stops_cleanly(self):
+        state = {"paused": False}
+        self.stub("_office_paused", lambda: state["paused"])
+        def agent(*a, agent_name="", **k):
+            self.calls.append(agent_name)
+            state["paused"] = True
+            return "Rencana kerja panjang tanpa file", "palsu"
+        self.stub("run_agent_with_tool_loop", agent)
+        t = self.run_task()
+        self.assertEqual(t["status"], "TODO")  # dijeda, kembali ke antrean; bukan gagal REVISI
+        self.assertEqual(self.calls, ["Tika"])
 
     def test_pass_uses_one_maker_one_checker(self):
         t = self.run_task()
@@ -1068,6 +1108,190 @@ class TownhallFlagGoesStale(unittest.TestCase):
         self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": False}))
         self.assertTrue(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 60}))
         self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 3 * 3600}))
+
+
+class LightTurnsSkipProductionRules(unittest.TestCase):
+    """Sapaan/pertanyaan status tidak membawa aturan produksi dan skill penuh (hemat token); permintaan kerja tetap membawanya."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        skill_md = os.path.join(self.tmp, "SKILL.md")
+        with open(skill_md, "w", encoding="utf-8") as f:
+            f.write("# Konten Social\nISI SKILL PENUH carousel reels konten instagram")
+        self.fake_skill = {"slug": "luxvite-social-konten", "name": "Luxvite Social Konten", "enabled": True, "scope": "ALL",
+                           "description": "konten instagram carousel reels progres mingguan", "triggers": ["carousel", "konten"], "absPath": skill_md}
+        self.p = _Patch(list_all_hq_skills=lambda: [self.fake_skill],
+                        build_obsidian_memory_context=lambda **k: ("", []),
+                        build_live_system_facts_block=lambda *a, **k: "")
+        self.p.__enter__()
+
+    def tearDown(self):
+        self.p.__exit__()
+
+    def test_work_turn_detection(self):
+        for light in ("halo, bagaimana progres konten minggu ini?", "sudah sampai mana?", "apa kabar tim social"):
+            self.assertFalse(server.is_work_turn(light), light)
+        for work in ("buatkan carousel 6 slide tema Candani", "tolong susun laporan keuangan", "setuju, gas", "ya kerjakan", "revisi caption slide 2"):
+            self.assertTrue(server.is_work_turn(work), work)
+
+    def test_light_question_gets_index_only(self):
+        ctx, _ = server.build_dynamic_mcp_context_with_trace("halo, bagaimana progres konten minggu ini?", room="SOCIAL", agent_id=17)
+        self.assertNotIn("ISI SKILL PENUH", ctx)
+        self.assertNotIn("HASIL KERJA SOCIAL WAJIB", ctx)
+        self.assertIn("luxvite-social-konten", ctx)  # katalog singkat tetap ada, skill dimuat saat perlu
+
+    def test_work_request_gets_full_rules(self):
+        ctx, _ = server.build_dynamic_mcp_context_with_trace("buatkan carousel konten 6 slide", room="SOCIAL", agent_id=17)
+        self.assertIn("ISI SKILL PENUH", ctx)
+        self.assertIn("HASIL KERJA SOCIAL WAJIB", ctx)
+
+    def test_team_tasks_always_get_full_rules(self):
+        ctx, _ = server.build_dynamic_mcp_context_with_trace("halo", room="SOCIAL", agent_id=17, force_skills=["luxvite-social-konten"])
+        self.assertIn("ISI SKILL PENUH", ctx)
+        self.assertIn("HASIL KERJA SOCIAL WAJIB", ctx)
+
+
+class ChatDigestToMemory(unittest.TestCase):
+    """Ringkasan otomatis ala Hermes: pesan yang tergeser keluar jendela riwayat diringkas jadi fakta tahan lama di INGATAN.md."""
+
+    def setUp(self):
+        import tempfile, json as _j
+        self.tmp = tempfile.mkdtemp()
+        self.chat = os.path.join(self.tmp, "chat.json")
+        self.state = os.path.join(self.tmp, "digest.json")
+        with open(self.chat, "w") as f:
+            _j.dump({}, f)
+        self.calls, self.paused = [], False
+        self.reply = '[{"kind":"preferensi-ceo","text":"CEO ingin semua Reels tanpa harga dan memakai huruf Cormorant untuk judul."}]'
+        def fake_llm(mid, ep, key, sys_p, hist, prompt, **k):
+            self.calls.append(prompt)
+            if isinstance(self.reply, Exception):
+                raise self.reply
+            return self.reply, "FAKE"
+        self.p = _Patch(CHAT_HISTORY_FILE=self.chat, CHAT_DIGEST_STATE_FILE=self.state,
+                        ensure_obsidian_vault_seeded=lambda force_sync=False: self.tmp,
+                        _resolve_agent_model_creds=lambda aid: ("m", "", ""),
+                        run_agent_llm_unified=fake_llm, _office_paused=lambda: self.paused)
+        self.p.__enter__()
+
+    def tearDown(self):
+        self.p.__exit__()
+
+    def msgs(self, n, start=0):
+        return [{"id": f"c{i}", "isCEO": i % 2 == 0, "sender": "CEO" if i % 2 == 0 else "Senna", "text": f"pesan nomor {i} tentang konten"}
+                for i in range(start, start + n)]
+
+    def memory(self):
+        p = os.path.join(self.tmp, server.AGENT_NOTE)
+        if not os.path.exists(p):
+            return ""
+        with open(p, encoding="utf-8") as f:
+            return f.read()
+
+    def test_batch_waits_until_enough_messages_leave_the_window(self):
+        self.assertEqual(server.chat_digest_batch(self.msgs(10), "", window=6), [])  # baru 4 di luar jendela
+        batch = server.chat_digest_batch(self.msgs(12), "", window=6)
+        self.assertEqual([m["id"] for m in batch], [f"c{i}" for i in range(6)])
+
+    def test_batch_continues_after_pointer_and_skips_team_activity(self):
+        hist = self.msgs(20)
+        hist[8] = {"id": "c8", "isCEO": False, "auto": True, "kind": "handover", "text": "setor hasil"}
+        hist[9] = {"id": "c9", "isCEO": False, "transient": True, "text": "Menyiapkan jawaban..."}
+        batch = server.chat_digest_batch(hist, "c5", window=6)
+        self.assertEqual([m["id"] for m in batch], ["c6", "c7", "c10", "c11", "c12", "c13"])
+
+    def test_large_backlog_only_reads_recent_part(self):
+        batch = server.chat_digest_batch(self.msgs(300), "", window=6)
+        self.assertEqual(len(batch), server.CHAT_DIGEST_MAX)
+        self.assertEqual(batch[-1]["id"], "c293")
+
+    def test_summary_saved_to_memory_once(self):
+        server.save_chat_histories({"DEPT_SOCIAL": self.msgs(14)})
+        server.summarize_room_chat("DEPT_SOCIAL")
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn("Reels tanpa harga", self.memory())
+        server.summarize_room_chat("DEPT_SOCIAL")  # tidak ada pesan baru di luar jendela
+        self.assertEqual(len(self.calls), 1)
+
+    def test_failed_call_keeps_pointer_for_next_time(self):
+        server.save_chat_histories({"DEPT_SOCIAL": self.msgs(14)})
+        self.reply = RuntimeError("kuota habis")
+        server.summarize_room_chat("DEPT_SOCIAL")
+        self.assertEqual(self.memory(), "")
+        self.reply = '[{"kind":"keputusan","text":"Feed minggu ini fokus pada tema adat Bugis dengan tiga carousel."}]'
+        server.summarize_room_chat("DEPT_SOCIAL")
+        self.assertIn("tema adat Bugis", self.memory())
+
+    def test_nothing_worth_keeping_moves_pointer_without_saving(self):
+        server.save_chat_histories({"TOWNHALL": self.msgs(14)})
+        self.reply = "Tidak ada yang perlu disimpan. []"
+        server.summarize_room_chat("TOWNHALL")
+        server.summarize_room_chat("TOWNHALL")
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.memory(), "")
+
+    def test_paused_office_makes_no_ai_call(self):
+        server.save_chat_histories({"DEPT_SOCIAL": self.msgs(14)})
+        self.paused = True
+        server.summarize_room_chat("DEPT_SOCIAL")
+        self.assertEqual(self.calls, [])
+
+    def test_save_handler_schedules_digest(self):
+        with open(server.__file__, encoding="utf-8") as f:
+            src = f.read()
+        handler = src[src.index('self.path.startswith("/api/chat-state/save")'):][:600]
+        self.assertIn("schedule_chat_digest(", handler)
+
+
+class CeoRuleDetection(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.mkdtemp()
+        self.p = _Patch(ensure_obsidian_vault_seeded=lambda force_sync=False: self.tmp)
+        self.p.__enter__()
+
+    def tearDown(self):
+        self.p.__exit__()
+
+    def test_time_span_is_not_a_rule(self):
+        self.assertEqual(server.capture_ceo_standing_rule("Susun rencana konten Instagram @luxvite.id untuk 3 hari ke depan."), "")
+        self.assertEqual(server.capture_ceo_standing_rule("Tolong siapkan jadwal posting untuk minggu ke depan ya."), "")
+
+    def test_real_rules_still_saved(self):
+        self.assertTrue(server.capture_ceo_standing_rule("Mulai sekarang semua Reels dibuat tanpa mencantumkan harga."))
+        self.assertTrue(server.capture_ceo_standing_rule("Ke depannya jangan pakai huruf Arial lagi di konten."))
+
+
+class ReviewFollowUps(unittest.TestCase):
+    def html(self):
+        return open(os.path.join(os.path.dirname(server.__file__), "index.html"), encoding="utf-8").read()
+
+    def test_room_views_use_the_open_room_key(self):
+        html = self.html()
+        self.assertIn("function activeChatHistoryKey(", html)
+        self.assertNotIn('const activeKey = isTownHallChatMode ? "TOWNHALL" : currentModalAgentId;', html)
+        approve = html[html.index("async function approveAndDispatchFromChat"):][:400]
+        self.assertIn("activeChatHistoryKey()", approve)
+        townhall = html[html.index("function openTownHallDiscussionModal"):][:400]
+        self.assertIn("currentCustomMeetingPreset = null", townhall)
+
+    def test_replies_render_only_into_their_own_room(self):
+        html = self.html()
+        self.assertIn("function renderChatIfActive(", html)
+        self.assertGreaterEqual(html.count("renderChatIfActive(historyKey)"), 5)
+
+    def test_coordination_bubbles_are_hidden_activity_not_stored(self):
+        html = self.html()
+        block = html[html.index("Also append live coordination dialogue"):][:900]
+        self.assertEqual(block.count("transient: true, auto: true"), 2)
+
+    def test_meeting_decisions_stay_visible(self):
+        self.assertIn('"review_pass", "review_ceo", "meeting_decision"', self.html())
+
+    def test_wrong_field_error_keeps_the_token(self):
+        fn = self.html()[self.html().index("async function saveMetaConnection"):][:1600]
+        self.assertIn("if (j.ok) document.getElementById(threads", fn)
 
 
 if __name__ == "__main__":
