@@ -1058,5 +1058,16 @@ class PublicMediaLinks(unittest.TestCase):
         self.assertFalse(server.media_sig_ok("abc", rel))
 
 
+
+class TokenScopesShown(unittest.TestCase):
+    def test_missing_scopes_listed(self):
+        old_load, old_g = hq_social.load_config, hq_social._g
+        hq_social.load_config = lambda: {"meta": {"pageToken": "t", "appId": "a", "appSecret": "s"}}
+        hq_social._g = lambda m, p, params, base=None: {"data": {"scopes": [s for s in hq_social.NEEDED_SCOPES if s != "instagram_manage_messages"]}}
+        try:
+            self.assertEqual(hq_social.token_missing_scopes(), ["instagram_manage_messages"])
+        finally:
+            hq_social.load_config, hq_social._g = old_load, old_g
+
 if __name__ == "__main__":
     unittest.main()

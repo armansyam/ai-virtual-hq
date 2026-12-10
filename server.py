@@ -6092,6 +6092,13 @@ def social_meta_save(body):
         return {"ok": False, "error": "Isi App ID, App Secret, dan Token pengguna dari Graph API Explorer (atau Threads App Secret + Token Threads saja untuk menyambungkan Threads)."}
     else:
         res = hq_social.meta_connect(app_id, secret, user_tok)
+        if res.get("ok"):  # izin yang tidak terbawa token ditunjukkan langsung, supaya tidak perlu menebak
+            try:
+                missing = hq_social.token_missing_scopes()
+                if missing:
+                    res = {**res, "message": f"{res.get('message')} Izin belum ada di token ini: {', '.join(missing)}. Buat ulang token dengan izin itu tercentang."}
+            except Exception:
+                pass
         if res.get("ok"):  # token baru bisa membawa izin pesan: DM dicek ulang sekarang, tidak menunggu jeda 30 menit
             try:
                 dcfg = load_dm_cs_config()

@@ -476,3 +476,15 @@ def ig_user_profile(igsid):
     """Profil pengirim DM Instagram, termasuk apakah ia mengikuti akun bisnis kita (butuh instagram_manage_messages)."""
     m = load_config().get("meta") or {}
     return _g("GET", str(igsid), {"fields": "username,name,is_user_follow_business", "access_token": m["pageToken"]})
+
+
+NEEDED_SCOPES = ("pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish",
+                 "instagram_manage_insights", "instagram_manage_comments", "instagram_manage_messages", "pages_messaging")
+
+
+def token_missing_scopes():
+    """Izin yang dibutuhkan HQ tetapi tidak ada di token Page tersimpan (dibaca dari debug_token Meta)."""
+    m = load_config().get("meta") or {}
+    d = _g("GET", "debug_token", {"input_token": m.get("pageToken"), "access_token": f"{m.get('appId')}|{m.get('appSecret')}"}).get("data") or {}
+    have = set(d.get("scopes") or [])
+    return [s for s in NEEDED_SCOPES if s not in have]
