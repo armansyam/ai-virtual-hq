@@ -7305,6 +7305,7 @@ def _persist_world_state_unlocked(state):
 
 
 TOWNHALL_STALE_SEC = 2 * 3600
+TOWNHALL_IDLE_DISMISS_SEC = 15 * 60
 
 
 def townhall_meeting_active(world=None):
@@ -7314,6 +7315,25 @@ def townhall_meeting_active(world=None):
         return False
     set_at = w.get("townhallSetAt")
     return not set_at or (time.time() - float(set_at)) < TOWNHALL_STALE_SEC
+
+
+def maybe_dismiss_idle_townhall(world=None, idle_sec=TOWNHALL_IDLE_DISMISS_SEC):
+    """Bubarkan rapat manual di 3D secara otomatis bila tidak ada diskusi/respon lagi selama idle_sec (default 15 menit)."""
+    w = world if isinstance(world, dict) else load_world_state()
+    if not w.get("inTownHallMeeting"):
+        return w
+    now = time.time()
+    last_act = float(w.get("townhallLastActiveAt") or w.get("townhallSetAt") or 0)
+    if last_act > 0 and (now - last_act) < idle_sec and townhall_meeting_active(w):
+        return w
+    updated = update_world_state({
+        "inTownHallMeeting": False,
+        "activeMeetingPresetId": None,
+        "openChatTarget": None,
+        "replaceAgentWorkStates": {str(m["id"]): "WORKING" for m in hq_team.TEAM},
+        "lastToast": "✅ Rapat dibubarkan otomatis karena tidak ada pembahasan lanjutan — tim kembali bekerja.",
+    }, bump_chat=True)
+    return updated
 
 
 def update_world_state(patch, bump_chat=False):
@@ -7349,8 +7369,10 @@ def update_world_state(patch, bump_chat=False):
 
         if st.get("inTownHallMeeting") and (not was_townhall or not st.get("townhallSetAt")):
             st["townhallSetAt"] = time.time()
+            st["townhallLastActiveAt"] = time.time()
         elif not st.get("inTownHallMeeting"):
             st["townhallSetAt"] = None
+            st["townhallLastActiveAt"] = None
         # If a Town Hall meeting starts or an agent is summoned to CEO office, ensure officeOff is False!
         if st.get("inTownHallMeeting") or (st.get("summonedInCeoOfficeIds") and len(st["summonedInCeoOfficeIds"]) > 0):
             st["officeOff"] = False
@@ -7474,6 +7496,13 @@ def post_room_chat(room, agent, text, kind="team"):
         lst.append(msg)
         hist[key] = lst[-ROOM_CHAT_MAX:]
         save_chat_histories(hist)
+    if key == "TOWNHALL":
+        try:
+            with WORLD_STATE_LOCK:
+                if _WORLD_STATE_MEM and _WORLD_STATE_MEM.get("inTownHallMeeting"):
+                    _WORLD_STATE_MEM["townhallLastActiveAt"] = time.time()
+        except Exception:
+            pass
     return msg
 
 
@@ -7533,6 +7562,19 @@ def merge_client_chat_histories(client, cleared=(), epoch=None):
         for key, lst in list(merged.items()):
             if isinstance(lst, list):
                 merged[key] = [m for m in lst if not _is_chat_placeholder(m)]
+        # Perbarui cap waktu aktivitas rapat jika ada pesan baru di TOWNHALL atau MTG_*
+        for mkey in list(merged.keys()):
+            if mkey == "TOWNHALL" or str(mkey).startswith("MTG_"):
+                old_len = len(server.get(mkey) or [])
+                new_len = len(merged.get(mkey) or [])
+                if new_len > old_len:
+                    try:
+                        with WORLD_STATE_LOCK:
+                            if _WORLD_STATE_MEM and _WORLD_STATE_MEM.get("inTownHallMeeting"):
+                                _WORLD_STATE_MEM["townhallLastActiveAt"] = time.time()
+                    except Exception:
+                        pass
+                    break
         save_chat_histories(merged)
 
 
@@ -16713,7 +16755,7 @@ def _run_gm_autopilot_background_loop():
                     except Exception as rv_err:
                         print(f"[revive] gagal: {rv_err!r}", flush=True)
                 if cfg.get("enabled"):
-                    world = load_world_state()
+                    world = maybe_dismiss_idle_townhall(load_world_state())
                     budget_info = check_daily_token_budget()
                     if not world.get("officeOff") and budget_info.get("exceeded"):
                         used_m = round((budget_info.get("usedTodayTokens") or 0) / 1_000_000, 2)

@@ -1110,6 +1110,18 @@ class TownhallFlagGoesStale(unittest.TestCase):
         self.assertTrue(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 60}))
         self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 3 * 3600}))
 
+    def test_idle_townhall_auto_dismisses_back_to_desks(self):
+        called = {}
+        with _Patch(update_world_state=lambda patch, bump_chat=False: called.update(patch) or patch):
+            # Masih aktif baru 2 menit -> tidak dibubarkan
+            w_fresh = {"inTownHallMeeting": True, "townhallSetAt": time.time() - 120, "townhallLastActiveAt": time.time() - 120}
+            server.maybe_dismiss_idle_townhall(w_fresh)
+            self.assertEqual(called, {})
+            # Sudah diam 20 menit tanpa respon -> otomatis dibubarkan!
+            w_idle = {"inTownHallMeeting": True, "townhallSetAt": time.time() - 1200, "townhallLastActiveAt": time.time() - 1200}
+            server.maybe_dismiss_idle_townhall(w_idle)
+            self.assertIs(called.get("inTownHallMeeting"), False)
+
 
 class LightTurnsSkipProductionRules(unittest.TestCase):
     """Sapaan/pertanyaan status tidak membawa aturan produksi dan skill penuh (hemat token); permintaan kerja tetap membawanya."""
