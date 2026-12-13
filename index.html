@@ -106,7 +106,10 @@
     body.live-readonly-mode #btn-banner-wake-all,
     body.live-readonly-mode #btn-reopen-meeting-chat,
     body.live-readonly-mode #ceo-office-guests-bar,
-    body.live-readonly-mode #dock-admin-divider {
+    body.live-readonly-mode #dock-admin-divider,
+    body.live-readonly-mode #modal-progress,
+    body.live-readonly-mode #modal-settings,
+    body.live-readonly-mode #modal-hire {
       display: none !important;
     }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -7132,6 +7135,7 @@
     }
 
     async function finishMeetingAndExecuteTasks() {
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) { openAuthModal(); return; }
       const btn = document.getElementById("btn-finish-meeting-exec");
       const isDeptChat = Boolean(currentDeptChatRoom && !isTownHallChatMode);
       const isCustomMeeting = Boolean(isTownHallChatMode && currentCustomMeetingPreset && currentCustomMeetingPreset.mode !== "ALL");
@@ -7200,6 +7204,7 @@
     }
 
     function resetCurrentChatThread() {
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) { openAuthModal(); return; }
       const isDeptChat = Boolean(currentDeptChatRoom && !isTownHallChatMode);
       const isCustomMeeting = Boolean(isTownHallChatMode && currentCustomMeetingPreset && currentCustomMeetingPreset.mode !== "ALL");
       const historyKey = isCustomMeeting
@@ -7439,6 +7444,7 @@
     var currentCustomMeetingPreset = null;
 
     function openCustomMeetingChatModal(preset, fromRemoteSync = false) {
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) return;
       if (!preset || preset.mode === "ALL") {
         currentCustomMeetingPreset = preset || null;
         return openTownHallDiscussionModal(fromRemoteSync);
@@ -7471,7 +7477,7 @@
     }
 
     function openDepartmentChatModal(roomKey, fromRemoteSync = false) {
-      if (IS_LIVE_READONLY) return;
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) return;
       isTownHallChatMode = false;
       currentCustomMeetingPreset = null;
       currentDeptChatRoom = roomKey;
@@ -7498,6 +7504,7 @@
     }
 
     function openTownHallDiscussionModal(fromRemoteSync = false) {
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) return;
       // Rapat khusus yang dibuka sebelumnya tidak boleh terbawa: Town Hall selalu memakai riwayat TOWNHALL.
       if (currentCustomMeetingPreset && currentCustomMeetingPreset.mode !== "ALL") currentCustomMeetingPreset = null;
       isTownHallChatMode = true;
@@ -7521,7 +7528,7 @@
     }
 
     function openProgressModal(agentId, focusInput = false, fromRemoteSync = false) {
-      if (IS_LIVE_READONLY) return;
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) return;
       isTownHallChatMode = false;
       currentDeptChatRoom = "";
       currentCustomMeetingPreset = null;
@@ -7620,6 +7627,7 @@
     }
 
     async function handleChatFileInputChange(fileList) {
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) { openAuthModal(); return; }
       const files = Array.from(fileList || []);
       for (const f of files.slice(0, 4)) {
         await uploadSingleChatFile(f);
@@ -7629,6 +7637,7 @@
     }
 
     function handleChatPasteEvent(ev) {
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) return;
       const items = (ev.clipboardData && ev.clipboardData.items) ? Array.from(ev.clipboardData.items) : [];
       const fileItems = items.filter(it => it.kind === "file");
       if (fileItems.length > 0) {
@@ -7831,6 +7840,7 @@
     }
 
     async function submitAgentPrompt() {
+      if (IS_LIVE_READONLY || !IS_AUTHENTICATED) { openAuthModal(); return; }
       const inp = document.getElementById("prog-input");
       let val = inp.value.trim();
       const attachmentsToSend = [...pendingChatAttachments];
@@ -14286,6 +14296,7 @@
       }
     }
     var IS_URL_LOCKED_READONLY = false;
+    var PUBLIC_LIVE_ENABLED = true;
     var _PUBLIC_POLL_TIMER = null;
 
     function openAuthModal() {
@@ -14309,6 +14320,7 @@
     }
 
     function closeAuthModal() {
+      if (!IS_AUTHENTICATED && !PUBLIC_LIVE_ENABLED) return;
       const m = document.getElementById("modal-auth");
       if (m) m.classList.add("hidden");
     }
@@ -14406,6 +14418,10 @@
           if (el) el.classList.remove("hidden");
         });
       }
+      ["prog-input", "chat-file-input", "architect-chat-input"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = IS_LIVE_READONLY || !IS_AUTHENTICATED;
+      });
       setTimeout(onWindowResize, 60);
     }
 
@@ -14486,6 +14502,7 @@
         const me = await res.json();
         IS_AUTHENTICATED = Boolean(me && me.authenticated);
         AUTH_NEEDS_SETUP = Boolean(me && me.needsSetup);
+        PUBLIC_LIVE_ENABLED = me ? (me.publicLiveEnabled !== false) : true;
         if (me && me.username) syncAdminAccountUI(me.username);
         if (me && me.desktopMode) {
           const topLogout = document.getElementById("btn-top-logout");
@@ -14510,7 +14527,7 @@
         await pollPublicLiveState(true);
         if (_PUBLIC_POLL_TIMER) clearInterval(_PUBLIC_POLL_TIMER);
         _PUBLIC_POLL_TIMER = setInterval(() => pollPublicLiveState(false), 4500);
-        if (!IS_AUTHENTICATED && (window.location.pathname === "/login" || window.location.pathname === "/admin")) {
+        if (!IS_AUTHENTICATED && (!PUBLIC_LIVE_ENABLED || window.location.pathname === "/login" || window.location.pathname === "/admin")) {
           openAuthModal();
         }
       }

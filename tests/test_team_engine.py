@@ -1362,6 +1362,21 @@ class ReviewFollowUps(unittest.TestCase):
     def test_meeting_decisions_stay_visible(self):
         self.assertIn('"review_pass", "review_ceo", "meeting_decision"', self.html())
 
+    def test_unauthenticated_and_readonly_chat_completely_locked(self):
+        html = self.html()
+        self.assertIn("body.live-readonly-mode #modal-progress", html)
+        for fn in (
+            "function openCustomMeetingChatModal(",
+            "function openTownHallDiscussionModal(",
+            "function openDepartmentChatModal(",
+            "function openProgressModal(",
+            "async function submitAgentPrompt(",
+            "async function finishMeetingAndExecuteTasks(",
+            "function resetCurrentChatThread(",
+        ):
+            snippet = html[html.index(fn):][:260]
+            self.assertIn("IS_LIVE_READONLY || !IS_AUTHENTICATED", snippet, fn)
+
     def test_wrong_field_error_keeps_the_token(self):
         fn = self.html()[self.html().index("async function saveMetaConnection"):][:1600]
         self.assertIn("if (j.ok) document.getElementById(threads", fn)
