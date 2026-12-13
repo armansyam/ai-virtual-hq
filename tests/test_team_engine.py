@@ -1859,6 +1859,72 @@ class Pm2AtelierAndSelfHeal(unittest.TestCase):
         self.assertEqual(tb[2]["status"], "GAGAL")
         self.assertEqual(len(rep["checks"]["recoveredTasks"]), 2)
 
+    def test_agy_multi_account_usage_and_rotation(self):
+        tsv = (
+            "Gemini Models\tWeekly Limit Remaining\t48%\t2099-12-20T01:42:51Z\n"
+            "Gemini Models\tFive Hour Limit Remaining\t0%\t2099-12-13T16:26:54Z\n"
+            "Claude and GPT models\tWeekly Limit Remaining\t50%\t2099-12-20T09:22:08Z\n"
+            "Claude and GPT models\tFive Hour Limit Remaining\t100%\t\n"
+        )
+        u = server._parse_agy_usage_output(tsv)
+        self.assertEqual((u["gemini5hPct"], u["geminiWeekPct"], u["claude5hPct"]), (0, 48, 100))
+        old_q = dict(server._AGY_PROFILE_QUOTA)
+        old_c = dict(server._AGY_PROFILES_STATUS_CACHE)
+        try:
+            server._AGY_PROFILE_QUOTA.clear()
+            server._AGY_PROFILES_STATUS_CACHE.clear()
+            with _Patch(
+                load_agy_accounts_registry=lambda: {
+                    "activeProfileId": "default",
+                    "profiles": [{"id": "default", "label": "Akun 1"}, {"id": "acct_2", "label": "Akun 2"}],
+                },
+                _resolve_agy_bin=lambda: __file__,
+                _probe_agy_profile=lambda pid, **k: {"id": pid, "ok": True, "email": f"{pid}@gmail.com"},
+            ):
+                server._AGY_PROFILES_STATUS_CACHE["default"] = {"ok": True}
+                server._AGY_PROFILES_STATUS_CACHE["acct_2"] = {"ok": True}
+                server._sync_profile_quota_from_usage("default", u)
+                # For gemini-* models, default is 0% (on cooldown), so acct_2 is picked automatically!
+                self.assertEqual(server._ordered_agy_profiles_for_model("gemini-4-neon-high"), ["acct_2"])
+                # For claude-* models via Antigravity, default still has 100% quota so default stays first!
+                self.assertEqual(server._ordered_agy_profiles_for_model("claude-sonnet-5-5-high"), ["default", "acct_2"])
+        finally:
+            server._AGY_PROFILE_QUOTA.clear()
+            server._AGY_PROFILE_QUOTA.update(old_q)
+            server._AGY_PROFILES_STATUS_CACHE.clear()
+            server._AGY_PROFILES_STATUS_CACHE.update(old_c)
+
+    def test_atelier_checkpoint_and_rest_parking(self):
+        with tempfile.TemporaryDirectory() as tmp_ckpt, tempfile.TemporaryDirectory() as work1, tempfile.TemporaryDirectory() as work2:
+            os.makedirs(os.path.join(work1, "assets"), exist_ok=True)
+            with open(os.path.join(work1, "master.html"), "w", encoding="utf-8") as f:
+                f.write("<html>turn2</html>")
+            with open(os.path.join(work1, "assets", "orn.svg"), "w", encoding="utf-8") as f:
+                f.write("<svg></svg>")
+            with _Patch(ATELIER_CHECKPOINTS_DIR=tmp_ckpt):
+                server._save_atelier_checkpoint("candi-gateway", work1, 2, [{"round": 1}, {"round": 2}], "Perbaiki seksi rsvp")
+                loaded = server._load_atelier_checkpoint("candi-gateway", work2)
+                self.assertEqual(loaded["turn"], 2)
+                self.assertEqual(loaded["nextMessage"], "Perbaiki seksi rsvp")
+                self.assertEqual(open(os.path.join(work2, "master.html"), encoding="utf-8").read(), "<html>turn2</html>")
+                self.assertTrue(os.path.isfile(os.path.join(work2, "assets", "orn.svg")))
+
+        tb = [{"id": "t_idle", "status": "IN_PROGRESS", "detail": "Vino mengerjakan"}]
+        ws = {"officeOff": True, "busyAgentIds": [], "liveStepStatus": "🔎 Bima meriset", "agentWorkStates": {"13": "WORKING"}}
+        patches = []
+        with _Patch(
+            load_taskboard=lambda: tb,
+            save_taskboard=lambda x: None,
+            load_world_state=lambda: ws,
+            update_world_state=lambda p: patches.append(p),
+        ):
+            parked = server.park_idle_tasks_for_office_rest()
+        self.assertEqual(parked, 1)
+        self.assertEqual(tb[0]["status"], "TODO")
+        self.assertIn("istirahat", tb[0]["detail"])
+        self.assertEqual(patches[0]["liveStepStatus"], "")
+        self.assertEqual(patches[0]["replaceAgentWorkStates"]["13"], "RESTING")
+
 
 if __name__ == "__main__":
     unittest.main()

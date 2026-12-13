@@ -1810,23 +1810,151 @@ AGY_AUTH_SESSION = {
     "proc": None,
     "master_fd": None,
     "auth_url": None,
+    "profile_id": "default",
     "verified": False,
     "status": "Belum Login CLI (Gunakan tombol Login OAuth di Pengaturan AI atau langsung gunakan Live MCP Engine)"
 }
 _AGY_LOGIN_STATUS_CACHE = {"ts": 0.0, "ok": False, "email": None, "auth_method": None}
+_AGY_PROFILES_STATUS_CACHE = {}  # profile_id -> {"ts", "usage_ts", "ok", "email", "auth_method", "usage"}
+_AGY_PROFILE_QUOTA = {}          # profile_id -> {"gemini": epoch, "claude": epoch}
+_AGY_ACCOUNTS_LOCK = threading.Lock()
+AGY_ACCOUNTS_FILE = os.path.join(CONFIG_DIR, "agy_accounts.json")
+AGY_PROFILES_ROOT = os.path.join(CONFIG_DIR, "agy_profiles")
 
 
-def _check_agy_logged_in(agy_path="", force=False):
+def load_agy_accounts_registry():
+    default_reg = {"activeProfileId": "default", "profiles": [{"id": "default", "label": "Akun 1 (Utama)"}]}
+    if os.path.exists(AGY_ACCOUNTS_FILE):
+        try:
+            with open(AGY_ACCOUNTS_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            if isinstance(raw, dict) and isinstance(raw.get("profiles"), list):
+                profs = []
+                seen = set()
+                for p in raw["profiles"]:
+                    if not isinstance(p, dict):
+                        continue
+                    pid = str(p.get("id") or "").strip()
+                    if (pid == "default" or re.fullmatch(r"acct_[a-z0-9_]{1,32}", pid)) and pid not in seen:
+                        seen.add(pid)
+                        profs.append({"id": pid, "label": str(p.get("label") or pid)[:40]})
+                if "default" not in seen:
+                    profs.insert(0, {"id": "default", "label": "Akun 1 (Utama)"})
+                act = str(raw.get("activeProfileId") or "default").strip()
+                if act not in {p["id"] for p in profs}:
+                    act = profs[0]["id"]
+                return {"activeProfileId": act, "profiles": profs}
+        except Exception:
+            pass
+    return default_reg
+
+
+def save_agy_accounts_registry(reg):
+    with _AGY_ACCOUNTS_LOCK:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        tmp = AGY_ACCOUNTS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(reg, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, AGY_ACCOUNTS_FILE)
+
+
+def _agy_profile_home(profile_id="default"):
+    pid = str(profile_id or "default").strip()
+    if pid == "default" or not re.fullmatch(r"acct_[a-z0-9_]{1,32}", pid):
+        return os.path.expanduser("~")
+    pdir = os.path.join(AGY_PROFILES_ROOT, pid)
+    os.makedirs(os.path.join(pdir, ".gemini"), mode=0o700, exist_ok=True)
+    os.makedirs(os.path.join(pdir, ".config"), mode=0o700, exist_ok=True)
+    os.makedirs(os.path.join(pdir, ".local", "share"), mode=0o700, exist_ok=True)
+    return pdir
+
+
+def _agy_profile_env(profile_id="default", **extra):
+    pid = str(profile_id or "default").strip()
+    env = _clean_subproc_env(BROWSER="/usr/bin/true", NO_COLOR="1", **extra)
+    if pid != "default" and re.fullmatch(r"acct_[a-z0-9_]{1,32}", pid):
+        phome = _agy_profile_home(pid)
+        env["HOME"] = phome
+        env["XDG_CONFIG_HOME"] = os.path.join(phome, ".config")
+        env["XDG_DATA_HOME"] = os.path.join(phome, ".local", "share")
+    return env
+
+
+def _parse_iso_utc_epoch(iso_str):
+    s = str(iso_str or "").strip()
+    if not s:
+        return 0.0
+    try:
+        if s.endswith("Z"):
+            s = s[:-1] + "+00:00"
+        return datetime.fromisoformat(s).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _parse_agy_usage_output(raw_txt):
+    """Parse TSV output of `agy usage`:
+    Gemini Models\tWeekly Limit Remaining\t48%\t2026-12-20T01:42:51Z
+    Gemini Models\tFive Hour Limit Remaining\t0%\t2026-12-13T16:26:54Z"""
+    out = {}
+    for line in str(raw_txt or "").splitlines():
+        parts = [p.strip() for p in line.split("\t")]
+        if len(parts) < 3:
+            continue
+        fam, win, pct_raw = parts[0].lower(), parts[1].lower(), parts[2]
+        rst = parts[3] if len(parts) > 3 else ""
+        m_pct = re.search(r"(\d+)\s*%", pct_raw)
+        if not m_pct:
+            continue
+        pct = int(m_pct.group(1))
+        prefix = "gemini" if "gemini" in fam else ("claude" if ("claude" in fam or "gpt" in fam) else "")
+        if not prefix:
+            continue
+        slot = "5h" if ("five hour" in win or "5 hour" in win or "5h" in win) else ("Week" if "week" in win else "")
+        if not slot:
+            continue
+        out[f"{prefix}{slot}Pct"] = pct
+        out[f"{prefix}{slot}Reset"] = rst
+    return out
+
+
+def _sync_profile_quota_from_usage(profile_id, usage):
+    if not isinstance(usage, dict) or not usage:
+        return
+    now = time.time()
+    qslot = _AGY_PROFILE_QUOTA.setdefault(profile_id, {"gemini": 0.0, "claude": 0.0})
+    for bucket in ("gemini", "claude"):
+        p5 = usage.get(f"{bucket}5hPct")
+        pw = usage.get(f"{bucket}WeekPct")
+        if p5 == 0:
+            ep = _parse_iso_utc_epoch(usage.get(f"{bucket}5hReset"))
+            qslot[bucket] = max(qslot[bucket], ep if ep > now else (now + 900))
+        elif pw == 0:
+            ep = _parse_iso_utc_epoch(usage.get(f"{bucket}WeekReset"))
+            qslot[bucket] = max(qslot[bucket], ep if ep > now else (now + 1800))
+        elif (p5 is not None and p5 > 0) and (pw is None or pw > 0):
+            if qslot[bucket] > now:
+                qslot[bucket] = 0.0
+    _refresh_global_agy_quota_mirror()
+
+
+def _probe_agy_profile(profile_id="default", agy_path="", force=False, with_usage=False):
     agy_path = agy_path or _resolve_agy_bin()
     if not agy_path or not os.path.exists(agy_path):
-        return False
+        return {"id": profile_id, "ok": False, "email": None, "auth_method": None, "usage": {}}
     now = time.time()
-    if not force and now - _AGY_LOGIN_STATUS_CACHE["ts"] < 45:
-        return bool(_AGY_LOGIN_STATUS_CACHE["ok"])
-    email = None
-    auth_method = None
+    cached = _AGY_PROFILES_STATUS_CACHE.get(profile_id)
+    if (
+        not force
+        and cached
+        and (now - float(cached.get("ts") or 0) < 45)
+        and (not with_usage or (now - float(cached.get("usage_ts") or 0) < 90))
+    ):
+        return dict(cached)
+    email, auth_method, ok = None, None, False
+    env = _agy_profile_env(profile_id)
     try:
-        r = subprocess.run([agy_path, "login", "--status"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=6)
+        r = subprocess.run([agy_path, "login", "--status"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=6, env=env)
         ok = (r.returncode == 0)
         if ok:
             txt = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
@@ -1836,8 +1964,95 @@ def _check_agy_logged_in(agy_path="", force=False):
                 auth_method = (m.group(2) or "Google OAuth").strip()
     except Exception:
         ok = False
-    _AGY_LOGIN_STATUS_CACHE.update({"ts": now, "ok": ok, "email": email, "auth_method": auth_method})
-    return ok
+    usage = dict((cached or {}).get("usage") or {})
+    usage_ts = float((cached or {}).get("usage_ts") or 0)
+    if ok and (with_usage or (force and with_usage) or (now - usage_ts >= 180)):
+        try:
+            ru = subprocess.run([agy_path, "usage"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=7, env=env)
+            if ru.returncode == 0 and (ru.stdout or "").strip():
+                parsed_u = _parse_agy_usage_output(ru.stdout)
+                if parsed_u:
+                    usage = parsed_u
+                    usage_ts = now
+                    _sync_profile_quota_from_usage(profile_id, usage)
+        except Exception:
+            pass
+    elif not ok:
+        usage = {}
+    entry = {"id": profile_id, "ts": now, "usage_ts": usage_ts, "ok": ok, "email": email, "auth_method": auth_method, "usage": usage}
+    _AGY_PROFILES_STATUS_CACHE[profile_id] = entry
+    return dict(entry)
+
+
+def list_agy_accounts_status(force=False, with_usage=True):
+    agy_path = _resolve_agy_bin()
+    reg = load_agy_accounts_registry()
+    active_id = reg["activeProfileId"]
+    accounts = []
+    any_ok = False
+    now = time.time()
+    for idx, p in enumerate(reg["profiles"], start=1):
+        pid = p["id"]
+        st = _probe_agy_profile(pid, agy_path=agy_path, force=force, with_usage=with_usage)
+        if st.get("ok"):
+            any_ok = True
+        qslot = _AGY_PROFILE_QUOTA.get(pid) or {"gemini": 0.0, "claude": 0.0}
+        accounts.append({
+            "id": pid,
+            "label": p.get("label") or f"Akun {idx}",
+            "isPrimary": (pid == active_id),
+            "signedIn": bool(st.get("ok")),
+            "email": st.get("email"),
+            "authMethod": st.get("auth_method"),
+            "usage": st.get("usage") or {},
+            "geminiWaitSec": int(max(0.0, qslot.get("gemini", 0.0) - now)),
+            "claudeWaitSec": int(max(0.0, qslot.get("claude", 0.0) - now)),
+        })
+    # Auto-promote a signed-in profile if current active_id is signed out while another account is signed in
+    prim = next((a for a in accounts if a["id"] == active_id), None)
+    if any_ok and (not prim or not prim["signedIn"]):
+        first_ok = next((a for a in accounts if a["signedIn"]), None)
+        if first_ok:
+            active_id = first_ok["id"]
+            reg["activeProfileId"] = active_id
+            save_agy_accounts_registry(reg)
+            for a in accounts:
+                a["isPrimary"] = (a["id"] == active_id)
+    AGY_AUTH_SESSION["verified"] = any_ok
+    act_acct = next((a for a in accounts if a["id"] == active_id and a["signedIn"]), None) or next((a for a in accounts if a["signedIn"]), None)
+    _AGY_LOGIN_STATUS_CACHE.update({
+        "ts": now,
+        "ok": any_ok,
+        "email": act_acct.get("email") if act_acct else None,
+        "auth_method": act_acct.get("authMethod") if act_acct else None,
+    })
+    return {
+        "ok": True,
+        "cliReady": bool(agy_path and os.path.isfile(agy_path)),
+        "connected": any_ok,
+        "activeProfileId": active_id,
+        "activeEmail": act_acct.get("email") if act_acct else None,
+        "signedInCount": sum(1 for a in accounts if a["signedIn"]),
+        "accounts": accounts,
+    }
+
+
+def _check_agy_logged_in(agy_path="", force=False):
+    agy_path = agy_path or _resolve_agy_bin()
+    if not agy_path or not os.path.exists(agy_path):
+        return False
+    now = time.time()
+    if not force and now - _AGY_LOGIN_STATUS_CACHE["ts"] < 45:
+        return bool(_AGY_LOGIN_STATUS_CACHE["ok"])
+    reg = load_agy_accounts_registry()
+    ordered_ids = [reg["activeProfileId"]] + [p["id"] for p in reg["profiles"] if p["id"] != reg["activeProfileId"]]
+    for pid in ordered_ids:
+        st = _probe_agy_profile(pid, agy_path=agy_path, force=force, with_usage=False)
+        if st.get("ok"):
+            _AGY_LOGIN_STATUS_CACHE.update({"ts": now, "ok": True, "email": st.get("email"), "auth_method": st.get("auth_method")})
+            return True
+    _AGY_LOGIN_STATUS_CACHE.update({"ts": now, "ok": False, "email": None, "auth_method": None})
+    return False
 
 
 def _close_agy_auth_session():
@@ -1874,7 +2089,52 @@ def _resolve_agy_bin():
     return AGY_BIN if (AGY_BIN and os.path.isfile(AGY_BIN)) else ""
 
 
-def start_agy_oauth_session():
+def switch_agy_active_profile(profile_id):
+    pid = str(profile_id or "").strip()
+    reg = load_agy_accounts_registry()
+    if pid not in {p["id"] for p in reg["profiles"]}:
+        return {"ok": False, "error": f"Profil '{pid}' tidak ditemukan."}
+    reg["activeProfileId"] = pid
+    save_agy_accounts_registry(reg)
+    st = list_agy_accounts_status(force=True, with_usage=True)
+    return {"ok": True, "message": f"Akun utama Antigravity CLI diubah ke {st.get('activeEmail') or pid}.", **st}
+
+
+def logout_agy_profile(profile_id="default", remove_slot=False):
+    pid = str(profile_id or "default").strip()
+    reg = load_agy_accounts_registry()
+    known = {p["id"] for p in reg["profiles"]}
+    if pid not in known:
+        return {"ok": False, "error": f"Profil '{pid}' tidak ditemukan."}
+    if AGY_AUTH_SESSION.get("profile_id") == pid:
+        _close_agy_auth_session()
+    agy_path = _resolve_agy_bin()
+    if agy_path and os.path.exists(agy_path):
+        try:
+            subprocess.run([agy_path, "logout"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10, env=_agy_profile_env(pid))
+        except Exception:
+            pass
+    _AGY_PROFILES_STATUS_CACHE.pop(pid, None)
+    _AGY_PROFILE_QUOTA.pop(pid, None)
+    # Drop cached CLI conversation IDs bound to this profile
+    for sk in [k for k in list(_AGY_CLI_SESSIONS.keys()) if k.startswith(f"{pid}:")]:
+        _AGY_CLI_SESSIONS.pop(sk, None)
+    if pid != "default" and remove_slot:
+        reg["profiles"] = [p for p in reg["profiles"] if p["id"] != pid]
+        if reg["activeProfileId"] == pid:
+            reg["activeProfileId"] = reg["profiles"][0]["id"] if reg["profiles"] else "default"
+        save_agy_accounts_registry(reg)
+        pdir = os.path.join(AGY_PROFILES_ROOT, pid)
+        if os.path.isdir(pdir) and os.path.commonpath([os.path.realpath(AGY_PROFILES_ROOT), os.path.realpath(pdir)]) == os.path.realpath(AGY_PROFILES_ROOT):
+            shutil.rmtree(pdir, ignore_errors=True)
+    st = list_agy_accounts_status(force=True, with_usage=True)
+    cfg_s = load_saved_config()
+    cfg_s["agy_verified"] = bool(st.get("connected"))
+    save_config(cfg_s)
+    return {"ok": True, "message": "Akun Antigravity CLI berhasil logout.", **st}
+
+
+def start_agy_oauth_session(profile_id="", new_account=False, force_relogin=False):
     # Terminate any previous waiting process so there is never more than 1
     _close_agy_auth_session()
 
@@ -1882,7 +2142,36 @@ def start_agy_oauth_session():
     if not agy_path or not os.path.exists(agy_path):
         return {"ok": False, "not_installed": True, "error": "Binary Antigravity CLI (agy) belum terinstal di server ini."}
 
-    if _check_agy_logged_in(agy_path, force=True):
+    reg = load_agy_accounts_registry()
+    if new_account:
+        # Reuse an empty unsigned slot if one already exists, otherwise allocate a new isolated profile slot
+        unsigned_slot = None
+        for p in reg["profiles"]:
+            st_p = _probe_agy_profile(p["id"], agy_path=agy_path, force=True, with_usage=False)
+            if not st_p.get("ok"):
+                unsigned_slot = p["id"]
+                break
+        if unsigned_slot:
+            target_pid = unsigned_slot
+        else:
+            n_idx = len(reg["profiles"]) + 1
+            target_pid = f"acct_{int(time.time()) % 1000000}_{n_idx}"
+            reg["profiles"].append({"id": target_pid, "label": f"Akun {n_idx}"})
+            save_agy_accounts_registry(reg)
+    else:
+        target_pid = str(profile_id or reg["activeProfileId"] or "default").strip()
+        if target_pid not in {p["id"] for p in reg["profiles"]}:
+            target_pid = "default"
+
+    if force_relogin:
+        try:
+            subprocess.run([agy_path, "logout"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=8, env=_agy_profile_env(target_pid))
+        except Exception:
+            pass
+        _AGY_PROFILES_STATUS_CACHE.pop(target_pid, None)
+
+    st_cur = _probe_agy_profile(target_pid, agy_path=agy_path, force=True, with_usage=False)
+    if st_cur.get("ok") and not force_relogin and not new_account:
         AGY_AUTH_SESSION["verified"] = True
         AGY_AUTH_SESSION["status"] = "Terhubung & Terverifikasi (Antigravity Live CLI)"
         cfg_s = load_saved_config()
@@ -1892,13 +2181,13 @@ def start_agy_oauth_session():
             "ok": True,
             "needs_code": False,
             "verified": True,
-            "message": "Akun Antigravity CLI sudah terhubung dan siap digunakan!"
+            "profileId": target_pid,
+            "message": f"Slot ini sudah terhubung sebagai {st_cur.get('email') or target_pid}. Klik '+ Tambah Akun Baru' untuk menambah akun ke-2, atau 'Ganti Login' untuk ganti email.",
+            **list_agy_accounts_status(force=False, with_usage=True),
         }
 
-    env = os.environ.copy()
-    # Prevent agy from automatically launching browser tabs on its own; let the Web UI open 1 tab cleanly
-    env["BROWSER"] = "/usr/bin/true"
-    env["NO_COLOR"] = "1"
+    env = _agy_profile_env(target_pid)
+    AGY_AUTH_SESSION["profile_id"] = target_pid
 
     master_fd = None
     if hasattr(os, "openpty"):
@@ -1970,7 +2259,8 @@ def start_agy_oauth_session():
             break
 
     cleaned = _ANSI_RE.sub("", collected)
-    if _check_agy_logged_in(agy_path, force=True):
+    st_after = _probe_agy_profile(target_pid, agy_path=agy_path, force=True, with_usage=True)
+    if st_after.get("ok"):
         _close_agy_auth_session()
         AGY_AUTH_SESSION["verified"] = True
         AGY_AUTH_SESSION["status"] = "Terhubung & Terverifikasi (Antigravity Live CLI)"
@@ -1981,7 +2271,9 @@ def start_agy_oauth_session():
             "ok": True,
             "needs_code": False,
             "verified": True,
-            "message": "Akun Antigravity CLI sudah terhubung dan siap digunakan!"
+            "profileId": target_pid,
+            "message": "Akun Antigravity CLI sudah terhubung dan siap digunakan!",
+            **list_agy_accounts_status(force=False, with_usage=True),
         }
 
     m = re.search(r"(https://accounts\.google\.com/o/oauth2/auth\S+)", cleaned)
@@ -2038,9 +2330,15 @@ def submit_agy_oauth_code(raw_input):
             out_b, _ = proc.communicate(timeout=25)
             out = _ANSI_RE.sub("", (out_b or b"").decode("utf-8", errors="ignore"))
 
-        logged_ok = _check_agy_logged_in(force=True)
+        target_pid = AGY_AUTH_SESSION.get("profile_id") or "default"
+        st_done = _probe_agy_profile(target_pid, force=True, with_usage=True)
+        logged_ok = bool(st_done.get("ok"))
         _close_agy_auth_session()
         if logged_ok or proc.returncode == 0:
+            reg = load_agy_accounts_registry()
+            if target_pid in {p["id"] for p in reg["profiles"]}:
+                reg["activeProfileId"] = target_pid
+                save_agy_accounts_registry(reg)
             AGY_AUTH_SESSION["verified"] = True
             AGY_AUTH_SESSION["status"] = "Terhubung & Terverifikasi (Antigravity Live CLI)"
             cfg_s = load_saved_config()
@@ -2050,10 +2348,14 @@ def submit_agy_oauth_code(raw_input):
                 discover_antigravity_cli_models(force=True)
             except Exception:
                 pass
+            accts_payload = list_agy_accounts_status(force=True, with_usage=True)
+            em_lbl = st_done.get("email") or accts_payload.get("activeEmail") or target_pid
             return {
                 "ok": True,
                 "verified": True,
-                "message": "Berhasil! Akun Google Antigravity CLI kini aktif permanen di server."
+                "profileId": target_pid,
+                "message": f"Berhasil! Akun Google {em_lbl} kini aktif & siap rotasi otomatis.",
+                **accts_payload,
             }
         return {
             "ok": False,
@@ -2131,106 +2433,113 @@ def call_verified_agy_cli(model_display_or_id, system_prompt, history_messages, 
     last_cli_err = "tidak ada model yang dicoba"
 
     for idx_try, try_model in enumerate(fallback_chain):
-        _qwait = _agy_quota_wait(try_model)
-        if _qwait > 0:
-            last_cli_err = f"kuota CLI {_agy_quota_bucket(try_model)} habis, pulih sekitar {_fmt_wait(_qwait)}"
+        cand_profiles = _ordered_agy_profiles_for_model(try_model)
+        if not cand_profiles:
+            _qwait = _agy_quota_wait(try_model)
+            last_cli_err = (f"semua akun CLI {_agy_quota_bucket(try_model)} habis kuota, pulih sekitar {_fmt_wait(_qwait)}"
+                            if _qwait > 0 else "belum ada akun Antigravity CLI yang login")
             continue
-        existing_sess = _AGY_CLI_SESSIONS.get(session_key) if can_reuse else None
-        use_conv_id = ""
-        if (
-            existing_sess
-            and existing_sess.get("model") == try_model
-            and (now_ts - float(existing_sess.get("ts") or 0)) < 1800
-            and int(existing_sess.get("turns") or 0) < 10
-        ):
-            use_conv_id = existing_sess.get("id") or ""
-
         is_heavy = any(k in try_model for k in ("xhigh", "high", "opus"))
         step_timeout = 125 if (idx_try == 0 and is_heavy) else (95 if idx_try == 0 else 65)
 
-        attempts = [use_conv_id, ""] if use_conv_id else [""]
-        last_cli_err = ""
-        for conv_id in attempts:
-            prompt_payload = _build_delta_prompt() if conv_id else _build_full_prompt()
-            cmd = [
-                AGY_BIN,
-                f"--model={try_model}",
-                "--disable-slash-commands",
-                "--output-format=json",
-                f"--print-timeout={max(35, step_timeout - 5)}s",
-            ]
-            if conv_id:
-                cmd.append(f"--conversation={conv_id}")
-            cmd.append(f"-p={prompt_payload}")
-            try:
-                # Throttle concurrent agy CLI spawns (max 3 simultaneously) to prevent rate-limit / timeout storms
-                with _AGY_CLI_SEMAPHORE:
-                    proc = subprocess.run(
-                        cmd,
-                        stdin=subprocess.DEVNULL,
-                        capture_output=True,
-                        text=True,
-                        timeout=step_timeout,
-                        cwd=safe_cwd,
-                        env=env
-                    )
-                out = (proc.stdout or "").strip()
-                err = (proc.stderr or "").strip()
-                last_cli_err = f"exit {proc.returncode}: " + ((err or out)[-240:] or "tanpa output")
-                if _note_agy_quota(try_model, f"{err} {out}"):
-                    break
-                if "Authentication required" in out or "Authentication required" in err:
-                    AGY_AUTH_SESSION["verified"] = False
-                    raise RuntimeError("Sesi Antigravity CLI perlu login ulang di ⚙️ Pengaturan AI & Model.")
-                if proc.returncode == 0 and out:
-                    parsed_resp = None
-                    try:
-                        # Handle occasional prefix lines before JSON object
-                        j_start = out.rfind("\n{")
-                        j_str = out[j_start + 1:] if j_start >= 0 else out
-                        parsed_resp = json.loads(j_str)
-                    except Exception:
-                        parsed_resp = None
-                    if isinstance(parsed_resp, dict) and parsed_resp.get("response") is not None:
-                        reply_txt = str(parsed_resp.get("response") or "").strip()
-                        new_cid = str(parsed_resp.get("conversation_id") or "").strip()
-                        usage = parsed_resp.get("usage") if isinstance(parsed_resp.get("usage"), dict) else {}
-                        if can_reuse and new_cid:
-                            prev_turns = int(existing_sess.get("turns") or 0) if (existing_sess and conv_id) else 0
-                            _AGY_CLI_SESSIONS[session_key] = {
-                                "id": new_cid,
-                                "model": try_model,
-                                "ts": time.time(),
-                                "turns": prev_turns + 1,
-                            }
-                            _save_persisted_cli_sessions()
-                        record_token_usage(
-                            model_display_or_id or try_model,
-                            f"Antigravity CLI ({try_model})",
-                            input_tokens=usage.get("input_tokens") or 0,
-                            cached_tokens=usage.get("cache_read_tokens") or 0,
-                            output_tokens=usage.get("output_tokens") or 0,
-                            thinking_tokens=usage.get("thinking_tokens") or 0,
-                            cli_reused=bool(conv_id),
-                            room=room,
-                            agent_name=agent_name,
+        for pid in cand_profiles:
+            if _agy_profile_quota_wait(pid, try_model) > 0:
+                continue
+            p_env = _agy_profile_env(pid)
+            p_sess_key = f"{pid}:{session_key}" if session_key else ""
+            existing_sess = _AGY_CLI_SESSIONS.get(p_sess_key) if (can_reuse and p_sess_key) else None
+            use_conv_id = ""
+            if (
+                existing_sess
+                and existing_sess.get("model") == try_model
+                and (now_ts - float(existing_sess.get("ts") or 0)) < 1800
+                and int(existing_sess.get("turns") or 0) < 10
+            ):
+                use_conv_id = existing_sess.get("id") or ""
+
+            attempts = [use_conv_id, ""] if use_conv_id else [""]
+            quota_hit_on_pid = False
+            for conv_id in attempts:
+                prompt_payload = _build_delta_prompt() if conv_id else _build_full_prompt()
+                cmd = [
+                    AGY_BIN,
+                    f"--model={try_model}",
+                    "--disable-slash-commands",
+                    "--output-format=json",
+                    f"--print-timeout={max(35, step_timeout - 5)}s",
+                ]
+                if conv_id:
+                    cmd.append(f"--conversation={conv_id}")
+                cmd.append(f"-p={prompt_payload}")
+                try:
+                    with _AGY_CLI_SEMAPHORE:
+                        proc = subprocess.run(
+                            cmd,
+                            stdin=subprocess.DEVNULL,
+                            capture_output=True,
+                            text=True,
+                            timeout=step_timeout,
+                            cwd=safe_cwd,
+                            env=p_env
                         )
-                        if reply_txt:
+                    out = (proc.stdout or "").strip()
+                    err = (proc.stderr or "").strip()
+                    last_cli_err = f"[{pid}] exit {proc.returncode}: " + ((err or out)[-240:] or "tanpa output")
+                    if _note_agy_quota(try_model, f"{err} {out}", profile_id=pid):
+                        quota_hit_on_pid = True
+                        print(f"[agy-multi] Kuota profil '{pid}' habis untuk {try_model}; mencoba akun berikutnya bila ada.", flush=True)
+                        break
+                    if "Authentication required" in out or "Authentication required" in err:
+                        _AGY_PROFILES_STATUS_CACHE.pop(pid, None)
+                        break
+                    if proc.returncode == 0 and out:
+                        parsed_resp = None
+                        try:
+                            j_start = out.rfind("\n{")
+                            j_str = out[j_start + 1:] if j_start >= 0 else out
+                            parsed_resp = json.loads(j_str)
+                        except Exception:
+                            parsed_resp = None
+                        if isinstance(parsed_resp, dict) and parsed_resp.get("response") is not None:
+                            reply_txt = str(parsed_resp.get("response") or "").strip()
+                            new_cid = str(parsed_resp.get("conversation_id") or "").strip()
+                            usage = parsed_resp.get("usage") if isinstance(parsed_resp.get("usage"), dict) else {}
+                            if can_reuse and p_sess_key and new_cid:
+                                prev_turns = int(existing_sess.get("turns") or 0) if (existing_sess and conv_id) else 0
+                                _AGY_CLI_SESSIONS[p_sess_key] = {
+                                    "id": new_cid,
+                                    "model": try_model,
+                                    "ts": time.time(),
+                                    "turns": prev_turns + 1,
+                                }
+                                _save_persisted_cli_sessions()
+                            record_token_usage(
+                                model_display_or_id or try_model,
+                                f"Antigravity CLI ({try_model})",
+                                input_tokens=usage.get("input_tokens") or 0,
+                                cached_tokens=usage.get("cache_read_tokens") or 0,
+                                output_tokens=usage.get("output_tokens") or 0,
+                                thinking_tokens=usage.get("thinking_tokens") or 0,
+                                cli_reused=bool(conv_id),
+                                room=room,
+                                agent_name=agent_name,
+                            )
+                            if reply_txt:
+                                AGY_AUTH_SESSION["verified"] = True
+                                return reply_txt, try_model
+                        elif out and not out.startswith("{"):
                             AGY_AUTH_SESSION["verified"] = True
-                            return reply_txt, try_model
-                    elif out and not out.startswith("{"):
-                        AGY_AUTH_SESSION["verified"] = True
-                        return out, try_model
-                # If reused session failed, clear it and immediately try fresh in inner loop
-                if conv_id and session_key in _AGY_CLI_SESSIONS:
-                    _AGY_CLI_SESSIONS.pop(session_key, None)
-            except subprocess.TimeoutExpired:
-                if conv_id and session_key in _AGY_CLI_SESSIONS:
-                    _AGY_CLI_SESSIONS.pop(session_key, None)
-                    continue
-                if idx_try + 1 < len(fallback_chain):
+                            return out, try_model
+                    if conv_id and p_sess_key in _AGY_CLI_SESSIONS:
+                        _AGY_CLI_SESSIONS.pop(p_sess_key, None)
+                except subprocess.TimeoutExpired:
+                    if conv_id and p_sess_key in _AGY_CLI_SESSIONS:
+                        _AGY_CLI_SESSIONS.pop(p_sess_key, None)
+                        continue
+                    last_cli_err = f"Timeout ({try_model} pada profil {pid})"
                     break
-                raise RuntimeError(f"Timeout: Model Antigravity ({try_model}) terlalu lama merespons. Coba ganti ke Gemini 3.8 Flash (High) atau koneksi API Router.")
+            if quota_hit_on_pid:
+                continue
 
     raise RuntimeError(f"Antigravity CLI ({agy_model}) gagal merespons ({last_cli_err}).")
 
@@ -5716,6 +6025,9 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
         "tim terkait berdiskusi, Raka memutuskan, hasilnya jadi tugas. Jangan memanggil rapat untuk hal yang cukup ditanyakan ke satu rekan. "
         "Pakai hanya bila benar-benar membantu hasil kerja (maks. 2 pertanyaan, 1 usulan, 1 rapat per giliran); diskusi tampil di ruang obrolan departemen dan Ruang Rapat."
     )
+    room_key = {"DEPT1_SOCIAL": "SOCIAL", "DEPT2_THEMES": "THEMES", "DEPT3_GROWTH": "GROWTH", "DEPT4_OPS": "ADMIN", "DEPT5_ENG": "ENGINEERING", "DEPT6_FIN": "FINANCE"}.get(
+        str(room or "").strip().upper(), str(room or "").strip().upper()
+    )
     _caller_m = _team_member(agent_id) if agent_id is not None else None
     if (_caller_m and _caller_m.get("lead")) or (agent_id is None and room_key in ("SOCIAL", "THEMES", "GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "TOWNHALL")):
         lines.append(
@@ -5728,10 +6040,6 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
             '"role":"Peran baru (opsional)","job":"Deskripsi jobdesk baru","output":"Hasil baru yang ditagih","kw":["kata","kunci"],"weeklyTarget":10}]]\n'
             '3. Lepas staf tambahan (khusus ID >= 101): [[TOOL_CALL:{"source":"team","action":"dismiss","name":"NamaStafTambahan","reason":"Alasan pemberhentian"}]]'
         )
-
-    room_key = {"DEPT1_SOCIAL": "SOCIAL", "DEPT2_THEMES": "THEMES", "DEPT3_GROWTH": "GROWTH", "DEPT4_OPS": "ADMIN", "DEPT5_ENG": "ENGINEERING", "DEPT6_FIN": "FINANCE"}.get(
-        str(room or "").strip().upper(), str(room or "").strip().upper()
-    )
     # Aturan produksi (format hasil, gaya visual, brief tema) hanya untuk giliran kerja; sapaan/status cukup tanpa itu.
     work_turn = bool(force_skills) or is_work_turn(user_prompt)
     if not work_turn and room_key in ("SOCIAL", "GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "THEMES"):
@@ -5823,9 +6131,13 @@ def get_mcp_status():
 def get_antigravity_and_claude_status(force_claude=False, force_agy=False):
     agy_path = _resolve_agy_bin()
     agy_bin = bool(agy_path and os.path.exists(agy_path))
-    agy_logged_in = _check_agy_logged_in(agy_path, force=force_agy) if agy_bin else False
+    multi = list_agy_accounts_status(force=force_agy, with_usage=force_agy) if agy_bin else {"connected": False, "accounts": [], "activeProfileId": "default", "activeEmail": None, "signedInCount": 0}
+    agy_logged_in = bool(multi.get("connected"))
     AGY_AUTH_SESSION["verified"] = agy_logged_in
     agy_acct = detect_antigravity_account()
+    act_email = multi.get("activeEmail") or agy_acct.get("email")
+    act_row = next((a for a in (multi.get("accounts") or []) if a.get("isPrimary") and a.get("signedIn")), None)
+    act_method = (act_row.get("authMethod") if act_row else None) or agy_acct.get("auth_method")
     claude_info = detect_claude_local_session(force=force_claude)
     agy_models, agy_models_source = discover_antigravity_cli_models(force=force_agy)
     return {
@@ -5833,8 +6145,11 @@ def get_antigravity_and_claude_status(force_claude=False, force_agy=False):
             "connected": bool(agy_bin and agy_logged_in),
             "cli_ready": agy_bin,
             "path": agy_path or AGY_BIN,
-            "account_email": agy_acct.get("email"),
-            "auth_method": agy_acct.get("auth_method"),
+            "account_email": act_email,
+            "auth_method": act_method,
+            "active_profile_id": multi.get("activeProfileId", "default"),
+            "signed_in_count": multi.get("signedInCount", 0),
+            "accounts": multi.get("accounts") or [],
             "models_source": agy_models_source,
             "models": agy_models,
         },
@@ -9232,6 +9547,11 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             self._send_json(200, {"ok": True, "housekeeping": get_housekeeping_status()})
             return
 
+        if self.path.startswith("/api/agy-auth/accounts"):
+            force_q = "refresh=1" in self.path
+            self._send_json(200, list_agy_accounts_status(force=force_q, with_usage=True))
+            return
+
         if self.path.startswith("/api/cli/status"):
             self._send_json(200, {"ok": True, "cli": get_cli_environment_status(), "claude": detect_claude_local_session(force=False)})
             return
@@ -10138,13 +10458,30 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
 
         if self.path.startswith("/api/agy-auth/start"):
-            res = start_agy_oauth_session()
+            res = start_agy_oauth_session(
+                profile_id=(body.get("profileId") or "").strip(),
+                new_account=bool(body.get("newAccount")),
+                force_relogin=bool(body.get("forceRelogin")),
+            )
             self._send_json(200, res)
             return
 
         if self.path.startswith("/api/agy-auth/submit"):
             code = body.get("code", "")
             res = submit_agy_oauth_code(code)
+            self._send_json(200, res)
+            return
+
+        if self.path.startswith("/api/agy-auth/switch"):
+            res = switch_agy_active_profile((body.get("profileId") or "").strip())
+            self._send_json(200, res)
+            return
+
+        if self.path.startswith("/api/agy-auth/logout"):
+            res = logout_agy_profile(
+                profile_id=(body.get("profileId") or "default").strip(),
+                remove_slot=bool(body.get("removeSlot", True)),
+            )
             self._send_json(200, res)
             return
 
@@ -10922,22 +11259,24 @@ def _sandbox_secret_paths():
     return sorted({os.path.realpath(p) for p in paths if p and os.path.exists(p)})
 
 
-def _sandboxed(cmd, workdir):
+def _sandboxed(cmd, workdir, profile_home=""):
     """Membungkus perintah agar hanya workdir (+ state agy) yang bisa ditulis dan folder rahasia tidak bisa dibaca.
     Tanpa alat sandbox OS, Atelier menolak jalan; tidak ada mode tanpa pagar."""
     work = os.path.realpath(workdir)
-    home = os.path.realpath(os.path.expanduser("~"))
+    home = os.path.realpath(profile_home or os.path.expanduser("~"))
     gemini = os.path.join(home, ".gemini")
+    os.makedirs(gemini, exist_ok=True)
     tmp = os.path.realpath(tempfile.gettempdir())
-    secrets_ = _sandbox_secret_paths()
+    secrets_ = [p for p in _sandbox_secret_paths() if os.path.commonpath([p, gemini]) != p or p == os.path.realpath(DATA_DIR)]
+    # Bila profil tambahan berada di bawah DATA_DIR/config/agy_profiles, tetap tutup DATA_DIR tetapi bind kembali folder profil itu saja
     if sys.platform == "darwin" and shutil.which("sandbox-exec"):
         q = lambda p: '"' + p.replace("\\", "\\\\").replace('"', '\\"') + '"'
         profile = "\n".join([
             "(version 1)", "(allow default)",
-            "(deny file-write* (subpath " + q(home) + ") (subpath \"/private\") (subpath \"/Library\") (subpath \"/Applications\") (subpath \"/usr\") (subpath \"/opt\"))",
+            "(deny file-write* (subpath " + q(os.path.realpath(os.path.expanduser("~"))) + ") (subpath \"/private\") (subpath \"/Library\") (subpath \"/Applications\") (subpath \"/usr\") (subpath \"/opt\"))",
             "(allow file-write* (subpath " + q(gemini) + ") (subpath " + q(tmp) + ") (subpath \"/private/var/folders\") (literal \"/dev/null\") (literal \"/dev/tty\"))",
-            "(deny file-read* " + " ".join(f"(subpath {q(p)})" for p in secrets_) + ")" if secrets_ else "",
-            "(allow file-read* file-write* (subpath " + q(work) + "))",
+            "(deny file-read* " + " ".join(f"(subpath {q(p)})" for p in _sandbox_secret_paths()) + ")" if _sandbox_secret_paths() else "",
+            "(allow file-read* file-write* (subpath " + q(home) + ") (subpath " + q(work) + "))" if profile_home and home != os.path.realpath(os.path.expanduser("~")) else "(allow file-read* file-write* (subpath " + q(work) + "))",
         ])
         prof_path = os.path.join(work, ".sandbox.sb")
         with open(prof_path, "w", encoding="utf-8") as f:
@@ -10945,15 +11284,17 @@ def _sandboxed(cmd, workdir):
         return ["sandbox-exec", "-f", prof_path, *cmd]
     if sys.platform.startswith("linux") and shutil.which("bwrap"):
         args = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
-        for p in secrets_:
+        for p in _sandbox_secret_paths():
             args += (["--tmpfs", p] if os.path.isdir(p) else ["--ro-bind", "/dev/null", p])
+        if home != os.path.realpath(os.path.expanduser("~")):
+            args += ["--bind", home, home]
         args += ["--bind", gemini, gemini, "--bind", work, work, "--chdir", work, "--die-with-parent"]
         return args + list(cmd)
     raise RuntimeError("Alat sandbox OS tidak tersedia (macOS: sandbox-exec, Linux: bubblewrap/bwrap). Pasang lewat tools/setup.sh.")
 
 
 # Kuota CLI Antigravity habis: "Individual quota reached ... Resets in 86h17m55s" (Gemini) / "Third-party quota reached" (Claude).
-# Dua ember terpisah. Selama habis, CLI tidak dipanggil: panggilan langsung gagal cepat dan fallback (mis. ams-hermes) langsung dipakai.
+# Dicatat per profil akun agar bila Akun 1 habis, HQ otomatis berputar ke Akun 2 yang kuotanya masih ada.
 _AGY_QUOTA_UNTIL = {"gemini": 0.0, "claude": 0.0}
 _AGY_QUOTA_RESET_RE = re.compile(r"Resets? in\s+(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:(\d+)s)?", re.I)
 
@@ -10962,20 +11303,75 @@ def _agy_quota_bucket(model):
     return "claude" if str(model or "").lower().startswith("claude") else "gemini"
 
 
-def _note_agy_quota(model, text):
+def _refresh_global_agy_quota_mirror():
+    reg = load_agy_accounts_registry()
+    pids = [p["id"] for p in reg["profiles"]]
+    for b in ("gemini", "claude"):
+        waits = [(_AGY_PROFILE_QUOTA.get(pid) or {}).get(b, 0.0) for pid in pids if (_AGY_PROFILES_STATUS_CACHE.get(pid) or {}).get("ok")]
+        _AGY_QUOTA_UNTIL[b] = min(waits) if waits else (_AGY_PROFILE_QUOTA.get("default") or {}).get(b, 0.0)
+
+
+def _note_agy_quota(model, text, profile_id="default"):
     low = str(text or "").lower()
     if "quota reached" not in low:
         return False
     bucket = "claude" if "third-party" in low else _agy_quota_bucket(model)
     m = _AGY_QUOTA_RESET_RE.search(str(text))
     secs = (int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + int(m.group(3) or 0)) if m else 0
-    _AGY_QUOTA_UNTIL[bucket] = time.time() + min(max(secs, 900), 7 * 86400)
+    until_ts = time.time() + min(max(secs, 900), 7 * 86400)
+    pid = str(profile_id or "default").strip()
+    if pid == "default" and len(load_agy_accounts_registry()["profiles"]) == 1:
+        for ob in ("gemini", "claude"):
+            if _AGY_QUOTA_UNTIL.get(ob, 0.0) == 0.0:
+                _AGY_PROFILE_QUOTA.setdefault("default", {"gemini": 0.0, "claude": 0.0})[ob] = 0.0
+    _AGY_PROFILE_QUOTA.setdefault(pid, {"gemini": 0.0, "claude": 0.0})[bucket] = until_ts
+    _AGY_QUOTA_UNTIL[bucket] = until_ts
+    _refresh_global_agy_quota_mirror()
     return True
 
 
+def _agy_profile_quota_wait(profile_id, model):
+    bucket = _agy_quota_bucket(model)
+    if profile_id == "default" and len(load_agy_accounts_registry()["profiles"]) == 1:
+        return max(0.0, float(_AGY_QUOTA_UNTIL.get(bucket) or 0.0) - time.time())
+    qslot = _AGY_PROFILE_QUOTA.get(profile_id)
+    if qslot is not None:
+        return max(0.0, float(qslot.get(bucket) or 0.0) - time.time())
+    if profile_id == "default":
+        return max(0.0, float(_AGY_QUOTA_UNTIL.get(bucket) or 0.0) - time.time())
+    return 0.0
+
+
+def _ordered_agy_profiles_for_model(model):
+    """Urutan akun Antigravity CLI yang siap dipakai untuk `model`: akun utama dulu, lalu akun cadangan yang sudah login & tidak habis kuota."""
+    reg = load_agy_accounts_registry()
+    act = reg["activeProfileId"]
+    all_ids = [act] + [p["id"] for p in reg["profiles"] if p["id"] != act]
+    agy_bin = _resolve_agy_bin()
+    ready = []
+    for pid in all_ids:
+        if _agy_profile_quota_wait(pid, model) > 0:
+            continue
+        # Hormati tes unit yang tidak mem-probe binary agy sungguhan bila hanya memakai slot default
+        if len(all_ids) == 1 and pid == "default" and not (agy_bin and os.path.exists(agy_bin)):
+            ready.append(pid)
+            continue
+        st = _probe_agy_profile(pid, agy_path=agy_bin, force=False, with_usage=False)
+        if st.get("ok") or (len(all_ids) == 1 and pid == "default" and AGY_AUTH_SESSION.get("verified")):
+            if _agy_profile_quota_wait(pid, model) <= 0:
+                ready.append(pid)
+    return ready
+
+
 def _agy_quota_wait(model):
-    """Sisa detik sampai kuota CLI ember model ini pulih; 0 bila boleh dipanggil."""
-    return max(0.0, _AGY_QUOTA_UNTIL[_agy_quota_bucket(model)] - time.time())
+    """Sisa detik sampai minimal satu akun Antigravity CLI pulih kuotanya untuk model ini; 0 bila masih ada akun yang siap."""
+    reg = load_agy_accounts_registry()
+    pids = [p["id"] for p in reg["profiles"]]
+    if len(pids) == 1 and pids[0] == "default":
+        return max(0.0, _AGY_QUOTA_UNTIL[_agy_quota_bucket(model)] - time.time())
+    signed_pids = [pid for pid in pids if (_AGY_PROFILES_STATUS_CACHE.get(pid) or {}).get("ok")] or ["default"]
+    waits = [_agy_profile_quota_wait(pid, model) for pid in signed_pids]
+    return min(waits) if waits else 0.0
 
 
 def _fmt_wait(secs):
@@ -10984,39 +11380,46 @@ def _fmt_wait(secs):
 
 
 def _agy_run(prompt, workdir, models, timeout, write=False, conversation="", room="THEMES", agent_name=""):
-    """Satu giliran agy di dalam sandbox. write=True mengizinkan agen membaca/menulis berkas di workdir (tanpa konfirmasi).
-    Mengembalikan (teks jawaban, conversation_id)."""
+    """Satu giliran agy di dalam sandbox dengan rotasi multi-akun otomatis."""
     last_err = "tidak ada model yang dicoba"
     for model in models:
-        wait = _agy_quota_wait(model)
-        if wait > 0:
-            last_err = f"{model}: kuota CLI habis, pulih sekitar {_fmt_wait(wait)}"
+        cand_profiles = _ordered_agy_profiles_for_model(model)
+        if not cand_profiles:
+            wait = _agy_quota_wait(model)
+            last_err = f"{model}: kuota CLI habis, pulih sekitar {_fmt_wait(wait)}" if wait > 0 else f"{model}: belum ada akun CLI aktif"
             continue
-        cmd = [AGY_BIN, f"--model={model}", "--disable-slash-commands", "--output-format=json", f"--print-timeout={max(60, timeout - 30)}s"]
-        if write:
-            cmd.append("--dangerously-skip-permissions")
-        if conversation:
-            cmd.append(f"--conversation={conversation}")
-        cmd.append(f"-p={prompt}")
-        with _AGY_CLI_SEMAPHORE:
-            proc = subprocess.run(_sandboxed(cmd, workdir), stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                  timeout=timeout, cwd=workdir, env=dict(os.environ, BROWSER="/usr/bin/true"))
-        out = (proc.stdout or "").strip()
-        last_err = f"{model} exit {proc.returncode}: " + (((proc.stderr or "").strip() or out)[-240:] or "tanpa output")
-        _note_agy_quota(model, f"{proc.stderr or ''} {out}")
-        j_start = out.rfind("\n{")
-        try:
-            parsed = json.loads(out[j_start + 1:] if j_start >= 0 else out)
-        except ValueError:
-            continue
-        if proc.returncode == 0 and isinstance(parsed, dict) and str(parsed.get("response") or "").strip():
-            usage = parsed.get("usage") if isinstance(parsed.get("usage"), dict) else {}
-            record_token_usage(model, f"Antigravity CLI ({model})", input_tokens=usage.get("input_tokens") or 0,
-                               cached_tokens=usage.get("cache_read_tokens") or 0, output_tokens=usage.get("output_tokens") or 0,
-                               thinking_tokens=usage.get("thinking_tokens") or 0, room=room, agent_name=agent_name)
-            return str(parsed["response"]).strip(), str(parsed.get("conversation_id") or "")
-        if conversation:
-            break
+        for pid_idx, pid in enumerate(cand_profiles):
+            if _agy_profile_quota_wait(pid, model) > 0:
+                continue
+            use_conv = conversation if pid_idx == 0 else ""
+            cmd = [AGY_BIN, f"--model={model}", "--disable-slash-commands", "--output-format=json", f"--print-timeout={max(60, timeout - 30)}s"]
+            if write:
+                cmd.append("--dangerously-skip-permissions")
+            if use_conv:
+                cmd.append(f"--conversation={use_conv}")
+            cmd.append(f"-p={prompt}")
+            phome = _agy_profile_home(pid)
+            p_env = _agy_profile_env(pid)
+            with _AGY_CLI_SEMAPHORE:
+                proc = subprocess.run(_sandboxed(cmd, workdir, profile_home=phome), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                      timeout=timeout, cwd=workdir, env=p_env)
+            out = (proc.stdout or "").strip()
+            last_err = f"{model} [{pid}] exit {proc.returncode}: " + (((proc.stderr or "").strip() or out)[-240:] or "tanpa output")
+            if _note_agy_quota(model, f"{proc.stderr or ''} {out}", profile_id=pid):
+                continue
+            j_start = out.rfind("\n{")
+            try:
+                parsed = json.loads(out[j_start + 1:] if j_start >= 0 else out)
+            except ValueError:
+                continue
+            if proc.returncode == 0 and isinstance(parsed, dict) and str(parsed.get("response") or "").strip():
+                usage = parsed.get("usage") if isinstance(parsed.get("usage"), dict) else {}
+                record_token_usage(model, f"Antigravity CLI ({model})", input_tokens=usage.get("input_tokens") or 0,
+                                   cached_tokens=usage.get("cache_read_tokens") or 0, output_tokens=usage.get("output_tokens") or 0,
+                                   thinking_tokens=usage.get("thinking_tokens") or 0, room=room, agent_name=agent_name)
+                return str(parsed["response"]).strip(), str(parsed.get("conversation_id") or "")
+            if use_conv:
+                break
     raise RuntimeError(f"Antigravity CLI gagal merespons ({last_err}).")
 
 
@@ -11145,6 +11548,8 @@ def _atelier_api_run(agent_id, model_id, endpoint, api_key, message, work, event
     modified = False
     last_reply = ""
     for step in range(6):
+        if _office_paused():
+            raise OfficePausedError()
         reply, used_eng = run_agent_llm_unified(
             model_id, endpoint, api_key, sys_prompt, hist, cur_prompt,
             live_mcp_ctx="__ARCHITECT_MODE__", agent_id=agent_id, room="THEMES", agent_name="Vino",
@@ -11398,6 +11803,8 @@ def _research_with_tools(agent_id, agent_name, prompt, max_steps=14, min_fetched
     history, cur, fetched, nudges = [], prompt + RESEARCH_TOOL_RULES, {}, 0
     views, view_calls, demo_calls = [], 0, 0  # referensi visual: tiap entri (url, catatan) — ditulis HQ ke laporan
     for step in range(max_steps + 1):
+        if _office_paused():
+            raise OfficePausedError()
         update_world_state({"liveStepStatus": f"🔎 {agent_name} meriset (langkah {step + 1}, {len(fetched)} halaman dibuka)"})
         for attempt in range(RESEARCH_LLM_RETRIES):
             try:
@@ -11647,29 +12054,33 @@ def _adat_due():
 
 def _refresh_theme_research_bg():
     try:
-        if time.time() < _MODEL_OUTAGE["until"]:
-            return  # model sedang tidak tersedia/kuota habis: jangan membakar percobaan, coba lagi nanti
+        if _office_paused() or time.time() < _MODEL_OUTAGE["until"]:
+            return  # kantor istirahat atau model sedang jeda: lanjutkan nanti saat jam kerja
         _text, age = latest_theme_research()
         if age is None or age > THEME_RESEARCH_MAX_AGE_SEC:
             run_theme_research()
             bump_world_chat_version(toast_msg="🔎 Bima menyelesaikan riset tren desain tema (sumber web) — cek Siap dipakai")
-        if _adat_due():
+        if not _office_paused() and _adat_due():
             daerah = next_adat_daerah()
             run_adat_research(daerah)
             bump_world_chat_version(toast_msg=f"🏛️ Bima menyusun lembar adat {daerah} — cek Siap dipakai")
+    except OfficePausedError:
+        print("[theme-research] dijeda karena masuk jam istirahat kantor; dilanjutkan saat jam kerja.", flush=True)
     except Exception as e:
         _THEME_RESEARCH_STATE["lastFail"] = time.time()
         _note_model_outage(e)
         print(f"[theme-research] gagal: {e}", flush=True)
     finally:
         _THEME_RESEARCH_STATE["running"] = False
+        if _office_paused():
+            update_world_state({"liveStepStatus": ""})
 
 
 def theme_research_block():
     text, age = latest_theme_research()
     stale = age is None or age > THEME_RESEARCH_MAX_AGE_SEC
     cooled = time.time() - _THEME_RESEARCH_STATE.get("lastFail", 0) > THEME_RESEARCH_FAIL_COOLDOWN_SEC
-    if (stale or _adat_due()) and cooled and not _THEME_RESEARCH_STATE["running"]:
+    if not _office_paused() and (stale or _adat_due()) and cooled and not _THEME_RESEARCH_STATE["running"]:
         _THEME_RESEARCH_STATE["running"] = True
         threading.Thread(target=_refresh_theme_research_bg, daemon=True).start()
     if not text:
@@ -12119,6 +12530,63 @@ def tools_readiness():
     return [{"tool": k, "ready": v, "usedBy": uses[k]} for k, v in checks.items()]
 
 
+ATELIER_CHECKPOINTS_DIR = os.path.join(CONFIG_DIR, "checkpoints")
+
+
+def _atelier_ckpt_dir(slug):
+    return os.path.join(ATELIER_CHECKPOINTS_DIR, f"atelier-{slug}")
+
+
+def _save_atelier_checkpoint(slug, work, turn, rounds, next_message):
+    cdir = _atelier_ckpt_dir(slug)
+    os.makedirs(os.path.join(cdir, "assets"), exist_ok=True)
+    src_m = os.path.join(work, "master.html")
+    if os.path.isfile(src_m):
+        shutil.copy2(src_m, os.path.join(cdir, "master.html"))
+    src_a = os.path.join(work, "assets")
+    if os.path.isdir(src_a):
+        for fn in os.listdir(src_a):
+            fp = os.path.join(src_a, fn)
+            if os.path.isfile(fp):
+                shutil.copy2(fp, os.path.join(cdir, "assets", fn))
+    meta_p = os.path.join(cdir, "checkpoint.json")
+    with open(meta_p, "w", encoding="utf-8") as f:
+        json.dump({
+            "slug": slug,
+            "turn": int(turn),
+            "rounds": rounds,
+            "nextMessage": next_message,
+            "updatedAt": time.time(),
+        }, f, ensure_ascii=False, indent=2)
+
+
+def _load_atelier_checkpoint(slug, work):
+    cdir = _atelier_ckpt_dir(slug)
+    meta_p = os.path.join(cdir, "checkpoint.json")
+    master_p = os.path.join(cdir, "master.html")
+    if not (os.path.isfile(meta_p) and os.path.isfile(master_p)):
+        return None
+    try:
+        with open(meta_p, "r", encoding="utf-8") as f:
+            meta = json.load(f)
+        # Checkpoint berlaku maksimal 7 hari
+        if time.time() - float(meta.get("updatedAt") or 0) > 7 * 86400:
+            shutil.rmtree(cdir, ignore_errors=True)
+            return None
+        shutil.copy2(master_p, os.path.join(work, "master.html"))
+        c_assets = os.path.join(cdir, "assets")
+        w_assets = os.path.join(work, "assets")
+        os.makedirs(w_assets, exist_ok=True)
+        if os.path.isdir(c_assets):
+            for fn in os.listdir(c_assets):
+                fp = os.path.join(c_assets, fn)
+                if os.path.isfile(fp):
+                    shutil.copy2(fp, os.path.join(w_assets, fn))
+        return meta
+    except Exception:
+        return None
+
+
 def create_theme_draft_from_spec(spec, room="THEMES"):
     slug = str(spec.get("slug") or "").strip().lower()
     name = str(spec.get("name") or "").strip()
@@ -12157,19 +12625,36 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
     work = tempfile.mkdtemp(prefix=f"luxvite-atelier-{slug}-")
     os.makedirs(out_dir, exist_ok=True)
     rounds, writer_state, best = [], {}, None
+    ckpt_dir = _atelier_ckpt_dir(slug)
+    completed_all = False
+    turn = 1
     try:
         with THEME_ATELIER_LOCK:
             refs = _prepare_atelier_workdir(work, spec, event_type, research)
             message = _atelier_writer_prompt(spec, event_type)
-            for turn in range(1, THEME_ATELIER_MAX_TURNS + 1):
+            start_turn = 1
+            ckpt = _load_atelier_checkpoint(slug, work)
+            if ckpt and 1 <= int(ckpt.get("turn") or 0) < THEME_ATELIER_MAX_TURNS:
+                start_turn = int(ckpt["turn"]) + 1
+                rounds = list(ckpt.get("rounds") or [])
+                message = str(ckpt.get("nextMessage") or message)
+                writer_state["bootstrapped"] = True
+                print(f"[atelier-checkpoint] Melanjutkan '{name}' ({slug}) dari giliran {start_turn}/{THEME_ATELIER_MAX_TURNS}.", flush=True)
+            for turn in range(start_turn, THEME_ATELIER_MAX_TURNS + 1):
+                if _office_paused():
+                    raise OfficePausedError()
                 update_world_state({"liveStepStatus": f"✍️ Vino menulis master '{name}' (giliran {turn})"})
                 _reply, _w_eng = _atelier_writer_turn(message, work, event_type, writer_state)
+                if _office_paused():
+                    _save_atelier_checkpoint(slug, work, max(0, turn - 1), rounds, message)
+                    raise OfficePausedError()
                 update_world_state({"liveStepStatus": f"🔍 Audit & foto '{name}' (giliran {turn})"})
                 chk = _atelier_check(work, event_type)
                 if not chk["sheets"] or (chk["issues"] and turn < THEME_ATELIER_MAX_TURNS):
                     rounds.append({"round": turn, "score": 0, "verdict": "TEKNIS", "strengths": [], "issues": chk["issues"], "fixes": []})
                     message = ("Audit teknis master.html GAGAL. Perbaiki semua masalah ini di master.html lalu balas ringkas:\n- "
                                + "\n- ".join(chk["issues"]))
+                    _save_atelier_checkpoint(slug, work, turn, rounds, message)
                     continue
                 update_world_state({"liveStepStatus": f"🧐 Bima mengkritik tampilan '{name}' (giliran {turn})"})
                 crit = critique_theme_draft(meta, chk["sheets"], research, turn, [i for r in rounds for i in r["issues"]])
@@ -12182,6 +12667,8 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
                     break
                 message = (f"Kritik visual Bima: skor {crit['score']}/10 (lulus >= {THEME_ATELIER_MIN_SCORE}). Masalah: "
                            + "; ".join(crit["issues"] + chk["issues"]) + "\nPerbaiki di master.html:\n- " + "\n- ".join(crit["fixes"] or crit["issues"]))
+                _save_atelier_checkpoint(slug, work, turn, rounds, message)
+            completed_all = True
             if best is not None:
                 for src in best["sheets"].values():
                     shutil.copy(src, os.path.join(out_dir, os.path.basename(src)))
@@ -12191,6 +12678,8 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
                 if re.match(r"r\d+-", fname) and not (keep_prefix and fname.startswith(keep_prefix)):
                     os.remove(os.path.join(out_dir, fname))
     finally:
+        if completed_all:
+            shutil.rmtree(ckpt_dir, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)
 
     report = [f"# Theme Atelier — {name} (`{slug}`)", f"- Mode & gaya: {event_type} · {style}", f"- Referensi dipelajari: {', '.join(refs) or '-'}",
@@ -15219,6 +15708,39 @@ def get_server_office_clock_state(cfg=None):
     }
 
 
+def park_idle_tasks_for_office_rest():
+    """Saat kantor sedang jam istirahat/tutup (`officeOff = True`), parkir tugas `IN_PROGRESS` yang tidak sedang dipegang thread aktif
+    menjadi `TODO` (Dijeda istirahat) dan rapikan status avatar ke `RESTING` agar besok pagi dilanjutkan otomatis secara bersih."""
+    parked = 0
+    with _ACTIVE_TASK_IDS_LOCK:
+        running_now = set(_ACTIVE_RUNNING_TASK_IDS)
+    with TASKBOARD_LOCK:
+        tb = load_taskboard()
+        changed = False
+        now_s = _now_str("%Y-%m-%d %H:%M:%S")
+        for t in tb:
+            if t.get("status") == "IN_PROGRESS" and str(t.get("id") or "") not in running_now:
+                t["status"] = "TODO"
+                t["detail"] = "💤 Dijeda: jam istirahat kantor (checkpoint tersimpan bila ada) — dilanjutkan otomatis saat jam kerja."
+                t["updatedAt"] = now_s
+                changed = True
+                parked += 1
+        if changed:
+            save_taskboard(tb)
+    ws = load_world_state()
+    if not (ws.get("busyAgentIds") or []) and not running_now:
+        cur_states = ws.get("agentWorkStates") or {}
+        want_rest = {str(m["id"]): "RESTING" for m in hq_team.TEAM}
+        patch = {}
+        if any(cur_states.get(k) != "RESTING" for k in want_rest):
+            patch["replaceAgentWorkStates"] = want_rest
+        if ws.get("liveStepStatus"):
+            patch["liveStepStatus"] = ""
+        if patch:
+            update_world_state(patch)
+    return parked
+
+
 def sync_office_schedule_state(force=False):
     """Automatically opens or rests the office according to configured office hours, respecting CEO manual overrides."""
     cfg = load_autopilot_config()
@@ -15256,9 +15778,11 @@ def sync_office_schedule_state(force=False):
             if townhall_meeting_active(world) or world.get("summonedInCeoOfficeIds"):
                 return clk
             patch["openChatTarget"] = None
+            patch["replaceAgentWorkStates"] = {str(m["id"]): "RESTING" for m in hq_team.TEAM}
             toast = f"☕ {clk['reason']}" if phase == "BREAK" else f"🌙 {clk['reason']}"
         else:
-            toast = f"☀️ Kantor Resmi Buka ({clk['hhmm']} {clk['tzLabel']}) — Seluruh tim mulai bekerja!"
+            patch["replaceAgentWorkStates"] = {str(m["id"]): "WORKING" for m in hq_team.TEAM}
+            toast = f"☀️ Kantor Resmi Buka ({clk['hhmm']} {clk['tzLabel']}) — Seluruh tim melanjutkan pekerjaan!"
         patch["lastToast"] = toast
         update_world_state(patch)
         with AUTOPILOT_LOCK:
@@ -15270,6 +15794,12 @@ def sync_office_schedule_state(force=False):
             c3 = load_autopilot_config()
             c3["lastAppliedSchedulePhase"] = phase
             _save_autopilot_config_unlocked(c3)
+
+    if want_off and bool(load_world_state().get("officeOff", False)):
+        try:
+            park_idle_tasks_for_office_rest()
+        except Exception:
+            pass
 
     return clk
 

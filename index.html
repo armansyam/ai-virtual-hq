@@ -1709,23 +1709,24 @@
               </button>
             </div>
 
-            <div id="agy-oauth-form-wrap" class="hidden space-y-2 pt-2.5 border-t border-white/10">
+            <div id="agy-oauth-form-wrap" class="hidden space-y-2.5 pt-2.5 border-t border-white/10">
               <div class="flex flex-wrap items-center justify-between gap-1.5">
-                <button onclick="startAgyOAuthFlow()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-white text-[10.5px] font-bold cursor-pointer transition">
-                  🌐 1. Buka Login Browser
+                <button onclick="startAgyOAuthFlow({ newAccount: true })" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white text-[10.5px] font-bold cursor-pointer transition">
+                  ➕ Tambah Akun Google
                 </button>
-                <button onclick="syncAntigravityModels(); loadCliEnvironmentStatus();" class="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/12 text-slate-200 border border-white/10 text-[10.5px] font-medium cursor-pointer transition">
-                  🔄 Cek Status
+                <button onclick="refreshAgyAccounts(true); syncAntigravityModels(); loadCliEnvironmentStatus();" class="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/12 text-slate-200 border border-white/10 text-[10.5px] font-medium cursor-pointer transition">
+                  🔄 Cek Status &amp; Kuota
                 </button>
               </div>
-              <div class="flex items-center gap-1.5">
-                <input autocomplete="off" id="agy-oauth-code-input" type="text" placeholder="2. Paste kode atau URL oauth-callback di sini..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 focus:border-emerald-400 text-white font-mono text-[11px] focus:outline-none" />
+              <div id="agy-accounts-list" class="space-y-1.5"></div>
+              <div class="flex items-center gap-1.5 pt-1">
+                <input autocomplete="off" id="agy-oauth-code-input" type="text" placeholder="Paste kode atau URL oauth-callback Google di sini..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 focus:border-emerald-400 text-white font-mono text-[11px] focus:outline-none" />
                 <button onclick="submitAgyOAuthCode()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer shrink-0">
                   ✓ Verifikasi
                 </button>
               </div>
               <div id="agy-oauth-feedback" class="text-[10.5px] text-slate-400 leading-relaxed">
-                Login 1-klik dari browser Anda tanpa SSH — langsung memakai kuota langganan.
+                Multi-akun aktif: jika kuota Akun 1 habis (0%), sistem otomatis berputar ke Akun Google berikutnya.
               </div>
             </div>
           </div>
@@ -5396,6 +5397,7 @@
       const shouldOpen = forceOpen !== null ? Boolean(forceOpen) : wrap.classList.contains("hidden");
       wrap.classList.toggle("hidden", !shouldOpen);
       if (btn) btn.textContent = shouldOpen ? "✕ Tutup" : "Kelola";
+      if (shouldOpen) refreshAgyAccounts(false);
     }
 
     function toggleClaudeAuthForm(forceOpen = null) {
@@ -5977,7 +5979,127 @@
       }
     }
 
-    async function startAgyOAuthFlow() {
+    function renderAgyAccountsUI(payload) {
+      const listEl = document.getElementById("agy-accounts-list");
+      const stEl = document.getElementById("agy-auth-status");
+      const badgeEl = document.getElementById("agy-account-badge");
+      const accounts = (payload && Array.isArray(payload.accounts)) ? payload.accounts : [];
+      const signedIn = accounts.filter(a => a && a.signedIn);
+      AGY_CLI_VERIFIED = signedIn.length > 0;
+
+      if (stEl) {
+        stEl.textContent = signedIn.length > 0
+          ? `● Terhubung (${signedIn.length} Akun Google · Rotasi Kuota Otomatis)`
+          : "● Belum ada akun Google Antigravity yang login";
+        stEl.className = signedIn.length > 0 ? "text-[10.5px] text-emerald-400 truncate" : "text-[10.5px] text-amber-300 truncate";
+      }
+      if (badgeEl) {
+        const prim = signedIn.find(a => a.isPrimary) || signedIn[0];
+        if (prim && prim.email) {
+          const extraTxt = signedIn.length > 1 ? ` <span class="text-sky-300">(+${signedIn.length - 1} cadangan)</span>` : "";
+          badgeEl.innerHTML = `👤 Utama: <b class="text-emerald-300">${escapeHtmlSafe(prim.email)}</b>${extraTxt}`;
+        } else {
+          badgeEl.textContent = "👤 Akun Aktif: Belum login";
+        }
+      }
+      if (!listEl) return;
+      if (!accounts.length) {
+        listEl.innerHTML = "";
+        return;
+      }
+      const pctTone = (v) => {
+        if (v === undefined || v === null) return "text-slate-400";
+        if (Number(v) <= 0) return "text-rose-400 font-bold";
+        if (Number(v) <= 20) return "text-amber-300 font-semibold";
+        return "text-emerald-300";
+      };
+      listEl.innerHTML = accounts.map((acc, idx) => {
+        const u = acc.usage || {};
+        const hasUsage = (u.gemini5hPct !== undefined || u.claude5hPct !== undefined);
+        const usageHtml = acc.signedIn
+          ? (hasUsage
+              ? `<div class="flex flex-wrap items-center gap-2 text-[9.5px] font-mono mt-1">
+                   <span class="px-1.5 py-0.5 rounded bg-black/30 border border-white/5">Gemini 5j: <span class="${pctTone(u.gemini5hPct)}">${u.gemini5hPct ?? "-"}%</span> · Mgg: <span class="${pctTone(u.geminiWeekPct)}">${u.geminiWeekPct ?? "-"}%</span></span>
+                   <span class="px-1.5 py-0.5 rounded bg-black/30 border border-white/5">Claude/GPT 5j: <span class="${pctTone(u.claude5hPct)}">${u.claude5hPct ?? "-"}%</span> · Mgg: <span class="${pctTone(u.claudeWeekPct)}">${u.claudeWeekPct ?? "-"}%</span></span>
+                 </div>`
+              : `<div class="text-[9.5px] text-slate-400 mt-0.5">Klik "Cek Status &amp; Kuota" untuk melihat persentase sisa kuota.</div>`)
+          : `<div class="text-[9.5px] text-amber-300/90 mt-0.5">Slot belum login — klik Login untuk menghubungkan akun Google.</div>`;
+        const primBadge = acc.isPrimary && acc.signedIn
+          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[9px] font-bold">UTAMA</span>`
+          : (acc.signedIn
+              ? `<button onclick="switchAgyPrimaryAccount('${escapeHtmlSafe(acc.id)}')" class="px-1.5 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/30 text-sky-200 border border-sky-500/30 text-[9.5px] cursor-pointer">Jadikan Utama</button>`
+              : ``);
+        const actionsHtml = acc.signedIn
+          ? `<button onclick="startAgyOAuthFlow({ profileId: '${escapeHtmlSafe(acc.id)}', forceRelogin: true })" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-200 text-[9.5px] cursor-pointer" title="Ganti akun Google pada slot ini">Ganti</button>
+             <button onclick="logoutAgyAccount('${escapeHtmlSafe(acc.id)}')" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-[9.5px] cursor-pointer" title="Logout / hapus akun ini">Logout</button>`
+          : `<button onclick="startAgyOAuthFlow({ profileId: '${escapeHtmlSafe(acc.id)}' })" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[9.5px] font-bold cursor-pointer">Login</button>
+             ${acc.id !== "default" ? `<button onclick="logoutAgyAccount('${escapeHtmlSafe(acc.id)}')" class="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[9.5px] cursor-pointer">Hapus</button>` : ``}`;
+        return `
+          <div class="p-2 rounded-lg bg-[#191924] border ${acc.isPrimary && acc.signedIn ? 'border-emerald-500/35' : 'border-white/10'}">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-[10.5px] font-mono font-bold ${acc.signedIn ? 'text-white' : 'text-slate-400'} truncate">${escapeHtmlSafe(acc.email || acc.label || `Slot #${idx + 1}`)}</span>
+                ${primBadge}
+              </div>
+              <div class="flex items-center gap-1">${actionsHtml}</div>
+            </div>
+            ${usageHtml}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function refreshAgyAccounts(force = false) {
+      if (!IS_AUTHENTICATED) return;
+      try {
+        const res = await fetch(`/api/agy-auth/accounts${force ? "?refresh=1" : ""}`);
+        const data = await res.json();
+        if (data && data.ok) renderAgyAccountsUI(data);
+      } catch (e) {}
+    }
+
+    async function switchAgyPrimaryAccount(profileId) {
+      const fb = document.getElementById("agy-oauth-feedback");
+      try {
+        const res = await fetch("/api/agy-auth/switch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profileId })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          renderAgyAccountsUI(data);
+          updateToast(`✅ ${data.message}`);
+        } else if (fb) {
+          fb.innerHTML = `<span class="text-rose-400">⚠️ ${escapeHtmlSafe((data && data.error) || "Gagal mengganti akun utama.")}</span>`;
+        }
+      } catch (e) {}
+    }
+
+    async function logoutAgyAccount(profileId) {
+      const fb = document.getElementById("agy-oauth-feedback");
+      if (fb) fb.innerHTML = `<span class="text-amber-300">⏳ Memutuskan sesi akun Antigravity...</span>`;
+      try {
+        const res = await fetch("/api/agy-auth/logout", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profileId, removeSlot: profileId !== "default" })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          renderAgyAccountsUI(data);
+          if (fb) fb.innerHTML = `<span class="text-emerald-300">✓ Akun berhasil logout.</span>`;
+          renderSidebarAndTable();
+          updateToast("✅ Akun Antigravity CLI telah logout.");
+        } else if (fb) {
+          fb.innerHTML = `<span class="text-rose-400">⚠️ ${escapeHtmlSafe((data && data.error) || "Gagal logout.")}</span>`;
+        }
+      } catch (e) {
+        if (fb) fb.innerHTML = `<span class="text-rose-400">⚠️ Error koneksi: ${escapeHtmlSafe(e.message)}</span>`;
+      }
+    }
+
+    async function startAgyOAuthFlow(opts = {}) {
       const fb = document.getElementById("agy-oauth-feedback");
       const st = document.getElementById("agy-auth-status");
       if (fb) fb.innerHTML = `<span class="text-amber-300">⏳ Memulai sesi login OAuth Antigravity baru (PKCE)...</span>`;
@@ -5985,22 +6107,26 @@
         const res = await fetch("/api/agy-auth/start", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({})
+          body: JSON.stringify({
+            profileId: opts.profileId || "",
+            newAccount: Boolean(opts.newAccount),
+            forceRelogin: Boolean(opts.forceRelogin),
+          })
         });
         const data = await res.json();
+        if (data.accounts) renderAgyAccountsUI(data);
         if (data.ok && data.verified) {
           AGY_CLI_VERIFIED = true;
-          if (st) st.textContent = "● Terhubung & Terverifikasi (Antigravity Live CLI)";
-          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">✓ ${data.message}</span>`;
+          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">✓ ${escapeHtmlSafe(data.message)}</span>`;
           syncAntigravityModels();
           renderSidebarAndTable();
           return;
         }
         if (data.ok && data.auth_url) {
           try { window.open(data.auth_url, "_blank", "noopener"); } catch (e) {}
-          if (st) st.textContent = "⏳ Menunggu kode oauth-callback di-paste...";
+          if (st) st.textContent = "⏳ Menunggu kode oauth-callback Google di-paste...";
           if (fb) {
-            fb.innerHTML = `<span class="text-emerald-300 font-semibold">✓ Tab login Google dibuka!</span> <a href="${escapeHtmlSafe(data.auth_url)}" target="_blank" rel="noopener" class="underline text-amber-300 font-bold">Buka manual jika terblokir</a>, lalu paste kode / URL callback ke kotak di atas &amp; klik <b>Verifikasi</b>.`;
+            fb.innerHTML = `<span class="text-emerald-300 font-semibold">✓ Tab login Google dibuka!</span> Pilih akun Google yang diinginkan (<a href="${escapeHtmlSafe(data.auth_url)}" target="_blank" rel="noopener" class="underline text-amber-300 font-bold">buka manual jika terblokir</a>), lalu paste kode / URL callback ke kotak di atas &amp; klik <b>Verifikasi</b>.`;
           }
           const inp = document.getElementById("agy-oauth-code-input");
           if (inp) inp.focus();
@@ -6019,7 +6145,6 @@
     async function submitAgyOAuthCode() {
       const inp = document.getElementById("agy-oauth-code-input");
       const fb = document.getElementById("agy-oauth-feedback");
-      const st = document.getElementById("agy-auth-status");
       const code = (inp ? inp.value : "").trim();
       if (!code) {
         if (fb) fb.innerHTML = `<span class="text-rose-400">⚠️ Paste terlebih dahulu kode atau URL oauth-callback ke dalam kotak input!</span>`;
@@ -6035,14 +6160,15 @@
         const data = await res.json();
         if (data.ok && data.verified) {
           AGY_CLI_VERIFIED = true;
-          if (st) st.textContent = "● Terhubung & Terverifikasi Permanen (Antigravity OAuth CLI)";
-          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">🎉 ${data.message}</span>`;
+          if (data.accounts) renderAgyAccountsUI(data);
+          else refreshAgyAccounts(true);
+          if (fb) fb.innerHTML = `<span class="text-emerald-400 font-bold">🎉 ${escapeHtmlSafe(data.message)}</span>`;
           if (inp) inp.value = "";
           syncAntigravityModels();
           renderSidebarAndTable();
-          updateToast("🎉 Login OAuth Antigravity Berhasil Terhubung Permanen!");
+          updateToast("🎉 Akun Google Antigravity Berhasil Ditambahkan!");
         } else {
-          if (fb) fb.innerHTML = `<span class="text-rose-400">⚠️ ${data.error || "Verifikasi gagal."}</span>`;
+          if (fb) fb.innerHTML = `<span class="text-rose-400">⚠️ ${escapeHtmlSafe(data.error || "Verifikasi gagal.")}</span>`;
         }
       } catch (e) {
         if (fb) fb.innerHTML = `<span class="text-rose-400">⚠️ Gagal mengirim kode: ${e.message}</span>`;
@@ -8013,10 +8139,13 @@
       } catch (e) {
         ag.isBusyWorking = false;
         removeChatPlaceholder(historyKey, placeholderId);
+        const isHtmlErr = String(e && e.message || "").includes("<!DOCTYPE") || String(e && e.message || "").includes("Unexpected token '<'");
         agentChatHistories[historyKey].push({
           sender: ag.name,
           isCEO: false,
-          text: `⚠️ Koneksi ke server lokal (http://localhost:8484) terputus: ${e.message}. Pastikan server.py sedang berjalan.`
+          text: isHtmlErr
+            ? `⏳ Koneksi sempat terputus sebentar (server sedang reload atau waktu tunggu Cloudflare habis). Silakan kirim ulang pesan barusan.`
+            : `⚠️ Koneksi ke server HQ (${window.location.origin}) terputus: ${e.message}.`
         });
       }
       syncAgent3DPillColors();
@@ -8381,13 +8510,17 @@
           const st = document.getElementById("agy-auth-status");
           if (st) st.textContent = "● Terhubung & Terverifikasi (Antigravity Live CLI)";
         }
-        const agyBadge = document.getElementById("agy-account-badge");
-        if (agyBadge) {
-          if (agyInfo && agyInfo.account_email) {
-            const mTag = agyInfo.auth_method ? ` · ${agyInfo.auth_method}` : "";
-            agyBadge.innerHTML = `👤 Akun Aktif: <b class="text-emerald-300">${agyInfo.account_email}</b>${mTag}`;
-          } else {
-            agyBadge.textContent = "👤 Akun Aktif: Belum terbaca di log lokal";
+        if (agyInfo && Array.isArray(agyInfo.accounts)) {
+          renderAgyAccountsUI({ accounts: agyInfo.accounts });
+        } else {
+          const agyBadge = document.getElementById("agy-account-badge");
+          if (agyBadge) {
+            if (agyInfo && agyInfo.account_email) {
+              const mTag = agyInfo.auth_method ? ` · ${agyInfo.auth_method}` : "";
+              agyBadge.innerHTML = `👤 Akun Aktif: <b class="text-emerald-300">${agyInfo.account_email}</b>${mTag}`;
+            } else {
+              agyBadge.textContent = "👤 Akun Aktif: Belum terbaca di log lokal";
+            }
           }
         }
         applyClaudeSessionUI(claudeInfo);
@@ -10906,6 +11039,7 @@
       toggleAgyOAuthForm(!AGY_CLI_VERIFIED);
       toggleClaudeAuthForm(!CLAUDE_CLI_VERIFIED);
       toggleApiConnForm(false);
+      refreshAgyAccounts(false);
       const modal = document.getElementById("modal-settings");
       modal.classList.remove("hidden");
       modal.classList.add("flex");
