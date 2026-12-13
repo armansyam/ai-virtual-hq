@@ -140,8 +140,8 @@ def validate_slides(slides, fmt, theme_ids, assets):
 def validate_reel(req, theme_ids, assets, on_hold=(), taken=()):
     errors = []
     kind = str(req.get("kind") or "tema")
-    if kind not in ("tema", "alur"):
-        return ["kind harus tema atau alur"]
+    if kind not in ("tema", "alur", "remotion"):
+        return ["kind harus tema, alur, atau remotion"]
     caption = plain(req.get("caption"))
     if not 40 <= len(caption) <= 900:
         errors.append("caption final wajib 40-900 huruf")
@@ -174,6 +174,28 @@ def validate_reel(req, theme_ids, assets, on_hold=(), taken=()):
             errors.append(f"photo harus salah satu dari {', '.join(PHOTO_ASSETS)}")
         if not 2 <= len(plain(req.get("label") or "Tema")) <= 26:
             errors.append("label maks 26 huruf (mis. \"Tema adat\")")
+    elif kind == "remotion":
+        comp = str(req.get("composition") or "DynamicStoryReels").strip()
+        if comp not in ("DynamicStoryReels", "GuestCameraStoryReels"):
+            errors.append("composition harus DynamicStoryReels atau GuestCameraStoryReels")
+        texts += [plain(req.get("kicker")), plain(req.get("ctaHeadline")), " ".join(plain(x) for x in (req.get("tags") or []))]
+        if comp == "DynamicStoryReels":
+            scenes = req.get("scenes")
+            if not isinstance(scenes, list) or not 3 <= len(scenes) <= 6 or any(not isinstance(s, dict) for s in scenes):
+                return errors + ["remotion DynamicStoryReels butuh 3-6 scenes"]
+            for i, s in enumerate(scenes, start=1):
+                w = f"adegan {i}"
+                _check_headline(s.get("headline"), w, errors)
+                if len(plain(s.get("headline"))) > 48:
+                    errors.append(f"{w}: headline maks 48 huruf")
+                lead_words = (plain(s.get("lead")) + " " + plain(s.get("accent"))).split()
+                if not 4 <= len(lead_words) <= 18:
+                    errors.append(f"{w}: lead + accent total 4-18 kata")
+                if s.get("theme"):
+                    check_theme(str(s.get("theme")), w)
+                if s.get("uiAsset") and s["uiAsset"] not in assets:
+                    errors.append(f"{w}: uiAsset harus salah satu aset UI: {', '.join(assets) or '(belum ada)'}")
+                texts += [plain(s.get("headline")), plain(s.get("sub")), plain(s.get("lead")), plain(s.get("accent")), plain(s.get("voice"))]
     else:
         scenes = req.get("scenes")
         if not isinstance(scenes, list) or not 4 <= len(scenes) <= 7 or any(not isinstance(s, dict) for s in scenes):
@@ -242,6 +264,9 @@ def tool_guide(theme_list, assets):
         '[[REEL_REQUEST:{"kind":"alur","title":"judul internal","scenes":[{"step":"Luxvite Studio","title":"Undangan editorial, *beres malam ini*","caption":"teks berjalan 4-14 kata",'
         '"voice":"kalimat narasi (opsional)","visual":{"type":"phone","theme":"id"}}],"caption":"...","hashtags":["luxvite"],"postTime":"..."}]]\n'
         'visual: {"type":"phone|laptop","theme":"id"} atau {"type":"phone|laptop","image":"aset UI"} atau {"type":"fan","themes":["a","b","c"]}.\n'
+        "4) Reels Remotion (cerita editorial motion-graphics React + narasi suara otomatis):\n"
+        '[[REEL_REQUEST:{"kind":"remotion","title":"judul internal","kicker":"LUXVITE • CERITA HARI-H","ctaHeadline":"Cerita Hari Bahagia,\\n*Tertata Rapi*","tags":["Undangan Digital","QR Buku Tamu"],'
+        '"scenes":[{"chapter":"01 / CERITA","label":"Momen Tamu","badge":"POV RESEPSI","headline":"Tawa Spontan *Meja Sahabat*","sub":"subjudul singkat","lead":"kalimat pembuka bawah","accent":"penekanan miring","theme":"id","voice":"kalimat narasi suara"}],"caption":"...","hashtags":["luxvite"],"postTime":"..."}]]\n'
         "Setelah dirender, hasilnya DILIHAT dan dibandingkan dengan konten acuan; skor < 7 ditolak dengan catatan. Perbaiki sesuai catatan lalu kirim ulang tag lengkap.\n"
         f"Aset UI asli (namanya menjelaskan isinya): {', '.join(assets) or '(belum ada)'}.\nTema aktif: {', '.join(theme_list) or '(gagal dibaca)'}.\nSemua angka dan fitur wajib sesuai FAKTA LIVE."
     )

@@ -351,6 +351,16 @@ class Visual(unittest.TestCase):
         r["scenes"] = [sc] * 4
         self.assertIn("2 jenis visual", " ".join(hq_visual.validate_reel(r, self.T, [])))
 
+    def test_remotion_reel_rules(self):
+        sc = {"chapter": "01 / CERITA", "label": "Momen Resepsi", "headline": "Tawa spontan *meja sahabat*",
+              "lead": "Momen hangat tamu di meja resepsi", "accent": "tak lagi terlewat.", "theme": "bugis", "voice": "Momen hangat tamu tak terlewat."}
+        r = {"kind": "remotion", "title": "Cerita Resepsi", "kicker": "LUXVITE • CERITA", "ctaHeadline": "Cerita Hari *Bahagiamu*",
+             "tags": ["Undangan Digital", "QR Buku Tamu"], "scenes": [sc, sc, sc],
+             "caption": "Cerita resepsi hangat dari sudut pandang sahabat.\nCoba demonya: luxvite.id/demo"}
+        self.assertEqual(hq_visual.validate_reel(r, self.T, []), [])
+        bad_price = {**r, "caption": r["caption"] + " Mulai Rp99 ribu"}
+        self.assertIn("harga", " ".join(hq_visual.validate_reel(bad_price, self.T, [])))
+
     def test_low_visual_score_is_rejected(self):
         self.assertIn("4/10", server._critique_rejection({"score": 4, "blocking": [], "fixes": ["ganti foto"]}))
         self.assertIn("PEMBLOKIR", server._critique_rejection({"score": 9, "blocking": ["teks terpotong"], "fixes": []}))

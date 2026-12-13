@@ -11628,11 +11628,15 @@ def tools_readiness():
         "reelFactory": os.path.isfile(os.path.join(VISUAL_STUDIO_DIR, "reel.js")) and os.path.isfile(os.path.join(REEL_FACTORY_DIR, "node_modules", "ffmpeg-static", "ffmpeg")),
         "browser": any(b and os.path.exists(b) for b in browsers),
         "luxenaryEngine": bool(proj) and os.path.isfile(os.path.join(proj, "node_modules", ".bin", "tsx")),
+        "remotionStudio": bool(_remotion_studio_dir()),
+        "voiceoverTts": bool(os.environ.get("EDGE_TTS_PYTHON", "").strip()) and os.path.isfile(os.environ.get("EDGE_TTS_PYTHON", "").strip()),
         "sandbox": bool(shutil.which("sandbox-exec")) if sys.platform == "darwin" else bool(shutil.which("bwrap")),
         "driveArchive": bool(archive_remote()),
     }
     uses = {"agy": "semua karyawan", "pillow": "carousel & lembar foto tema", "node": "Reels & Atelier", "reelFactory": "carousel & Reels",
-            "browser": "Reels & foto tema", "luxenaryEngine": "render & audit tema Atelier", "sandbox": "ruang kerja aman Atelier",
+            "browser": "Reels & foto tema", "luxenaryEngine": "render & audit tema Atelier",
+            "remotionStudio": "Reels cerita editorial Remotion (Arka)", "voiceoverTts": "narasi suara Bahasa Indonesia Reels (Arka)",
+            "sandbox": "ruang kerja aman Atelier",
             "driveArchive": "arsip konten ke Google Drive (rclone remote 'gdrive'); tanpa ini arsip disimpan lokal"}
     return [{"tool": k, "ready": v, "usedBy": uses[k]} for k, v in checks.items()]
 
@@ -12246,6 +12250,120 @@ def _synth_voice(text, out):
     return float(proc.stdout.strip()) if proc.returncode == 0 else 0.0
 
 
+def _remotion_studio_dir():
+    proj = str((load_company_profile() or {}).get("projectPath") or os.environ.get("LUXENARY_DIR") or "").strip()
+    cands = [
+        os.environ.get("REMOTION_STUDIO_DIR", "").strip(),
+        os.path.join(BASE_DIR, "tools", "remotion-studio"),
+        os.path.join(proj, "marketing", "reels-disposable-camera") if proj else "",
+    ]
+    for d in cands:
+        if d and os.path.isfile(os.path.join(d, "node_modules", ".bin", "remotion")) and os.path.isfile(os.path.join(d, "src", "index.jsx")):
+            return d
+    return ""
+
+
+def _ffmpeg_bin():
+    rf_ff = os.path.join(REEL_FACTORY_DIR, "node_modules", "ffmpeg-static", "ffmpeg")
+    return rf_ff if os.path.isfile(rf_ff) else (shutil.which("ffmpeg") or "ffmpeg")
+
+
+def _render_remotion_reel(req, abs_dir, mp4, stamp):
+    rem_dir = _remotion_studio_dir()
+    if not rem_dir:
+        raise RuntimeError("Remotion Studio belum terpasang di server.")
+    comp = str(req.get("composition") or "DynamicStoryReels").strip()
+    dyn_dir = os.path.join(rem_dir, "public", "_dynamic")
+    os.makedirs(dyn_dir, exist_ok=True)
+    staged = []
+    fps = 30
+    total_frames = 1114
+    props = {}
+    try:
+        if comp == "DynamicStoryReels":
+            out_scenes = []
+            for idx, sc in enumerate(req.get("scenes") or []):
+                sc_out = {
+                    "chapter": str(sc.get("chapter") or f"0{idx + 1} / BAB")[:24],
+                    "label": str(sc.get("label") or "Luxvite Studio")[:32],
+                    "badge": str(sc.get("badge") or "")[:36],
+                    "headline": str(sc.get("headline") or "")[:64],
+                    "sub": str(sc.get("sub") or "")[:90],
+                    "lead": str(sc.get("lead") or "")[:90],
+                    "accent": str(sc.get("accent") or "")[:60],
+                }
+                src_img = ""
+                if sc.get("theme"):
+                    src_img = _theme_photo(str(sc["theme"]), str(sc.get("photo") or "hero")) or ""
+                elif sc.get("uiAsset"):
+                    cand_ui = os.path.join(UPLOADS_DIR, "assets", str(sc["uiAsset"]))
+                    if os.path.isfile(cand_ui):
+                        src_img = cand_ui
+                if src_img and os.path.isfile(src_img):
+                    ext = os.path.splitext(src_img)[1] or ".jpg"
+                    rel_name = f"{stamp}-img-{idx}{ext}"
+                    dst_img = os.path.join(dyn_dir, rel_name)
+                    shutil.copy2(src_img, dst_img)
+                    staged.append(dst_img)
+                    sc_out["image"] = f"_dynamic/{rel_name}"
+                elif sc.get("editorialImage"):
+                    cand_ed = os.path.join(rem_dir, "public", "images", os.path.basename(str(sc["editorialImage"])))
+                    if os.path.isfile(cand_ed):
+                        sc_out["image"] = f"images/{os.path.basename(cand_ed)}"
+                dur_frames = 150
+                voice = str(sc.get("voice") or "").strip()
+                if voice:
+                    vo_name = f"{stamp}-vo-{idx}.mp3"
+                    vo_dst = os.path.join(dyn_dir, vo_name)
+                    secs = _synth_voice(voice, vo_dst)
+                    if secs > 0 and os.path.isfile(vo_dst):
+                        staged.append(vo_dst)
+                        sc_out["voiceFile"] = f"_dynamic/{vo_name}"
+                        dur_frames = max(120, int(round((secs + 0.65) * fps)))
+                sc_out["durationFrames"] = dur_frames
+                out_scenes.append(sc_out)
+            cta_frames = 135
+            props = {
+                "kicker": str(req.get("kicker") or "LUXVITE • UNDANGAN DIGITAL")[:48],
+                "ctaHeadline": str(req.get("ctaHeadline") or req.get("title") or "Cerita Hari Bahagia")[:80],
+                "tags": [str(t)[:28] for t in (req.get("tags") or ["Undangan Digital", "QR Buku Tamu", "RSVP Real-Time"])[:4]],
+                "scenes": out_scenes,
+                "ctaFrames": cta_frames,
+            }
+            total_frames = max(180, sum(s["durationFrames"] for s in out_scenes) + cta_frames - len(out_scenes) * 12)
+        props_file = os.path.join(abs_dir, "_remotion_props.json")
+        with open(props_file, "w", encoding="utf-8") as fp:
+            json.dump(props, fp, ensure_ascii=False)
+        rem_bin = os.path.join(rem_dir, "node_modules", ".bin", "remotion")
+        cmd = [rem_bin, "render", "src/index.jsx", comp, mp4, "--codec=h264", "--crf=20", f"--props={props_file}"]
+        env = os.environ.copy()
+        node_dir = os.path.dirname(_node_bin() or "/usr/local/bin/node")
+        env["PATH"] = node_dir + os.pathsep + env.get("PATH", "")
+        proc = subprocess.run(cmd, cwd=rem_dir, env=env, capture_output=True, text=True, timeout=900)
+        if os.path.exists(props_file):
+            os.unlink(props_file)
+        if proc.returncode != 0 or not os.path.isfile(mp4):
+            tail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-400:]
+            raise RuntimeError(f"Remotion keluar {proc.returncode}: {tail}")
+        seconds = max(3.0, round(total_frames / float(fps), 2))
+        ff = _ffmpeg_bin()
+        cover_jpg = mp4[:-4] + "-cover.jpg"
+        sheet_jpg = mp4[:-4] + "-sheet.jpg"
+        subprocess.run([ff, "-y", "-hide_banner", "-loglevel", "error", "-ss", str(max(1.0, seconds - 2.0)), "-i", mp4,
+                        "-frames:v", "1", "-update", "1", "-q:v", "2", cover_jpg], check=True, timeout=60)
+        subprocess.run([ff, "-y", "-hide_banner", "-loglevel", "error", "-i", mp4,
+                        "-vf", f"fps={(9.0 / seconds):.4f},scale=360:-1,tile=9x1", "-frames:v", "1", "-update", "1", "-q:v", "3", sheet_jpg],
+                       check=True, timeout=60)
+        return {"seconds": seconds, "bytes": os.path.getsize(mp4)}
+    finally:
+        for f_st in staged:
+            try:
+                if os.path.exists(f_st):
+                    os.unlink(f_st)
+            except Exception:
+                pass
+
+
 def render_reel_package(req, room="SOCIAL", agent_name=""):
     """Reels tema/alur: validasi → rekam demo asli & susun video → kritik visual → antrean Siap Posting (±3 menit)."""
     kind = str(req.get("kind") or "tema")
@@ -12268,7 +12386,9 @@ def render_reel_package(req, room="SOCIAL", agent_name=""):
         return {"ok": False, "error": "Musik berlisensi belum ada di tools/reel-factory/music"}
     song = songs[int(stamp[-2:]) % len(songs)]
     spec = {"kind": kind, "music": os.path.join(music_dir, song)}
-    if kind == "tema":
+    if kind == "remotion":
+        song = "warm-bed.wav (Remotion Studio)"
+    elif kind == "tema":
         mode, style = themes.get(theme, ("WEDDING", "MODERN"))
         photo = _theme_photo(theme, str(req.get("photo") or "hero"))
         if not photo:
@@ -12297,8 +12417,8 @@ def render_reel_package(req, room="SOCIAL", agent_name=""):
     with VISUAL_RENDER_LOCK:
         update_world_state({"liveStepStatus": f"🎬 {agent_name or 'Tim Social'} merender Reels {title[:40]}..."})
         try:
-            info = _visual_node("reel.js", spec, mp4, 900)
-        except (RuntimeError, subprocess.TimeoutExpired) as err:
+            info = _render_remotion_reel(req, abs_dir, mp4, stamp) if kind == "remotion" else _visual_node("reel.js", spec, mp4, 900)
+        except (RuntimeError, subprocess.SubprocessError, subprocess.TimeoutExpired) as err:
             shutil.rmtree(abs_dir, ignore_errors=True)
             return {"ok": False, "error": f"Render Reels gagal: {err}"}
     for f in os.listdir(abs_dir):
