@@ -15,7 +15,7 @@ mkdir -p "$BACKUP_DIR"
 tar -czf "$OUT_FILE" \
   -C "$APP_DIR" \
   --ignore-failed-read \
-  config memory reports daily-content skills 2>/dev/null || true
+  config memory reports daily-content content-queue archive uploads skills 2>/dev/null || true
 
 # Hapus arsip lebih tua dari KEEP_DAYS hari
 find "$BACKUP_DIR" -name "hq-backup-*.tar.gz" -type f -mtime +"$KEEP_DAYS" -delete

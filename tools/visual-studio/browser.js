@@ -28,7 +28,7 @@ function resolveChrome() {
 async function withBrowser(fn) {
   ensureLogo();
   const browser = await puppeteer.launch({ executablePath: resolveChrome(), headless: "new",
-    args: ["--no-first-run", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", "--force-color-profile=srgb"] });
+    args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--mute-audio", "--hide-scrollbars", "--allow-file-access-from-files", "--force-color-profile=srgb"] });
   try { return await fn(browser); } finally {
     await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 5000))]);
     browser.process()?.kill("SIGKILL");

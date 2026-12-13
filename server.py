@@ -15698,8 +15698,17 @@ def _execute_meeting_tasks_background(queued_tasks):
     t.start()
 
 
-def resume_in_progress_tasks():
-    """Resumes all IN_PROGRESS or TODO tasks on Taskboard in parallel across their department squads."""
+CUSTOMER_REPLY_TASK_TYPES = ("email_cs", "dm_cs")
+
+
+def run_customer_replies_during_budget_pause():
+    """Batas token harian menjeda tim, tapi pelanggan yang menunggu balasan email/DM tetap dilayani."""
+    return resume_in_progress_tasks(only_types=CUSTOMER_REPLY_TASK_TYPES)
+
+
+def resume_in_progress_tasks(only_types=None):
+    """Resumes all IN_PROGRESS or TODO tasks on Taskboard in parallel across their department squads.
+    only_types: bila diisi, hanya tugas dengan taskType itu yang dilanjutkan."""
     with TASKBOARD_LOCK:
         tb = load_taskboard()
         seen_ids = set()
@@ -15710,6 +15719,8 @@ def resume_in_progress_tasks():
             if not tid or tid in seen_ids:
                 continue
             seen_ids.add(tid)
+            if only_types and t.get("taskType") not in only_types:
+                continue
             if str(t.get("status") or "").upper() in ("IN_PROGRESS", "TODO"):
                 with _ACTIVE_TASK_IDS_LOCK:
                     if tid in _ACTIVE_RUNNING_TASK_IDS:
@@ -16699,6 +16710,11 @@ def _run_gm_autopilot_background_loop():
                             )
                         except Exception:
                             pass
+                        if time.time() >= _MODEL_OUTAGE["until"]:
+                            try:
+                                run_customer_replies_during_budget_pause()
+                            except Exception as cs_err:
+                                print(f"[cs] gagal melanjutkan balasan pelanggan: {cs_err!r}", flush=True)
                     elif not world.get("officeOff") and time.time() < _MODEL_OUTAGE["until"]:
                         update_world_state({"liveStepStatus": f"Model AI tidak merespons; tim menunggu hingga {time.strftime('%H:%M', time.localtime(_MODEL_OUTAGE['until']))}"})
                     elif not world.get("officeOff"):

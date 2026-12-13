@@ -14,10 +14,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY server.py hq_team.py hq_visual.py index.html ./
+COPY server.py hq_team.py hq_visual.py hq_email.py hq_social.py hq_web.py index.html three.min.js ./
+COPY tools/ ./tools/
 COPY brand/ ./brand/
 
-RUN mkdir -p config memory reports daily-content skills
+RUN mkdir -p config memory reports daily-content content-queue archive uploads skills
 
 EXPOSE 8484
 

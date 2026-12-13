@@ -17,6 +17,9 @@ services:
       - ../memory:/app/memory
       - ../reports:/app/reports
       - ../daily-content:/app/daily-content
+      - ../content-queue:/app/content-queue
+      - ../archive:/app/archive
+      - ../uploads:/app/uploads
       - ../skills:/app/skills
     logging:
       driver: "json-file"

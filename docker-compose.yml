@@ -13,6 +13,8 @@ services:
       - ./skills:/app/skills
       - ./reports:/app/reports
       - ./daily-content:/app/daily-content
+      - ./content-queue:/app/content-queue
+      - ./archive:/app/archive
       - ./uploads:/app/uploads
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8484/api/health', timeout=4)"]

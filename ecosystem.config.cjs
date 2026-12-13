@@ -11,8 +11,9 @@ module.exports = {
       watch: false,
       max_memory_restart: "300M",
       env: {
+        TZ: "Asia/Makassar",
         PYTHONUNBUFFERED: "1",
-        // Alamat publik media untuk Meta; tunnel "luxvite-media" hanya meneruskan /media/.
+        // Alamat publik media untuk Meta; tunnel "luxvite-media" hanya meneruskan /media/ dan /oauth/meta/callback.
         HQ_PUBLIC_URL: "https://media.ammang.my.id",
       },
     },
