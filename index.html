@@ -10970,10 +10970,14 @@
       agentsListEl.innerHTML = globalFbBar + agents.map(ag => {
         const opts = `<option value="" ${!ag.model ? 'selected' : ''}>⚠️ (Tidak Ada / OFF)</option>` + buildGroupedModelOptionsHtml(ag.model, { compact: true });
         const fbOpts = `<option value="" ${!ag.fallbackModel ? 'selected' : ''}>🛡️ Fallback: ${DEFAULT_FALLBACK_MODEL ? `Default (${DEFAULT_FALLBACK_MODEL})` : 'Tidak Ada'}</option>` + buildGroupedModelOptionsHtml(ag.fallbackModel, { compact: true, prefix: "🛡️ " });
+        const isExtraHire = Number(ag.id) >= 101;
+        const isLeadBadge = ag.id === 10
+          ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9.5px] font-bold">GM</span>`
+          : (isExtraHire ? `<span class="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9.5px] font-bold">Rekrutan</span>` : ``);
         return `
           <div class="p-2.5 rounded-lg bg-[#1c1c28] border border-white/5 flex flex-wrap items-center justify-between gap-2">
             <div class="min-w-[190px]">
-              <span class="font-bold text-xs text-white">${ag.name}</span>
+              <span class="font-bold text-xs text-white">${ag.name}</span>${isLeadBadge}
               <span class="text-[11px] text-slate-400"> · ${ag.role}</span>
             </div>
             <div class="flex flex-1 flex-wrap items-center gap-1.5 min-w-[260px]">

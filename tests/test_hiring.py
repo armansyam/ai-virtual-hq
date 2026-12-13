@@ -67,12 +67,15 @@ class PureRules(unittest.TestCase):
         self.assertNotIn(101, hq_team.TEAM_BY_ID)
 
     def test_limits(self):
+        # Default: tanpa batas kuota kaku (hak penuh Manager & GM selama efisien)
+        self.assertIsNone(hq_team.HIRE_LIMIT_PER_DEPT)
+        self.assertIsNone(hq_team.HIRE_LIMIT_TOTAL)
         hires = []
-        for i in range(hq_team.HIRE_LIMIT_PER_DEPT):
-            h = hq_team.make_hire({**SPEC, "name": ("Satu", "Dua", "Tiga")[i]}, "ADMIN", NOW)
+        for i in range(4):
+            h = hq_team.make_hire({**SPEC, "name": ("Satu", "Dua", "Tiga", "Empat")[i]}, "ADMIN", NOW)
             hires.append(h)
             hq_team.register_hires(hires)
-        self.assertFalse(hq_team.hire_room_left("ADMIN"))
+        self.assertTrue(hq_team.hire_room_left("ADMIN"))
         self.assertTrue(hq_team.hire_room_left("FINANCE"))
 
     def test_idle_hire_after_probation(self):
@@ -185,15 +188,25 @@ class ServerFlow(unittest.TestCase):
             ok_w, _ = server.team_hire_staff(8, "Putri", "ADMIN", {**SPEC, "dept": "THEMES"}, direct_approve=True)
             self.assertFalse(ok_w)
 
-            # Manager hires for own department in CEO chat -> immediately AKTIF
+            # Manager hires for own department in CEO chat -> immediately AKTIF (no hard cap)
             ok_h, msg_h = server.team_hire_staff(8, "Putri", "ADMIN", SPEC, direct_approve=True)
             self.assertTrue(ok_h, msg_h)
             self.assertEqual(self.hires[0]["status"], "AKTIF")
             self.assertIn(101, hq_team.TEAM_BY_ID)
 
-            # Stale CLI model on #101 automatically follows manager's API model
-            mid, ep, _ = server._resolve_agent_model_creds(101)
-            self.assertEqual((mid, ep), ("luxvite-team", "http://127.0.0.1:20128/v1"))
+            # Explicit model set on #101 in UI is ALWAYS honored independently of GM/Manager's model!
+            mid, _, _ = server._resolve_agent_model_creds(101)
+            self.assertEqual(mid, "Gemini 4 Neon (High)")
+
+            # Manager can update hired staff's jobdesk, role, keywords, and weeklyTarget
+            with _Patch(server, load_jobdesk_overrides=lambda: {}, save_jobdesk_overrides=lambda d: None):
+                ok_u, msg_u = server.team_update_staff(
+                    8, "Putri", "ADMIN",
+                    {"name": "Nadia", "role": "Spesialis Eskalasi VIP", "job": "Menangani komplain prioritas & domain klien.", "weeklyTarget": 15}
+                )
+                self.assertTrue(ok_u, msg_u)
+                self.assertEqual(hq_team.TEAM_BY_ID[101]["role"], "Spesialis Eskalasi VIP")
+                self.assertEqual(hq_team.TEAM_BY_ID[101]["kpi"]["target"], 15)
 
             # Core team member cannot be dismissed
             ok_c, _ = server.team_dismiss_hire(10, "Raka", "ADMIN", {"name": "Putri"})

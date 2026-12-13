@@ -7,6 +7,7 @@ Prinsip:
 
 Modul ini murni (tanpa I/O) supaya bisa diuji tanpa server.
 """
+import copy
 import re
 import time
 from datetime import datetime, timedelta
@@ -367,12 +368,13 @@ def build_scoreboard(events, queue, usage, business=None, tasks=None, now_ts=Non
     }
 
 
-# ---------- Rekrut oleh kepala departemen ----------
-# Staf tambahan hanya bila antrean terbukti menumpuk, diputuskan GM, dibatasi jumlahnya, dan diberhentikan bila tidak menghasilkan.
+# ---------- Rekrut & Kelola Staf oleh Kepala Departemen & GM ----------
+# Hak penuh Manager & GM: tanpa batas kuota kaku, selama efisien, pembagian tugas jelas, dan hasil kerja lulus QA.
+_BASE_CORE_TEAM = copy.deepcopy(TEAM)
 CORE_IDS = frozenset(m["id"] for m in TEAM)
 HIRE_ID_START = 101
-HIRE_LIMIT_PER_DEPT = 2
-HIRE_LIMIT_TOTAL = 6
+HIRE_LIMIT_PER_DEPT = None
+HIRE_LIMIT_TOTAL = None
 HIRE_MIN_BACKLOG = 5          # tugas terbuka departemen ...
 HIRE_BACKLOG_AGE_SEC = 24 * 3600  # ... yang menunggu lebih dari sehari
 HIRE_PROBATION_DAYS = 14      # tanpa satu pun hasil lulus QA dalam masa ini = diberhentikan
@@ -399,7 +401,9 @@ def hires():
 
 def hire_room_left(dept):
     extra = hires()
-    return len(extra) < HIRE_LIMIT_TOTAL and sum(1 for m in extra if m["room"] == dept) < HIRE_LIMIT_PER_DEPT
+    ok_total = HIRE_LIMIT_TOTAL is None or len(extra) < HIRE_LIMIT_TOTAL
+    ok_dept = HIRE_LIMIT_PER_DEPT is None or sum(1 for m in extra if m["room"] == dept) < HIRE_LIMIT_PER_DEPT
+    return ok_total and ok_dept
 
 
 def make_hire(spec, dept, now_ts, taken_ids=()):
@@ -428,9 +432,29 @@ def make_hire(spec, dept, now_ts, taken_ids=()):
     }
 
 
-def register_hires(active):
-    """Pasang staf tambahan yang aktif ke TEAM (menggantikan daftar sebelumnya). Tim inti tidak tersentuh."""
-    TEAM[:] = [m for m in TEAM if m["id"] in CORE_IDS] + [dict(h) for h in active or [] if h.get("id") not in CORE_IDS]
+def register_hires(active, overrides=None):
+    """Pasang staf tambahan yang aktif ke TEAM + terapkan pembaruan jobdesk dari Manager/GM."""
+    ov_map = overrides if isinstance(overrides, dict) else {}
+    rebuilt = []
+    for base_m in _BASE_CORE_TEAM:
+        m = copy.deepcopy(base_m)
+        ov = ov_map.get(str(m["id"])) or ov_map.get(m["id"])
+        if isinstance(ov, dict):
+            for k in ("role", "job", "output"):
+                if str(ov.get(k) or "").strip():
+                    m[k] = str(ov[k]).strip()
+            if isinstance(ov.get("kw"), list):
+                m["kw"] = [str(x).strip().lower()[:30] for x in ov["kw"] if str(x).strip()][:20]
+            if ov.get("weeklyTarget") is not None and m["kpi"]["scope"] != "business":
+                try:
+                    m["kpi"]["target"] = max(1, min(100, int(ov["weeklyTarget"])))
+                except (TypeError, ValueError):
+                    pass
+        rebuilt.append(m)
+    for h in active or []:
+        if h.get("id") not in CORE_IDS:
+            rebuilt.append(copy.deepcopy(h))
+    TEAM[:] = rebuilt
     TEAM_BY_ID.clear()
     TEAM_BY_ID.update({m["id"]: m for m in TEAM})
 

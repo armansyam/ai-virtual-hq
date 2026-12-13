@@ -172,7 +172,8 @@ def load_roster():
                 for core in hq_team.roster_agents():
                     mine = saved.get(core["id"]) or {}
                     agents.append({**core, **{k: mine[k] for k in ("name", "model", "shirtColor", "hairColor") if k in mine}})
-                agents += [a for a in saved.values() if isinstance(a.get("id"), int) and a["id"] > 100]
+                seen_ids = {a["id"] for a in agents}
+                agents += [a for a in saved.values() if isinstance(a.get("id"), int) and a["id"] > 100 and a["id"] not in seen_ids]
                 return {"template": raw["template"], "agents": agents}
         except (OSError, ValueError) as err:
             print(f"[roster] {ROSTER_FILE} tidak terbaca, memakai Tim Inti: {err!r}", flush=True)
@@ -5718,14 +5719,14 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
     _caller_m = _team_member(agent_id) if agent_id is not None else None
     if (_caller_m and _caller_m.get("lead")) or (agent_id is None and room_key in ("SOCIAL", "THEMES", "GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "TOWNHALL")):
         lines.append(
-            "\nALAT REKRUT & KELOLA STAF (khusus Kepala Departemen & GM Raka): kamu BERWENANG merekrut staf AI baru ke tim "
-            f"(maks. {hq_team.HIRE_LIMIT_PER_DEPT} staf tambahan per departemen, total {hq_team.HIRE_LIMIT_TOTAL} se-kantor, masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari, otomatis memakai model kepala departemen). "
-            "Jangan pernah menjawab 'tidak bisa spawn anggota baru': jalankan langsung dengan:\n"
-            '[[TOOL_CALL:{"source":"team","action":"hire","dept":"SOCIAL|THEMES|GROWTH|ADMIN|ENGINEERING|FINANCE","name":"NamaDepanUnik",'
+            "\nALAT REKRUT & KELOLA JOBDESK STAF (hak penuh Kepala Departemen & GM Raka): kamu BERWENANG menambah staf baru tanpa batas kuota kaku "
+            "(utamakan efisiensi, pembagian tugas tidak tumpang tindih, dan kualitas hasil lulus QA), memperbarui jobdesk/peran/KPI staf, atau melepas staf tambahan:\n"
+            '1. Rekrut staf baru: [[TOOL_CALL:{"source":"team","action":"hire","dept":"SOCIAL|THEMES|GROWTH|ADMIN|ENGINEERING|FINANCE","name":"NamaDepanUnik",'
             '"role":"Peran singkat","job":"Satu kalimat pekerjaan utama","output":"Hasil lulus QA yang ditagih",'
-            '"kw":["kata","kunci","tugas"],"weeklyTarget":8,"reason":"Alasan kebutuhan / arahan CEO"}]]\n'
-            "Melepas staf tambahan (hanya staf rekrutan tambahan, bukan 11 tim inti):\n"
-            '[[TOOL_CALL:{"source":"team","action":"dismiss","name":"NamaStafTambahan","reason":"Alasan pemberhentian"}]]'
+            '"kw":["kata","kunci","tugas"],"weeklyTarget":8,"reason":"Alasan efisiensi / kebutuhan"}]]\n'
+            '2. Ganti/perbarui jobdesk staf (tim inti maupun staf tambahan): [[TOOL_CALL:{"source":"team","action":"update","name":"NamaStaf",'
+            '"role":"Peran baru (opsional)","job":"Deskripsi jobdesk baru","output":"Hasil baru yang ditagih","kw":["kata","kunci"],"weeklyTarget":10}]]\n'
+            '3. Lepas staf tambahan (khusus ID >= 101): [[TOOL_CALL:{"source":"team","action":"dismiss","name":"NamaStafTambahan","reason":"Alasan pemberhentian"}]]'
         )
 
     room_key = {"DEPT1_SOCIAL": "SOCIAL", "DEPT2_THEMES": "THEMES", "DEPT3_GROWTH": "GROWTH", "DEPT4_OPS": "ADMIN", "DEPT5_ENG": "ENGINEERING", "DEPT6_FIN": "FINANCE"}.get(
@@ -13797,7 +13798,7 @@ def team_hire_staff(caller_id, caller_name, caller_room, req_obj, direct_approve
                                  f"Diperiksa {lead['name']}; masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari.")
         bump_world_chat_version(toast_msg=f"👋 {hire['name']} bergabung di {dept} sebagai {hire['role']}")
         return True, (f"Berhasil: {hire['name']} (#{hire['id']}, {hire['role']}) resmi bergabung dan AKTIF di departemen {dept} "
-                      f"(otomatis memakai model {lead['name']}, diperiksa {lead['name']}, masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari).")
+                      f"(diperiksa {lead['name']}, model awal tersedia & tetap bisa diganti sendiri di Pengaturan Model per Karyawan).")
     hire.update(status="MENUNGGU_GM", dept=dept, proposedTs=now, proposedBy=caller["name"], evidence="Usulan otonom kepala departemen")
     records.append(hire)
     save_hires(records)
@@ -13806,6 +13807,98 @@ def team_hire_staff(caller_id, caller_name, caller_room, req_obj, direct_approve
     apv_id = _queue_agent_action_for_ceo_approval("HIRE_STAFF", f"Rekrut {hire['name']} ({hire['role']}) untuk {dept}", detail,
                                                   {"hireId": hire["id"]}, room=dept, agent_id=caller["id"], agent_name=caller["name"])
     return True, f"Usulan rekrut {hire['name']} ({hire['role']}) di {dept} terkirim ke GM Raka untuk diputuskan ({apv_id})."
+
+
+def team_update_staff(caller_id, caller_name, caller_room, req_obj):
+    """Kepala Departemen atau GM Raka mengganti / memperbarui jobdesk, peran, kata kunci tugas, atau target KPI staf."""
+    caller = _team_member(caller_id)
+    if not caller or not caller.get("lead"):
+        return False, "Ditolak: hanya Kepala Departemen atau GM Raka yang berwenang mengubah jobdesk staf."
+    who = str(req_obj.get("name") or req_obj.get("id") or req_obj.get("to") or "").strip()
+    if not who:
+        return False, "Ditolak: sebutkan `name` staf yang jobdesk-nya ingin diperbarui."
+    target = _team_member(who)
+    if not target:
+        return False, f"Ditolak: staf '{who}' tidak ditemukan di tim aktif."
+    t_dept = target.get("room")
+    if caller["id"] != hq_team.GM_ID and t_dept != caller["room"]:
+        return False, f"Ditolak: {target['name']} berada di departemen {t_dept}, bukan {caller['room']}."
+    if target["id"] == hq_team.GM_ID and caller["id"] != hq_team.GM_ID:
+        return False, "Ditolak: tidak bisa mengubah jobdesk General Manager."
+
+    changes = []
+    new_role = str(req_obj.get("role") or "").strip()[:80]
+    new_job = str(req_obj.get("job") or req_obj.get("brief") or "").strip()[:300]
+    new_out = str(req_obj.get("output") or "").strip()[:120]
+    new_kw = [str(x).strip().lower()[:30] for x in (req_obj.get("kw") or req_obj.get("keywords") or []) if str(x).strip()][:20] if ("kw" in req_obj or "keywords" in req_obj) else None
+    new_target = None
+    if req_obj.get("weeklyTarget") is not None or req_obj.get("target") is not None:
+        try:
+            new_target = max(1, min(100, int(req_obj.get("weeklyTarget") if req_obj.get("weeklyTarget") is not None else req_obj.get("target"))))
+        except (TypeError, ValueError):
+            new_target = None
+    new_dept = _room_key(str(req_obj.get("dept") or "").strip()) if (caller["id"] == hq_team.GM_ID and req_obj.get("dept") and target["id"] not in hq_team.CORE_IDS) else ""
+
+    if target["id"] not in hq_team.CORE_IDS:
+        records = load_hires()
+        rec = next((r for r in records if r.get("id") == target["id"] and r.get("status") == "AKTIF"), None)
+        if not rec:
+            return False, f"Ditolak: data rekrutan '{target['name']}' tidak ditemukan."
+        if new_role:
+            rec["role"] = new_role
+            rec.setdefault("kpi", {})["label"] = f"{new_role[:40]} lulus QA / minggu"
+            changes.append(f"peran → {new_role}")
+        if new_job:
+            rec["job"] = new_job
+            changes.append(f"jobdesk → {new_job}")
+        if new_out:
+            rec["output"] = new_out
+            changes.append(f"output → {new_out}")
+        if new_kw is not None:
+            rec["kw"] = new_kw
+            changes.append(f"kata kunci → {', '.join(new_kw)}")
+        if new_target is not None:
+            rec.setdefault("kpi", {})["target"] = new_target
+            changes.append(f"target → {new_target}/minggu")
+        if new_dept and new_dept in hq_team.DEPT_KEYS and new_dept != rec.get("room"):
+            lead_new = (DEPT_SQUADS.get(new_dept) or {}).get("manager")
+            rec["room"] = new_dept
+            rec["dept"] = new_dept
+            if lead_new:
+                rec["modelFrom"] = lead_new["id"]
+                rec["skill"] = (hq_team.TEAM_BY_ID.get(lead_new["id"]) or {}).get("skill", rec.get("skill", ""))
+            changes.append(f"mutasi ke {new_dept}")
+        if not changes:
+            return False, "Ditolak: isi minimal satu perubahan (`role`, `job`, `output`, `kw`, atau `weeklyTarget`)."
+        save_hires(records)
+    else:
+        ovs = load_jobdesk_overrides()
+        cur_ov = dict(ovs.get(str(target["id"])) or {})
+        if new_role:
+            cur_ov["role"] = new_role
+            changes.append(f"peran → {new_role}")
+        if new_job:
+            cur_ov["job"] = new_job
+            changes.append(f"jobdesk → {new_job}")
+        if new_out:
+            cur_ov["output"] = new_out
+            changes.append(f"output → {new_out}")
+        if new_kw is not None:
+            cur_ov["kw"] = new_kw
+            changes.append(f"kata kunci → {', '.join(new_kw)}")
+        if new_target is not None and target["kpi"]["scope"] != "business":
+            cur_ov["weeklyTarget"] = new_target
+            changes.append(f"target → {new_target}/minggu")
+        if not changes:
+            return False, "Ditolak: isi minimal satu perubahan (`role`, `job`, `output`, `kw`, atau `weeklyTarget`)."
+        ovs[str(target["id"])] = cur_ov
+        save_jobdesk_overrides(ovs)
+
+    _refresh_team()
+    summary_txt = "; ".join(changes)
+    _safe_chat(new_dept or t_dept, caller, f"[JOBDESK DIPERBARUI] {target['name']} (#{target['id']}): {summary_txt}.")
+    bump_world_chat_version(toast_msg=f"📝 Jobdesk {target['name']} diperbarui oleh {caller['name']}")
+    return True, f"Berhasil: jobdesk {target['name']} (#{target['id']}) diperbarui ({summary_txt})."
 
 
 def team_dismiss_hire(caller_id, caller_name, caller_room, req_obj):
@@ -14254,11 +14347,10 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                             team_calls["propose"] += 1
                             ok_t, msg_t = team_propose_work(agent_id, agent_name, room, req_obj.get("to"), req_obj.get("title"), req_obj.get("brief"))
                     elif act in ("hire", "recruit", "rekrut"):
-                        if team_calls["hire"] >= 2:
-                            ok_t, msg_t = False, "Ditolak: maksimal 2 perekrutan staf per giliran."
-                        else:
-                            team_calls["hire"] += 1
-                            ok_t, msg_t = team_hire_staff(agent_id, agent_name, room, req_obj, direct_approve=bool(ceo_direct))
+                        team_calls["hire"] += 1
+                        ok_t, msg_t = team_hire_staff(agent_id, agent_name, room, req_obj, direct_approve=bool(ceo_direct))
+                    elif act in ("update", "update_job", "edit_job", "jobdesk", "perbarui"):
+                        ok_t, msg_t = team_update_staff(agent_id, agent_name, room, req_obj)
                     elif act in ("dismiss", "fire", "let_go", "berhentikan"):
                         ok_t, msg_t = team_dismiss_hire(agent_id, agent_name, room, req_obj)
                     else:
@@ -15186,17 +15278,20 @@ def _resolve_agent_model_creds(agent_id):
     saved = load_saved_config()
     am = saved.get("agent_models") or {}
     models = saved.get("models") or []
+    # 1) Pilihan model spesifik per karyawan di Pengaturan UI SELALU dihormati (tidak pernah dipaksa ikut GM/Manager).
     mid = am.get(str(agent_id)) or am.get(agent_id) or ""
-    if str(agent_id).isdigit() and int(agent_id) not in hq_team.CORE_IDS:
-        src = (hq_team.TEAM_BY_ID.get(int(agent_id)) or {}).get("modelFrom")
-        lead_mid = (am.get(str(src)) or am.get(src) or "") if src else ""
-        # Bila staf rekrutan belum punya model sendiri ATAU masih tertinggal di model CLI lama saat manajernya sudah pindah ke model API,
-        # otomatis ikuti model kepala departemennya agar konsisten dengan "Terapkan ke Semua Staf".
-        if lead_mid and (not mid or (mid in MODEL_DISPLAY_TO_AGY_ID and lead_mid not in MODEL_DISPLAY_TO_AGY_ID)):
-            mid = lead_mid
-    elif not mid and str(agent_id).isdigit():
-        src = (hq_team.TEAM_BY_ID.get(int(agent_id)) or {}).get("modelFrom")
-        mid = am.get(str(src)) or am.get(src) or "" if src else ""
+    # 2) Hanya bila karyawan baru belum dipilihkan model sendiri di UI, pakai model awal dari staf se-departemen / fallback / kepala departemen.
+    if not mid and str(agent_id).isdigit():
+        member = hq_team.TEAM_BY_ID.get(int(agent_id)) or {}
+        dept = member.get("room") or ""
+        peer = next((m for m in hq_team.TEAM if m["id"] in hq_team.CORE_IDS and not m.get("lead") and m.get("room") == dept), None)
+        if peer:
+            mid = am.get(str(peer["id"])) or am.get(peer["id"]) or ""
+        if not mid:
+            src = member.get("modelFrom")
+            mid = (am.get(str(src)) or am.get(src) or "") if src else ""
+        if not mid:
+            mid = (saved.get("default_fallback_model") or "").strip()
     if not mid and models:
         first_m = next((m for m in models if isinstance(m, dict) and m.get("id")), None)
         if first_m:
@@ -15768,9 +15863,28 @@ DEPT_SQUADS = hq_team.build_squads()
 
 # ===== Rekrut staf oleh kepala departemen (aturan di hq_team). Disimpan di config/team_hires.json.
 HIRES_FILE = os.path.join(CONFIG_DIR, "team_hires.json")
+JOBDESK_OVERRIDES_FILE = os.path.join(CONFIG_DIR, "jobdesk_overrides.json")
 HIRE_ASK_COOLDOWN_SEC = 7 * 86400
 _HIRES_LOCK = threading.Lock()
 _TEAM_REVIEW = {"ts": 0.0}
+
+
+def load_jobdesk_overrides():
+    try:
+        with open(JOBDESK_OVERRIDES_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_jobdesk_overrides(data):
+    with _HIRES_LOCK:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        tmp = JOBDESK_OVERRIDES_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data if isinstance(data, dict) else {}, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, JOBDESK_OVERRIDES_FILE)
 
 
 def load_hires():
@@ -15792,8 +15906,11 @@ def save_hires(items):
 
 
 def _refresh_team():
-    """Pasang staf tambahan yang AKTIF ke tim dan bentuk ulang squad (objek DEPT_SQUADS yang sama, diganti isinya)."""
-    hq_team.register_hires([h for h in load_hires() if h.get("status") == "AKTIF" and isinstance(h.get("id"), int)])
+    """Pasang staf tambahan yang AKTIF + override jobdesk ke tim dan bentuk ulang squad."""
+    hq_team.register_hires(
+        [h for h in load_hires() if h.get("status") == "AKTIF" and isinstance(h.get("id"), int)],
+        overrides=load_jobdesk_overrides(),
+    )
     fresh = hq_team.build_squads()
     DEPT_SQUADS.clear()
     DEPT_SQUADS.update(fresh)
