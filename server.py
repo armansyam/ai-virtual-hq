@@ -1797,7 +1797,7 @@ AGY_AUTH_SESSION = {
     "verified": False,
     "status": "Belum Login CLI (Gunakan tombol Login OAuth di Pengaturan AI atau langsung gunakan Live MCP Engine)"
 }
-_AGY_LOGIN_STATUS_CACHE = {"ts": 0.0, "ok": False}
+_AGY_LOGIN_STATUS_CACHE = {"ts": 0.0, "ok": False, "email": None, "auth_method": None}
 
 
 def _check_agy_logged_in(agy_path="", force=False):
@@ -1807,12 +1807,20 @@ def _check_agy_logged_in(agy_path="", force=False):
     now = time.time()
     if not force and now - _AGY_LOGIN_STATUS_CACHE["ts"] < 45:
         return bool(_AGY_LOGIN_STATUS_CACHE["ok"])
+    email = None
+    auth_method = None
     try:
         r = subprocess.run([agy_path, "login", "--status"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=6)
         ok = (r.returncode == 0)
+        if ok:
+            txt = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+            m = re.search(r"Signed in as\s+([^\s(]+)(?:\s*\(([^)]+)\))?", txt, re.I)
+            if m:
+                email = m.group(1).strip()
+                auth_method = (m.group(2) or "Google OAuth").strip()
     except Exception:
         ok = False
-    _AGY_LOGIN_STATUS_CACHE.update({"ts": now, "ok": ok})
+    _AGY_LOGIN_STATUS_CACHE.update({"ts": now, "ok": ok, "email": email, "auth_method": auth_method})
     return ok
 
 
@@ -2265,6 +2273,9 @@ def detect_antigravity_account():
                 break
         except Exception:
             continue
+    if not email and _check_agy_logged_in():
+        email = _AGY_LOGIN_STATUS_CACHE.get("email")
+        auth_method = auth_method or _AGY_LOGIN_STATUS_CACHE.get("auth_method")
     return {"email": email, "auth_method": auth_method}
 
 

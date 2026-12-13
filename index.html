@@ -8736,8 +8736,8 @@
       };
 
       let html = "";
-      if (agyGemini4.length) html += `<optgroup label="⚡ Antigravity CLI — Gemini 4 (Low / Med / High / XHigh)">${agyGemini4.map(renderOpt).join("")}</optgroup>`;
-      if (agyOther.length) html += `<optgroup label="⚡ Antigravity CLI — Flash, Claude &amp; Lainnya">${agyOther.map(renderOpt).join("")}</optgroup>`;
+      const agyCombined = [...agyGemini4, ...agyOther];
+      if (agyCombined.length) html += `<optgroup label="⚡ Antigravity CLI (1 Akun · Gemini &amp; Claude)">${agyCombined.map(renderOpt).join("")}</optgroup>`;
       if (claudeLocal.length) html += `<optgroup label="🤖 Claude Local Session">${claudeLocal.map(renderOpt).join("")}</optgroup>`;
       apiGroups.forEach((list, gLabel) => {
         html += `<optgroup label="🌐 API · ${esc(gLabel)}">${list.map(renderOpt).join("")}</optgroup>`;
