@@ -8815,6 +8815,11 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
         if _is_desktop_mode() and (self.client_address and self.client_address[0] in ("127.0.0.1", "::1")):
             creds = _load_admin_credentials()
             return (creds["username"] if creds else "ceo")
+        hdr_tok = (self.headers.get("X-HQ-Session") or "").strip()
+        if hdr_tok:
+            verified = _verify_session_token(hdr_tok)
+            if verified:
+                return verified
         cookie_hdr = self.headers.get("Cookie", "")
         if not cookie_hdr:
             return None
@@ -8822,11 +8827,14 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             c = SimpleCookie()
             c.load(cookie_hdr)
             m = c.get(SESSION_COOKIE_NAME)
-            if not m:
-                return None
-            return _verify_session_token(m.value)
+            if m and m.value:
+                verified = _verify_session_token(m.value)
+                if verified:
+                    return verified
         except Exception:
-            return None
+            pass
+        m_re = re.search(r"(?:^|;\s*)" + re.escape(SESSION_COOKIE_NAME) + r"=([A-Za-z0-9_.-]+)", cookie_hdr)
+        return _verify_session_token(m_re.group(1)) if m_re else None
 
     def _send_json(self, status_code, payload, extra_headers=None):
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -9381,9 +9389,17 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 self.end_headers()
             return
 
-        if clean_path in ("/", "/live", "/login", "/admin"):
-            self.path = "/index.html"
-            super().do_GET()
+        if clean_path in ("/", "/index.html", "/live", "/login", "/admin"):
+            idx_path = os.path.join(BASE_DIR, "index.html")
+            with open(idx_path, "rb") as f_idx:
+                raw_idx = f_idx.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(raw_idx)))
+            self._send_security_headers()
+            self.end_headers()
+            self.wfile.write(raw_idx)
             return
 
         allowed_public_static = (
@@ -9438,7 +9454,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             sec_attr = "; Secure" if self._is_https_request() else ""
             self._send_json(
                 200,
-                {"ok": True, "authenticated": True, "username": saved_user},
+                {"ok": True, "authenticated": True, "username": saved_user, "sessionToken": tok},
                 extra_headers=[("Set-Cookie", f"{SESSION_COOKIE_NAME}={tok}; Path=/; Max-Age={ttl}; HttpOnly; SameSite=Lax{sec_attr}")],
             )
             return
@@ -9469,7 +9485,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             sec_attr = "; Secure" if self._is_https_request() else ""
             self._send_json(
                 200,
-                {"ok": True, "authenticated": True, "username": creds["username"]},
+                {"ok": True, "authenticated": True, "username": creds["username"], "sessionToken": tok},
                 extra_headers=[("Set-Cookie", f"{SESSION_COOKIE_NAME}={tok}; Path=/; Max-Age={ttl}; HttpOnly; SameSite=Lax{sec_attr}")],
             )
             return
@@ -9515,7 +9531,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             sec_attr = "; Secure" if self._is_https_request() else ""
             self._send_json(
                 200,
-                {"ok": True, "username": saved_user, "message": "Username/Password Admin berhasil diperbarui."},
+                {"ok": True, "username": saved_user, "sessionToken": tok, "message": "Username/Password Admin berhasil diperbarui."},
                 extra_headers=[("Set-Cookie", f"{SESSION_COOKIE_NAME}={tok}; Path=/; Max-Age={ttl}; HttpOnly; SameSite=Lax{sec_attr}")],
             )
             return

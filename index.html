@@ -14221,6 +14221,27 @@
     var AUTH_CURRENT_USERNAME = "";
     var IS_LIVE_READONLY = true;
 
+    (function installHqSessionHeaderFallback() {
+      const origFetch = window.fetch ? window.fetch.bind(window) : null;
+      if (!origFetch) return;
+      window.fetch = function(input, init) {
+        try {
+          const url = typeof input === "string" ? input : (input && input.url) || "";
+          if (url.startsWith("/api/") || url.startsWith(window.location.origin + "/api/")) {
+            const tok = localStorage.getItem("hq_session_token") || "";
+            if (tok) {
+              const nextInit = Object.assign({}, init || {});
+              const hdrs = new Headers(nextInit.headers || (typeof input !== "string" && input && input.headers) || {});
+              if (!hdrs.has("X-HQ-Session")) hdrs.set("X-HQ-Session", tok);
+              nextInit.headers = hdrs;
+              return origFetch(input, nextInit);
+            }
+          }
+        } catch (e) {}
+        return origFetch(input, init);
+      };
+    })();
+
     function syncAdminAccountUI(username) {
       if (username) AUTH_CURRENT_USERNAME = username;
       const pill = document.getElementById("admin-account-username-pill");
@@ -14286,6 +14307,9 @@
           showFb((data && data.error) || "Gagal memperbarui akun Admin.", false);
           return;
         }
+        if (data.sessionToken) {
+          try { localStorage.setItem("hq_session_token", data.sessionToken); } catch (e) {}
+        }
         syncAdminAccountUI(data.username || newUsername);
         toggleAdminCredForm(false);
         updateToast(`Akun Admin diperbarui (${data.username || newUsername}). Sesi login otomatis diperpanjang.`);
@@ -14349,8 +14373,22 @@
           }
           return;
         }
+        if (data.sessionToken) {
+          try { localStorage.setItem("hq_session_token", data.sessionToken); } catch (e) {}
+        }
+        if (_PUBLIC_POLL_TIMER) {
+          clearInterval(_PUBLIC_POLL_TIMER);
+          _PUBLIC_POLL_TIMER = null;
+        }
+        IS_AUTHENTICATED = true;
+        AUTH_NEEDS_SETUP = false;
         closeAuthModal();
-        window.location.href = "/";
+        syncAdminAccountUI(data.username || username);
+        applyLiveReadonlyUI(false);
+        hydrateConfigFromServer();
+        hydrateHqLayoutFromServer();
+        refreshLivePlatformData(false);
+        syncWorldStateFromServer(true);
       } catch (e) {
         if (errEl) {
           errEl.textContent = "Gagal menghubungi server auth.";
@@ -14362,10 +14400,11 @@
     }
 
     async function logoutAdminSession() {
+      try { localStorage.removeItem("hq_session_token"); } catch (e) {}
       try {
         await fetch("/api/auth/logout", { method: "POST" });
       } catch (e) {}
-      window.location.href = "/";
+      window.location.reload();
     }
 
     function applyLiveReadonlyUI(active) {
