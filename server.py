@@ -38,6 +38,21 @@ import hq_web
 import hq_visual
 import hq_email
 
+# PM2 menyuntikkan NODE_CHANNEL_FD ke proses anak; bila diwariskan ke sub-proses Node.js (shoot.js, tsx, remotion, slides.js),
+# Node v22 keluar dengan SIGABRT (-6) karena FD pipe IPC tertutup di Python subprocess. Bersihkan sejak startup.
+_PM2_POISON_ENV_KEYS = ("NODE_CHANNEL_FD", "NODE_CHANNEL_SERIALIZATION_MODE")
+_PM2_STRIPPED_AT_BOOT = [k for k in _PM2_POISON_ENV_KEYS if k in os.environ]
+for _pm2_k in _PM2_POISON_ENV_KEYS:
+    os.environ.pop(_pm2_k, None)
+
+
+def _clean_subproc_env(base=None, **overrides):
+    env = dict(os.environ if base is None else base)
+    for k in _PM2_POISON_ENV_KEYS:
+        env.pop(k, None)
+    env.update(overrides)
+    return env
+
 
 def _resolve_data_dir():
     env_dir = os.environ.get("APP_DATA_DIR", "").strip()
@@ -5515,7 +5530,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
 
     # 1. On-Demand Pre-Fetch ONLY when user prompt explicitly requests live metrics/ops
     wants_finance = any(w in low for w in ["keuangan", "omzet", "profit", "laba", "rugi", "opex", "bep", "kas", "finance", "pendapatan", "pengeluaran", "margin"])
-    wants_kpi = any(w in low for w in ["kpi", "statistik", "laporan bisnis", "jumlah order", "jumlah user", "total transaksi", "performa penjualan"])
+    wants_kpi = any(w in low for w in ["kpi", "statistik", "laporan bisnis", "jumlah order", "jumlah user", "total transaksi", "performa penjualan", "funnel", "pendaftar", "luxvite_get_business_kpi_report"])
     wants_ops = any(w in low for w in ["cek server", "status server", "health", "vps", "pm2", "log error", "ops log", "server down", "uptime"])
     wants_packages = any(w in low for w in ["paket harga", "daftar paket", "serenade", "symphony", "eternity", "draf gratis", "setting publik"])
     wants_invitations = any(w in low for w in ["cari undangan", "daftar undangan", "slug klien", "order klien", "cek undangan"])
@@ -5530,7 +5545,8 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
                 executed_tools.append({"tool": "luxvite_get_finance_report", "source": "REMOTE_MCP", "summary": f"Finance · {r_fin.get('ms', 0)}ms"})
 
         if wants_kpi:
-            r_kpi = call_remote_mcp_tool("luxvite_get_business_kpi_report", {}, room=room)
+            kpi_args = {"days": 7} if ("7 hari" in low or "days 7" in low or "days: 7" in low or "mingguan" in low) else {}
+            r_kpi = call_remote_mcp_tool("luxvite_get_business_kpi_report", kpi_args, room=room)
             if r_kpi.get("ok"):
                 lines.append(f"- KPI BISNIS LIVE (Remote MCP): {json.dumps(r_kpi['result'], ensure_ascii=False)[:1800]}")
                 executed_tools.append({"tool": "luxvite_get_business_kpi_report", "source": "REMOTE_MCP", "summary": f"KPI · {r_kpi.get('ms', 0)}ms"})
@@ -9084,6 +9100,10 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 self._send_unauthorized()
                 return
 
+        if clean_path == "/api/system/self-diagnose":
+            do_heal = (qs_map.get("heal") or ["1"])[0].strip().lower() not in ("0", "false", "no")
+            self._send_json(200, run_hq_self_diagnose(auto_heal=do_heal))
+            return
         if clean_path == "/api/social/status":
             self._send_json(200, social_status_payload())
             return
@@ -9861,6 +9881,10 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             self._send_json(200, {"ok": True, "started": kind})
             return
 
+        if clean_path == "/api/system/self-diagnose":
+            do_heal = (qs_map.get("heal") or ["1"])[0].strip().lower() not in ("0", "false", "no")
+            self._send_json(200, run_hq_self_diagnose(auto_heal=do_heal))
+            return
         if clean_path == "/api/social/status":
             self._send_json(200, social_status_payload())
             return
@@ -10857,8 +10881,7 @@ def _theme_project_path():
 def _theme_engine_env():
     # Mesin render Luxenary dijalankan tanpa kredensial produksi: DB uji lokal, penyimpanan lokal, tanpa Cloudflare/S3.
     node = _node_bin() or ""
-    return dict(
-        os.environ,
+    return _clean_subproc_env(
         PATH=os.pathsep.join([os.path.dirname(node), os.environ.get("PATH", "")]),
         DATABASE_URL="postgresql://postgres@localhost:5432/luxenary_test?schema=public",
         STORAGE_PROVIDER="local", S3_BUCKET="", S3_ENDPOINT="", S3_ACCESS_KEY_ID="", S3_SECRET_ACCESS_KEY="",
@@ -10985,11 +11008,330 @@ def _agy_run(prompt, workdir, models, timeout, write=False, conversation="", roo
 
 
 def _cli_models_for(agent_id, defaults):
-    """Model karyawan dari Pengaturan (bila model CLI) didahulukan, lalu cadangan bawaan. Jalur tema memakai CLI karena butuh
-    pencarian web, membaca foto, dan menulis berkas di kotak pasir; model API tidak bisa itu."""
+    """Model karyawan dari Pengaturan (bila model CLI) didahulukan, lalu cadangan bawaan."""
     mid = (_resolve_agent_model_creds(agent_id)[0] or "").strip()
     cli_id = MODEL_DISPLAY_TO_AGY_ID.get(mid) or (mid if mid.startswith(("gemini-", "claude-")) else "")
     return tuple(dict.fromkeys(([cli_id] if cli_id else []) + list(defaults)))
+
+
+def _split_master_html_parts(html_text):
+    """Pisahkan dokumen master.html menjadi (head_before_style, style_css, mid_before_body, body_markup, scripts_and_tail)
+    supaya model API bisa merombak penuh CSS & markup seksi tanpa merusak <script> runtime wajib di bagian akhir."""
+    s_open = re.search(r"<style[^>]*>", html_text, re.I)
+    s_close = re.search(r"</style>", html_text[s_open.end():], re.I) if s_open else None
+    if not s_open or not s_close:
+        return None
+    st_start, st_end = s_open.end(), s_open.end() + s_close.start()
+    b_open = re.search(r"<body[^>]*>", html_text[st_end:], re.I)
+    if not b_open:
+        return None
+    b_content_start = st_end + b_open.end()
+    sc_in_body = re.search(r"<script\b", html_text[b_content_start:], re.I)
+    b_close = re.search(r"</body>", html_text[b_content_start:], re.I)
+    tail_offset = sc_in_body.start() if sc_in_body else (b_close.start() if b_close else len(html_text) - b_content_start)
+    b_content_end = b_content_start + tail_offset
+    return (
+        html_text[:st_start],
+        html_text[st_start:st_end],
+        html_text[st_end:b_content_start],
+        html_text[b_content_start:b_content_end],
+        html_text[b_content_end:],
+    )
+
+
+def _check_body_contract_preserved(candidate_full_html, event_type):
+    """Pastikan perubahan body tidak menghapus token engine {{...}}, data-lux-field, atau id yang dirujuk skrip runtime."""
+    _, _, req_tokens, req_fields, req_ids = _blueprint_contract(event_type)
+    missing = []
+    present_tokens = set(re.findall(r"\{\{\s*(?:#if\s+|#unless\s+)?([\w.]+)\s*\}\}", candidate_full_html))
+    miss_t = [t for t in req_tokens if t not in present_tokens]
+    if miss_t:
+        missing.append("token engine hilang: " + ", ".join("{{" + t + "}}" for t in miss_t[:12]))
+    present_fields = set(re.findall(r'data-lux-field="([^"]+)"', candidate_full_html))
+    miss_f = [f for f in req_fields if f not in present_fields]
+    if miss_f:
+        missing.append("data-lux-field hilang: " + ", ".join(miss_f[:12]))
+    present_ids = set(re.findall(r'\bid=["\']([\w-]+)["\']', candidate_full_html))
+    miss_i = [i for i in req_ids if i not in present_ids]
+    if miss_i:
+        missing.append("id runtime hilang: " + ", ".join(miss_i[:12]))
+    return missing
+
+
+def _strip_code_fence(txt):
+    s = str(txt or "").strip()
+    m = re.match(r"^```[A-Za-z0-9_-]*\s*\n([\s\S]*?)\n```\s*$", s)
+    return m.group(1).strip() if m else s
+
+
+def _atelier_api_run(agent_id, model_id, endpoint, api_key, message, work, event_type, state):
+    """Jalur penulis Theme Atelier via model API / Custom Endpoint (mis. 9router luxvite-team + fallback UI).
+    Bekerja di dalam folder terkurung `work` dengan alat sunting aman tanpa memangkas <script> runtime."""
+    work_real = os.path.realpath(work)
+    assets_real = os.path.realpath(os.path.join(work, "assets"))
+    os.makedirs(assets_real, exist_ok=True)
+    master_path = os.path.join(work_real, "master.html")
+    bp_path = os.path.join(work_real, "blueprint.html")
+    if not os.path.isfile(master_path):
+        shutil.copy(bp_path, master_path)
+
+    def _read_work_txt(fname, limit=12000):
+        p = os.path.realpath(os.path.join(work_real, fname))
+        if os.path.commonpath([work_real, p]) != work_real or not os.path.isfile(p):
+            return ""
+        with open(p, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()[:limit]
+
+    sys_prompt = (
+        "Kamu Vino, Desainer & Pengembang Master Tema di Dept Theme Lab Luxvite.\n"
+        "Kamu menyunting berkas tema di ruang kerja terkurung menggunakan tag `[[ATELIER_TOOL:{...}]]` (boleh 1-4 tag per giliran).\n"
+        "Berkas `master.html` sudah diinisialisasi dari `blueprint.html` sehingga seluruh `<head>` font lokal dan `<script>` runtime wajib "
+        "sudah terpasang aman. Tugasmu adalah MEROMBAK TOTAL CSS (`<style>`) dan tata letak tiap seksi di `<body>` sesuai BRIEF.md & KONTRAK.md, "
+        "serta membuat aset SVG berlapis di `assets/` bila diperlukan.\n\n"
+        "DAFTAR ALAT WAJIB (`[[ATELIER_TOOL:{json}]]`):\n"
+        '1. Buat ornamen SVG di folder assets/: `[[ATELIER_TOOL:{"action":"write_asset","name":"ornamen.svg","content":"<svg ...>...</svg>"}]]` '
+        "(lalu di CSS rujuk `url(assets/ornamen.png)` untuk ornamen berlapis yang ingin dirasterkan 2x, atau `url(assets/ornamen.svg)`).\n"
+        '2. Ganti seluruh blok `<style>` di master.html: `[[ATELIER_TOOL:{"action":"set_style","css":":root { ... } ...seluruh CSS lengkap..."}]]` '
+        "(INGAT KONTRAK: warna #hex/rgb/hsl HANYA boleh di dalam `:root`; di luar `:root` WAJIB `var(--...)` atau `color-mix(in srgb, var(--...) X%, transparent)`!).\n"
+        '3. Sunting terarah bagian HTML/CSS di master.html: `[[ATELIER_TOOL:{"action":"replace","target":"potongan teks lama persis","replacement":"teks baru"}]]`.\n'
+        '4. Ganti seluruh markup `<body>` (sebelum `<script>` runtime): `[[ATELIER_TOOL:{"action":"set_body","html":"...markup body lengkap..."}]]` '
+        "(WAJIB mempertahankan semua `{{token}}`, `data-lux-field`, dan `id` runtime!).\n"
+        '5. Baca isi terkini: `[[ATELIER_TOOL:{"action":"read","part":"style"}]]` atau `"part":"body"`.\n'
+        '6. Selesai giliran ini (setelah master.html berubah): `[[ATELIER_TOOL:{"action":"done","summary":"ringkasan konsep & rombakan"}]]`.'
+    )
+
+    with open(master_path, "r", encoding="utf-8") as fh:
+        initial_html = fh.read()
+    parts = _split_master_html_parts(initial_html)
+    root_match = re.search(r":root\s*\{[\s\S]*?\}", parts[1] if parts else initial_html)
+    root_preview = root_match.group(0)[:2500] if root_match else ""
+    body_preview = (parts[3] if parts else initial_html)[:16000]
+    asset_list = sorted(os.listdir(assets_real)) if os.path.isdir(assets_real) else []
+
+    if not state.get("bootstrapped"):
+        ctx_block = (
+            f"=== KONTRAK.md ===\n{_read_work_txt('KONTRAK.md', 6000)}\n\n"
+            f"=== BRIEF.md ===\n{_read_work_txt('BRIEF.md', 5000)}\n\n"
+            f"=== RISET.md (ringkas) ===\n{_read_work_txt('RISET.md', 4000)}\n\n"
+            f"=== TOKEN :root BAWAAN BLUEPRINT ===\n{root_preview}\n\n"
+            f"=== MARKUP <body> SAAT INI (sebelum <script> runtime) ===\n{body_preview}\n"
+        )
+        cur_prompt = f"{ctx_block}\n\nINSTRUKSI GILIRAN INI:\n{message}\n\nJalankan perubahan dengan tag `[[ATELIER_TOOL:{{...}}]]` sekarang."
+        state["bootstrapped"] = True
+    else:
+        cur_style = (parts[1] if parts else "")[:14000]
+        cur_prompt = (
+            f"INSTRUKSI PERBAIKAN GILIRAN INI:\n{message}\n\n"
+            f"Aset di assets/: {', '.join(asset_list) or '(kosong)'}\n"
+            f"=== CUPLIKAN <style> SAAT INI ===\n{cur_style}\n\n"
+            f"=== CUPLIKAN <body> SAAT INI ===\n{body_preview}\n\n"
+            "Perbaiki langsung di `master.html` menggunakan `[[ATELIER_TOOL:{...}]]` lalu akhiri dengan `action:\"done\"`."
+        )
+
+    hist = state.setdefault("api_history", [])
+    modified = False
+    last_reply = ""
+    for step in range(6):
+        reply, used_eng = run_agent_llm_unified(
+            model_id, endpoint, api_key, sys_prompt, hist, cur_prompt,
+            live_mcp_ctx="__ARCHITECT_MODE__", agent_id=agent_id, room="THEMES", agent_name="Vino",
+        )
+        last_reply = str(reply or "").strip()
+        raw_tools = extract_tag_payloads(last_reply, "ATELIER_TOOL")
+        results = []
+        done_summary = ""
+        for raw_t in raw_tools[:6]:
+            try:
+                obj = json.loads(raw_t, strict=False)
+            except Exception as j_err:
+                results.append(f"GAGAL parse JSON ATELIER_TOOL: {j_err}")
+                continue
+            act = str(obj.get("action") or "").strip().lower()
+            if act == "write_asset":
+                aname = os.path.basename(str(obj.get("name") or "").strip())
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,60}\.svg", aname):
+                    results.append("write_asset ditolak: nama berkas harus <nama>.svg huruf/angka/tanda hubung.")
+                    continue
+                apath = os.path.realpath(os.path.join(assets_real, aname))
+                if os.path.commonpath([assets_real, apath]) != assets_real:
+                    results.append("write_asset ditolak: di luar folder assets/.")
+                    continue
+                svg_c = _strip_code_fence(obj.get("content") or "")
+                if "<svg" not in svg_c or "</svg>" not in svg_c:
+                    results.append(f"write_asset {aname} ditolak: isi harus elemen <svg>...</svg> utuh.")
+                    continue
+                with open(apath, "w", encoding="utf-8") as af:
+                    af.write(svg_c)
+                results.append(f"OK write_asset: assets/{aname} ({len(svg_c)} B).")
+            elif act == "set_style":
+                css_new = _strip_code_fence(obj.get("css") or obj.get("content") or "")
+                css_new = re.sub(r"^\s*<style[^>]*>\s*|\s*</style>\s*$", "", css_new, flags=re.I).strip()
+                if len(css_new) < 400 or ":root" not in css_new:
+                    results.append("set_style ditolak: CSS terlalu pendek atau tidak memuat blok `:root`.")
+                    continue
+                with open(master_path, "r", encoding="utf-8") as fh:
+                    cur_h = fh.read()
+                sp = _split_master_html_parts(cur_h)
+                if not sp:
+                    results.append("set_style gagal: struktur <style>/<body> di master.html tidak ditemukan.")
+                    continue
+                new_h = sp[0] + "\n" + css_new + "\n" + sp[2] + sp[3] + sp[4]
+                with open(master_path, "w", encoding="utf-8") as fh:
+                    fh.write(new_h)
+                modified = True
+                results.append(f"OK set_style: <style> diperbarui ({len(css_new)} karakter).")
+            elif act == "set_body":
+                body_new = _strip_code_fence(obj.get("html") or obj.get("content") or "")
+                body_new = re.sub(r"^\s*<body[^>]*>\s*|\s*</body>\s*$", "", body_new, flags=re.I)
+                with open(master_path, "r", encoding="utf-8") as fh:
+                    cur_h = fh.read()
+                sp = _split_master_html_parts(cur_h)
+                if not sp:
+                    results.append("set_body gagal: struktur <body> tidak ditemukan.")
+                    continue
+                cand_h = sp[0] + sp[1] + sp[2] + "\n" + body_new + "\n" + sp[4]
+                miss = _check_body_contract_preserved(cand_h, event_type)
+                if miss:
+                    results.append("set_body DITOLAK karena melanggar kontrak: " + "; ".join(miss))
+                    continue
+                with open(master_path, "w", encoding="utf-8") as fh:
+                    fh.write(cand_h)
+                modified = True
+                results.append(f"OK set_body: markup <body> diperbarui ({len(body_new)} karakter), semua token & id aman.")
+            elif act == "replace":
+                rel_p = str(obj.get("path") or "master.html").strip().lstrip("./")
+                tp = os.path.realpath(os.path.join(work_real, rel_p))
+                if os.path.commonpath([work_real, tp]) != work_real or not os.path.isfile(tp):
+                    results.append(f"replace ditolak: berkas '{rel_p}' tidak ditemukan.")
+                    continue
+                tgt = str(obj.get("target") or "")
+                rep = str(obj.get("replacement") or "")
+                if not tgt:
+                    results.append("replace ditolak: field `target` kosong.")
+                    continue
+                with open(tp, "r", encoding="utf-8") as fh:
+                    cur_txt = fh.read()
+                if tgt not in cur_txt:
+                    results.append(f"replace gagal: teks `target` ({len(tgt)} karakter) tidak cocok persis di {rel_p}.")
+                    continue
+                cand_txt = cur_txt.replace(tgt, rep, 1)
+                if tp == master_path:
+                    miss = _check_body_contract_preserved(cand_txt, event_type)
+                    if miss:
+                        results.append("replace DITOLAK karena menghapus kontrak wajib: " + "; ".join(miss))
+                        continue
+                with open(tp, "w", encoding="utf-8") as fh:
+                    fh.write(cand_txt)
+                if tp == master_path:
+                    modified = True
+                results.append(f"OK replace di {rel_p}.")
+            elif act == "read":
+                part = str(obj.get("part") or "style").strip().lower()
+                with open(master_path, "r", encoding="utf-8") as fh:
+                    cur_h = fh.read()
+                sp = _split_master_html_parts(cur_h)
+                if not sp:
+                    results.append(cur_h[:12000])
+                elif part == "body":
+                    results.append(f"ISI <body> SAAT INI:\n{sp[3][:16000]}")
+                elif part == "head":
+                    results.append(f"ISI <head> SAAT INI:\n{sp[0][:4000]}")
+                else:
+                    results.append(f"ISI <style> SAAT INI:\n{sp[1][:16000]}")
+            elif act == "done":
+                done_summary = str(obj.get("summary") or "Selesai.").strip()
+
+        if not raw_tools:
+            # Cadangan toleran bila model langsung menulis blok ```css ... ``` tanpa membungkus ATELIER_TOOL
+            css_blocks = re.findall(r"```css\s*\n([\s\S]*?)\n```", last_reply, re.I)
+            if css_blocks and ":root" in css_blocks[0] and len(css_blocks[0]) >= 400:
+                with open(master_path, "r", encoding="utf-8") as fh:
+                    cur_h = fh.read()
+                sp = _split_master_html_parts(cur_h)
+                if sp:
+                    with open(master_path, "w", encoding="utf-8") as fh:
+                        fh.write(sp[0] + "\n" + css_blocks[0].strip() + "\n" + sp[2] + sp[3] + sp[4])
+                    modified = True
+                    done_summary = "CSS diterapkan dari blok kode."
+
+        hist.append({"role": "user", "content": cur_prompt[-6000:]})
+        hist.append({"role": "assistant", "content": last_reply[-4000:]})
+        if len(hist) > 8:
+            del hist[:-8]
+        if modified and (done_summary or not raw_tools):
+            return done_summary or last_reply[:400], used_eng
+        cur_prompt = (
+            "HASIL ALAT ATELIER:\n- " + "\n- ".join(results or ["Belum ada tag [[ATELIER_TOOL:{...}]] yang valid."])
+            + ("\n\n`master.html` sudah berubah. Bila semua seksi sudah beres, panggil `[[ATELIER_TOOL:{\"action\":\"done\",\"summary\":\"...\"}]]`."
+               if modified else "\n\n`master.html` BELUM berubah. Gunakan `set_style` / `replace` / `set_body` sekarang untuk mewujudkan desain tema.")
+        )
+    return last_reply[:400], "API"
+
+
+def _atelier_claude_cli_run(model_display, message, work, state):
+    """Jalur penulis Theme Atelier via Claude Code CLI lokal (bila CEO memilih Claude Local Session untuk Vino)."""
+    claude_bin = find_claude_cli_bin()
+    if not claude_bin or not detect_claude_local_session(force=False).get("logged_in"):
+        raise RuntimeError("Claude Code CLI belum login di server ini.")
+    alias = CLAUDE_LOCAL_MODELS.get(model_display, "sonnet")
+    env = _clean_subproc_env()
+    env.pop("ANTHROPIC_API_KEY", None)
+    cmd = [claude_bin, "-p", message, "--model", alias, "--output-format", "json",
+           "--tools", "Read,Write,Edit,Glob,Grep", "--allowedTools", "Read,Write,Edit,Glob,Grep"]
+    if state.get("claude_session"):
+        cmd += ["--resume", state["claude_session"]]
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800, cwd=work, env=env)
+    out = (proc.stdout or "").strip()
+    try:
+        parsed = json.loads(out[out.rfind("\n{") + 1:] if "\n{" in out else out)
+    except ValueError:
+        parsed = {}
+    text = str(parsed.get("result") or "").strip() if isinstance(parsed, dict) else ""
+    if proc.returncode == 0 and text and not parsed.get("is_error"):
+        if parsed.get("session_id"):
+            state["claude_session"] = str(parsed["session_id"])
+        return text, f"Claude Code Local ({alias})"
+    raise RuntimeError(f"Claude Code CLI ({alias}) gagal: {((proc.stderr or '').strip() or out)[-200:]}")
+
+
+def _atelier_writer_turn(message, work, event_type, state):
+    """Hormati pilihan Model Utama & Fallback Vino (agent #13) di Pengaturan UI:
+    - Bila diatur ke Custom Endpoint / API (mis. luxvite-team): jalankan langsung via API + fallback UI (tanpa memaksa Antigravity CLI).
+    - Bila diatur ke Claude Local Session: jalankan Claude Code CLI, fallback ke model cadangan UI bila gagal.
+    - Bila diatur ke Antigravity CLI: jalankan Antigravity CLI, dan bila kuota habis/gagal otomatis pindah ke model cadangan UI."""
+    mid, ep, key = _resolve_agent_model_creds(13)
+    mid = (mid or "").strip()
+    is_claude = mid in CLAUDE_LOCAL_MODELS
+    is_api = bool(ep and key and mid not in MODEL_DISPLAY_TO_AGY_ID and not is_claude)
+
+    if is_api:
+        return _atelier_api_run(13, mid, ep, key, message, work, event_type, state)
+
+    primary_err = None
+    if is_claude:
+        try:
+            return _atelier_claude_cli_run(mid, message, work, state)
+        except Exception as e:
+            primary_err = e
+    else:
+        try:
+            rep, conv = _agy_run(message, work, _cli_models_for(13, THEME_WRITER_MODELS), 1800, write=True,
+                                 conversation=state.get("agy_conv", ""), agent_name="Vino")
+            state["agy_conv"] = conv
+            return rep, "Antigravity CLI"
+        except Exception as e:
+            primary_err = e
+
+    # Otomatis pindah ke Model Cadangan (Fallback) Vino dari Pengaturan UI bila CLI utama gagal / habis kuota
+    fb_id = (_resolve_fallback_model_for_agent(13, mid) or "").strip()
+    if fb_id:
+        fb_m, fb_ep, fb_key = _resolve_model_creds_by_id(fb_id)
+        if fb_m in CLAUDE_LOCAL_MODELS and not is_claude:
+            return _atelier_claude_cli_run(fb_m, message, work, state)
+        if fb_ep and fb_key and fb_m not in MODEL_DISPLAY_TO_AGY_ID:
+            print(f"[atelier] CLI Vino terkendala ({primary_err}); otomatis beralih ke fallback UI '{fb_m}'.", flush=True)
+            return _atelier_api_run(13, fb_m, fb_ep, fb_key, message, work, event_type, state)
+    raise primary_err
 
 
 def _active_theme_list():
@@ -11252,7 +11594,7 @@ def run_adat_research(daerah):
         "Jangan menulis apa pun selain laporan itu."
     )
     text, fetched = _research_with_tools(5, "Bima", prompt, max_steps=16, min_fetched=4, min_viewed=2, min_demo=1)
-    if "## DAFTAR ASET" not in text:
+    if not re.search(r"(?im)^#{1,4}\s*daftar\s+aset\b", text):
         raise RuntimeError("Lembar adat tanpa daftar aset; ditolak.")
     text = _with_verified_sources(text, fetched)
     _save_study_cache(f"adat-{slug}", fetched)
@@ -11453,9 +11795,18 @@ def _render_fingerprint(master_path, event_type, out_dir, full_shots=False):
     env = dict(_theme_engine_env(), **({} if full_shots else {"FP_ONLY": "1"}))
     shot = subprocess.run([_node_bin(), os.path.join(THEME_STUDIO_DIR, "shoot.js"), os.path.join(out_dir, "preview.html"),
                            os.path.join(out_dir, "shots"), "", "8", "0"], cwd=THEME_STUDIO_DIR, env=env, capture_output=True, text=True, timeout=300)
-    if shot.returncode != 0:
-        raise RuntimeError(f"Sidik referensi gagal: {(shot.stderr or shot.stdout).strip()[-300:]}")
-    return json.loads(shot.stdout.strip().splitlines()[-1])
+    shot_lines = (shot.stdout or "").strip().splitlines()
+    shot_info = None
+    if shot_lines:
+        try:
+            cand = json.loads(shot_lines[-1])
+            if isinstance(cand, dict) and cand.get("ok"):
+                shot_info = cand
+        except ValueError:
+            shot_info = None
+    if shot_info is None:
+        raise RuntimeError(f"Sidik referensi gagal (exit {shot.returncode}): {((shot.stderr or '').strip() or (shot.stdout or '').strip())[-300:]}")
+    return shot_info
 
 
 def _reference_fingerprints(event_type):
@@ -11617,9 +11968,17 @@ def _atelier_check(work, event_type):
     for preview, extra in runs:
         shot = subprocess.run([node, os.path.join(THEME_STUDIO_DIR, "shoot.js"), preview, shots_dir, *extra], cwd=THEME_STUDIO_DIR,
                               env=_theme_engine_env(), capture_output=True, text=True, timeout=300)
-        if shot.returncode != 0:
-            raise RuntimeError(f"Pemotretan pratinjau gagal: {(shot.stderr or shot.stdout).strip()[-300:]}")
-        info = json.loads(shot.stdout.strip().splitlines()[-1])
+        shot_lines = (shot.stdout or "").strip().splitlines()
+        info = None
+        if shot_lines:
+            try:
+                cand = json.loads(shot_lines[-1])
+                if isinstance(cand, dict) and cand.get("ok"):
+                    info = cand
+            except ValueError:
+                info = None
+        if info is None:
+            raise RuntimeError(f"Pemotretan pratinjau gagal (exit {shot.returncode}): {((shot.stderr or '').strip() or (shot.stdout or '').strip())[-300:]}")
         label = "latar unggahan" if extra else "fallback"
         tech += _blank_screen_issues([p for p in info.get("mobile") or [] if "-00-cover" not in p], label)
         if not (info.get("opened") or {}).get("mobile"):
@@ -11753,7 +12112,10 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
     style = str(spec.get("style") or "modern").strip().lower()
     event_type = str(spec.get("eventType") or "WEDDING").strip().upper()
     concept = str(spec.get("concept") or "").strip()
-    missing = [t["tool"] for t in tools_readiness() if not t["ready"] and t["tool"] in ("agy", "pillow", "node", "browser", "luxenaryEngine", "sandbox")]
+    vino_mid, vino_ep, vino_key = _resolve_agent_model_creds(13)
+    vino_uses_api = bool(vino_ep and vino_key and vino_mid not in MODEL_DISPLAY_TO_AGY_ID and vino_mid not in CLAUDE_LOCAL_MODELS)
+    req_tools = ("pillow", "node", "browser", "luxenaryEngine") if (vino_uses_api or vino_mid in CLAUDE_LOCAL_MODELS) else ("agy", "pillow", "node", "browser", "luxenaryEngine", "sandbox")
+    missing = [t["tool"] for t in tools_readiness() if not t["ready"] and t["tool"] in req_tools]
     if missing:
         return {"ok": False, "error": f"Alat Theme Atelier belum siap di host ini: {', '.join(missing)}. Jalankan tools/setup.sh."}
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,48}", slug):
@@ -11781,14 +12143,14 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
     out_dir = os.path.join(DATA_DIR, rel_dir)
     work = tempfile.mkdtemp(prefix=f"luxvite-atelier-{slug}-")
     os.makedirs(out_dir, exist_ok=True)
-    rounds, conv, best = [], "", None
+    rounds, writer_state, best = [], {}, None
     try:
         with THEME_ATELIER_LOCK:
             refs = _prepare_atelier_workdir(work, spec, event_type, research)
             message = _atelier_writer_prompt(spec, event_type)
             for turn in range(1, THEME_ATELIER_MAX_TURNS + 1):
                 update_world_state({"liveStepStatus": f"✍️ Vino menulis master '{name}' (giliran {turn})"})
-                _reply, conv = _agy_run(message, work, _cli_models_for(13, THEME_WRITER_MODELS), 1800, write=True, conversation=conv, agent_name="Vino")
+                _reply, _w_eng = _atelier_writer_turn(message, work, event_type, writer_state)
                 update_world_state({"liveStepStatus": f"🔍 Audit & foto '{name}' (giliran {turn})"})
                 chk = _atelier_check(work, event_type)
                 if not chk["sheets"] or (chk["issues"] and turn < THEME_ATELIER_MAX_TURNS):
@@ -12234,7 +12596,7 @@ def _visual_node(script, spec, out, timeout):
         json.dump(spec, f, ensure_ascii=False)
     try:
         proc = subprocess.run([node, script, f.name, out], cwd=VISUAL_STUDIO_DIR, capture_output=True, text=True, timeout=timeout,
-                              env=dict(os.environ, PATH=os.pathsep.join([os.path.dirname(node), os.environ.get("PATH", "")])))
+                              env=_clean_subproc_env(PATH=os.pathsep.join([os.path.dirname(node), os.environ.get("PATH", "")])))
     finally:
         os.unlink(f.name)
     last = (proc.stdout.strip().splitlines() or ["{}"])[-1]
@@ -12486,9 +12848,8 @@ def _render_remotion_reel(req, abs_dir, mp4, stamp):
             json.dump(props, fp, ensure_ascii=False)
         rem_bin = os.path.join(rem_dir, "node_modules", ".bin", "remotion")
         cmd = [rem_bin, "render", "src/index.jsx", comp, mp4, "--codec=h264", "--crf=20", f"--props={props_file}"]
-        env = os.environ.copy()
         node_dir = os.path.dirname(_node_bin() or "/usr/local/bin/node")
-        env["PATH"] = node_dir + os.pathsep + env.get("PATH", "")
+        env = _clean_subproc_env(PATH=node_dir + os.pathsep + os.environ.get("PATH", ""))
         proc = subprocess.run(cmd, cwd=rem_dir, env=env, capture_output=True, text=True, timeout=900)
         if os.path.exists(props_file):
             os.unlink(props_file)
@@ -13883,7 +14244,16 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                         "summary": f"OK · {res.get('ms', 0)}ms" if res.get("ok") else f"Err: {str(res.get('error') or '')[:60]}",
                     })
                     comp_res, _ = compress_tool_output_text(json.dumps(res, ensure_ascii=False), max_chars=2000)
-                    tool_results_lines.append(f"- HASIL remote_mcp({tname}): {comp_res}")
+                    err_low = str(res.get("error") or "").lower()
+                    scope_hint = ""
+                    if not res.get("ok") and ("membutuhkan salah satu scope" in err_low or "akses ditolak untuk tool" in err_low):
+                        helper_who = "Tika" if ("finance:read" in err_low or "kpi" in tname or "finance" in tname) else "Raka"
+                        scope_hint = (
+                            f"\n  💡 PETUNJUK SELF-SERVICE HQ: Kunci MCP departemen `{room}` dibatasi untuk tool `{tname}`. "
+                            f"JANGAN mengosongkan atau mengarang angka! Langsung panggil rekan yang punya izin resmi di langkah berikutnya:\n"
+                            f'  `[[TOOL_CALL:{{"source":"team","action":"ask","to":"{helper_who}","question":"Mohon tarik data resmi {tname} ({json.dumps(targs, ensure_ascii=False)}) untuk laporan ini"}}]]`'
+                        )
+                    tool_results_lines.append(f"- HASIL remote_mcp({tname}): {comp_res}{scope_hint}")
 
             cur_history.append({"role": "user", "content": cur_prompt})
             cur_history.append({"role": "assistant", "content": reply})
@@ -15982,6 +16352,16 @@ def _execute_single_department_project(item, idx=1, total=1):
             _save_task(status="TODO", detail=f"Model AI tidak merespons ({str(err)[:120]}). Tidak dihitung gagal; dicoba lagi otomatis setelah "
                                              f"{time.strftime('%H:%M', time.localtime(_MODEL_OUTAGE['until']))}.")
             bump_world_chat_version(toast_msg=f"⏳ [{dept}] model AI tidak merespons; '{title[:40]}' menunggu.")
+        elif _is_transient_infra_error(err):
+            row = next((t for t in load_taskboard() if t.get("id") == tid), {})
+            inf_n = int(row.get("infraRetries") or 0) + 1
+            if inf_n <= 3:
+                _save_task(status="TODO", infraRetries=inf_n,
+                           detail=f"Gangguan teknis sementara ({str(err)[:140]}). Tidak menghabiskan jatah gagal staf; pemulihan otomatis {inf_n}/3.")
+                bump_world_chat_version(toast_msg=f"🩺 [{dept}] pemulihan teknis otomatis '{title[:40]}' ({inf_n}/3).")
+            else:
+                _save_task(status="GAGAL", failCount=MAX_TASK_FAILURES,
+                           detail=f"Gangguan infrastruktur berulang {inf_n}x: {str(err)[:180]}")
         else:
             row = next((t for t in load_taskboard() if t.get("id") == tid), {})
             fails = int(row.get("failCount") or 0) + 1
@@ -16027,6 +16407,156 @@ def _execute_meeting_tasks_background(queued_tasks):
 
 
 CUSTOMER_REPLY_TASK_TYPES = ("email_cs", "dm_cs")
+
+_INFRA_ERR_RE = re.compile(
+    r"(Header values may not contain linefeed|Pemotretan pratinjau gagal:.*scrollHeightMobile|SIGABRT|exit -6|"
+    r"NODE_CHANNEL_FD|Temporary failure in name resolution|ConnectionResetError|BrokenPipeError|"
+    r"SMTPServerDisconnected|Connection timed out|RemoteDisconnected)",
+    re.I,
+)
+_SELF_DIAG_STATE = {"lastRun": 0.0, "lastReport": None}
+SELF_DIAG_INTERVAL_SEC = 600
+
+
+def _is_transient_infra_error(err):
+    return bool(_INFRA_ERR_RE.search(str(err or "")))
+
+
+def _strip_triage_suffixes(instr):
+    s = str(instr or "")
+    for marker in ("\n\n[ARAHAN RAKA]", "\n\n[DIALIHKAN RAKA", "\n\n[PERCOBAAN ULANG OTOMATIS"):
+        idx = s.find(marker)
+        if idx > 0:
+            s = s[:idx]
+    return s.strip()
+
+
+def run_hq_self_diagnose(auto_heal=True):
+    """Self-Diagnose & Self-Healing Doctor yang berjalan langsung di dalam proses aktif (termasuk di bawah PM2):
+    1. Memastikan environment bebas dari NODE_CHANNEL_FD dan sub-proses Node berjalan normal (exit 0).
+    2. Membersihkan header email masuk yang terlipat (\\r/\\n) di inbox tersimpan agar balasan SMTP tidak gagal.
+    3. Memeriksa keterhubungan Model Utama & Fallback seluruh karyawan + membuka kunci _MODEL_OUTAGE usang bila model API aktif.
+    4. Memulihkan otomatis tugas GAGAL yang disebabkan gangguan sistem/infrastruktur (bukan penolakan kualitas QA), maks 2x per tugas."""
+    healed = []
+    checks = {}
+
+    # 1. PM2 IPC env & Node child smoke test
+    leaked_pm2 = [k for k in _PM2_POISON_ENV_KEYS if k in os.environ]
+    if leaked_pm2 and auto_heal:
+        for k in leaked_pm2:
+            os.environ.pop(k, None)
+        healed.append(f"Membersihkan env PM2 bocor: {', '.join(leaked_pm2)}")
+    node = _node_bin()
+    node_ok, node_detail = False, "node tidak ditemukan"
+    if node:
+        try:
+            r = subprocess.run([node, "-e", "process.stdout.write('OK')"], env=_clean_subproc_env(),
+                               capture_output=True, text=True, timeout=10)
+            node_ok = (r.returncode == 0 and (r.stdout or "").strip() == "OK")
+            node_detail = f"exit {r.returncode}" + (f" ({node})" if node_ok else f": {(r.stderr or r.stdout)[:120]}")
+        except Exception as ne:
+            node_detail = str(ne)[:140]
+    checks["nodeSubprocess"] = {"ok": node_ok, "detail": node_detail, "strippedAtBoot": _PM2_STRIPPED_AT_BOOT}
+
+    # 2. Email CS inbox header sanitizer
+    em_cfg = load_email_cs_config()
+    inbox = em_cfg.get("inbox") if isinstance(em_cfg.get("inbox"), dict) else {}
+    dirty_emails = []
+    for eid, row in inbox.items():
+        if not isinstance(row, dict):
+            continue
+        changed = False
+        for hk in ("messageId", "references", "fromName", "fromAddr", "subject", "date"):
+            val = str(row.get(hk) or "")
+            if "\r" in val or "\n" in val:
+                dirty_emails.append(f"{eid}.{hk}")
+                if auto_heal:
+                    row[hk] = hq_email._clean_hdr(val)
+                    changed = True
+        if changed:
+            inbox[eid] = row
+    if dirty_emails and auto_heal:
+        em_cfg["inbox"] = inbox
+        save_email_cs_config(em_cfg)
+        healed.append(f"Membersihkan lipatan header email (\\r/\\n) pada: {', '.join(dirty_emails[:8])}")
+    checks["emailInboxHeaders"] = {"ok": not dirty_emails or auto_heal, "cleaned": dirty_emails}
+
+    # 3. Staff model & fallback config check + stale outage recovery
+    staff_models = []
+    any_api_ready = False
+    for m in hq_team.TEAM:
+        aid = m["id"]
+        mid, ep, key = _resolve_agent_model_creds(aid)
+        fb = _resolve_fallback_model_for_agent(aid, mid)
+        uses_api = bool(ep and key and mid not in MODEL_DISPLAY_TO_AGY_ID and mid not in CLAUDE_LOCAL_MODELS)
+        if uses_api:
+            any_api_ready = True
+        staff_models.append({"id": aid, "name": m["name"], "primary": mid, "fallback": fb, "mode": "api" if uses_api else "cli"})
+    if auto_heal and any_api_ready and _MODEL_OUTAGE["until"] > time.time() and "Antigravity CLI" in _MODEL_OUTAGE.get("reason", ""):
+        _MODEL_OUTAGE["until"] = 0.0
+        _MODEL_OUTAGE["reason"] = ""
+        healed.append("Membuka jeda _MODEL_OUTAGE Antigravity CLI karena karyawan memakai model API aktif")
+    checks["staffModels"] = {"ok": bool(staff_models), "count": len(staff_models), "agents": staff_models}
+
+    # 4. Tools readiness
+    t_list = tools_readiness()
+    checks["tools"] = {t["tool"]: t["ready"] for t in t_list}
+
+    # 5. Auto-recover tasks stuck in GAGAL due to known system/infra glitches (never infinite: capped at infraHealCount < 2)
+    recovered_tasks = []
+    if auto_heal:
+        vino_api = any(s["id"] == 13 and s["mode"] == "api" for s in staff_models)
+        with TASKBOARD_LOCK:
+            tb = load_taskboard()
+            tb_changed = False
+            for t in tb:
+                if t.get("status") != "GAGAL":
+                    continue
+                if int(t.get("infraHealCount") or 0) >= 2:
+                    continue
+                blob = f"{t.get('detail') or ''}\n{t.get('instruction') or ''}"
+                is_cli_mismatch = vino_api and str(t.get("dept") or "").upper() == "THEMES" and "Antigravity CLI gagal merespons" in blob
+                if _INFRA_ERR_RE.search(blob) or is_cli_mismatch:
+                    clean_base = _strip_triage_suffixes(t.get("baseInstruction") or t.get("instruction") or t.get("title") or "")
+                    h_cnt = int(t.get("infraHealCount") or 0) + 1
+                    t.update(
+                        status="TODO",
+                        failCount=0,
+                        triaged=0,
+                        revisionRound=0,
+                        infraHealCount=h_cnt,
+                        baseInstruction=clean_base,
+                        instruction=clean_base,
+                        detail=f"🩺 Dipulihkan otomatis oleh Self-Heal HQ ({h_cnt}/2) setelah perbaikan gangguan teknis.",
+                        updatedAt=_now_str("%Y-%m-%d %H:%M:%S"),
+                    )
+                    recovered_tasks.append({"id": t.get("id"), "dept": t.get("dept"), "title": t.get("title")})
+                    tb_changed = True
+            if tb_changed:
+                save_taskboard(tb)
+        if recovered_tasks:
+            healed.append("Memulihkan tugas yang terhenti karena bug teknis ke TODO: " + ", ".join(r["id"] for r in recovered_tasks))
+            for r in recovered_tasks:
+                print(f"[self-heal] Tugas '{r['title']}' ({r['dept']}) dipulihkan otomatis ke TODO.", flush=True)
+    checks["recoveredTasks"] = recovered_tasks
+
+    report = {
+        "ok": node_ok,
+        "checkedAt": _now_str("%Y-%m-%d %H:%M:%S"),
+        "autoHeal": bool(auto_heal),
+        "healed": healed,
+        "checks": checks,
+    }
+    _SELF_DIAG_STATE["lastRun"] = time.time()
+    _SELF_DIAG_STATE["lastReport"] = report
+    return report
+
+
+def maybe_run_periodic_self_diagnose(now=None):
+    now = time.time() if now is None else now
+    if now - float(_SELF_DIAG_STATE.get("lastRun") or 0) < SELF_DIAG_INTERVAL_SEC:
+        return None
+    return run_hq_self_diagnose(auto_heal=True)
 
 
 def run_customer_replies_during_budget_pause():
@@ -17019,6 +17549,7 @@ def _run_gm_autopilot_background_loop():
                     except Exception as dm_err:
                         print(f"[dm] gagal: {dm_err!r}", flush=True)
                     try:
+                        maybe_run_periodic_self_diagnose()
                         archive_stale_content()  # konten yang jadwalnya lewat jauh diarsipkan, tim Social dikabari
                         if not _office_paused() and time.time() >= _MODEL_OUTAGE["until"]:
                             revive_stuck_tasks()  # tugas REVISI/GAGAL diulang otomatis, bukan menunggu CEO
@@ -17896,6 +18427,12 @@ def create_hq_server(host=None, port=None, start_heartbeat=True):
     else:
         AGY_AUTH_SESSION["verified"] = False
     if start_heartbeat:
+        try:
+            diag = run_hq_self_diagnose(auto_heal=True)
+            if diag.get("healed"):
+                print(f"[self-heal-boot] {'; '.join(diag['healed'])}", flush=True)
+        except Exception as diag_err:
+            print(f"[self-heal-boot] gagal: {diag_err!r}", flush=True)
         _run_background_model_and_vps_heartbeat()
         _run_gm_autopilot_background_loop()
         _run_telegram_bot_polling_loop()

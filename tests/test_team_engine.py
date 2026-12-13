@@ -1764,5 +1764,101 @@ class StaleContentArchived(unittest.TestCase):
         self.assertIn("Lama", chats[0][2])
 
 
+class Pm2AtelierAndSelfHeal(unittest.TestCase):
+    def test_clean_subproc_env_strips_pm2_ipc_vars(self):
+        env = server._clean_subproc_env({"NODE_CHANNEL_FD": "3", "NODE_CHANNEL_SERIALIZATION_MODE": "json", "PATH": "/usr/bin"})
+        self.assertNotIn("NODE_CHANNEL_FD", env)
+        self.assertNotIn("NODE_CHANNEL_SERIALIZATION_MODE", env)
+        self.assertEqual(env["PATH"], "/usr/bin")
+
+    def test_atelier_writer_honors_api_model_without_forcing_agy_cli(self):
+        with tempfile.TemporaryDirectory() as work:
+            bp = (
+                "<!doctype html><html><head><link rel='stylesheet' href='/fonts/fonts.css'>"
+                "<style>:root{--bg:#fff;--fg:#111} body{background:var(--bg);color:var(--fg)}</style></head>"
+                "<body><section id='cover'><h1 data-lux-field='title'>{{coupleName}}</h1>"
+                "<button id='btn-open'>Buka Undangan</button></section>"
+                "<script>document.getElementById('btn-open').onclick=function(){};</script></body></html>"
+            )
+            for fn in ("blueprint.html", "KONTRAK.md", "BRIEF.md", "RISET.md"):
+                with open(os.path.join(work, fn), "w", encoding="utf-8") as f:
+                    f.write(bp if fn == "blueprint.html" else fn)
+            new_css = ":root { --bg: #0f172a; --fg: #f8fafc; --accent: #c4983a; }\n" + ("section { padding: 24px; color: var(--fg); background: var(--bg); }\n" * 10)
+            fake_reply = (
+                '[[ATELIER_TOOL:{"action":"write_asset","name":"arch.svg","content":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 10 10\\"><circle cx=\\"5\\" cy=\\"5\\" r=\\"4\\"/></svg>"}]]\n'
+                + '[[ATELIER_TOOL:' + server.json.dumps({"action": "set_style", "css": new_css}) + ']]\n'
+                + '[[ATELIER_TOOL:{"action":"done","summary":" CSS dan SVG baru diterapkan."}]]'
+            )
+            with _Patch(
+                _resolve_agent_model_creds=lambda aid: ("luxvite-team", "http://127.0.0.1:20128/v1", "sk-test"),
+                _blueprint_contract=lambda et: ("bp.html", bp, ["coupleName"], ["title"], ["btn-open"]),
+                _agy_run=lambda *a, **k: self.fail("Tidak boleh memaksa Antigravity CLI saat Vino memakai API endpoint"),
+                run_agent_llm_unified=lambda *a, **k: (fake_reply, "API (luxvite-team)"),
+            ):
+                summary, eng = server._atelier_writer_turn("Tulis tema baru", work, "PERSONAL", {})
+            self.assertIn("API", eng)
+            self.assertTrue(os.path.isfile(os.path.join(work, "assets", "arch.svg")))
+            master = open(os.path.join(work, "master.html"), encoding="utf-8").read()
+            self.assertIn("--accent: #c4983a", master)
+            self.assertIn("{{coupleName}}", master)
+            self.assertIn("document.getElementById('btn-open')", master)
+
+    def test_self_diagnose_heals_email_crlf_and_infra_failed_tasks(self):
+        em_state = {
+            "inbox": {
+                "a575761db817": {
+                    "messageId": "<m1@mail.gmail.com>\r\n",
+                    "references": "<r1@mail.gmail.com>\r\n <r2@luxvite.id>",
+                    "subject": "Re: Test\r\n Email",
+                }
+            }
+        }
+        tb = [
+            {
+                "id": "t_email",
+                "dept": "ADMIN",
+                "title": "Balas email",
+                "status": "GAGAL",
+                "failCount": 2,
+                "triaged": 1,
+                "instruction": "Balas email klien\n\n[ARAHAN RAKA] satu baris\n\nError terakhir: Header values may not contain linefeed or carriage return characters",
+                "detail": "Gagal 2x",
+            },
+            {
+                "id": "t_theme",
+                "dept": "THEMES",
+                "title": "Draf Tema 1",
+                "status": "GAGAL",
+                "failCount": 2,
+                "triaged": 1,
+                "instruction": "Rakit master",
+                "detail": 'Gagal 2x. Error terakhir: Pemotretan pratinjau gagal: center|static","scrollHeightMobile":7924,"pageErrors":[]}',
+            },
+            {
+                "id": "t_real_fail",
+                "dept": "SOCIAL",
+                "title": "Konten ditolak QA",
+                "status": "GAGAL",
+                "failCount": 2,
+                "instruction": "Buat carousel",
+                "detail": "Ditolak QA 2x karena headline klise",
+            },
+        ]
+        with _Patch(
+            load_email_cs_config=lambda: em_state,
+            save_email_cs_config=lambda c: em_state.update(c),
+            load_taskboard=lambda: tb,
+            save_taskboard=lambda new_tb: None,
+        ):
+            rep = server.run_hq_self_diagnose(auto_heal=True)
+        self.assertNotIn("\r", em_state["inbox"]["a575761db817"]["references"])
+        self.assertNotIn("\n", em_state["inbox"]["a575761db817"]["references"])
+        self.assertEqual(tb[0]["status"], "TODO")
+        self.assertNotIn("[ARAHAN RAKA]", tb[0]["instruction"])
+        self.assertEqual(tb[1]["status"], "TODO")
+        self.assertEqual(tb[2]["status"], "GAGAL")
+        self.assertEqual(len(rep["checks"]["recoveredTasks"]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

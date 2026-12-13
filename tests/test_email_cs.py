@@ -63,6 +63,23 @@ class ParseEmail(unittest.TestCase):
         self.assertEqual(m["References"], "<abc123@contoh.com>")
         self.assertEqual(hq_email.build_reply("s@x", "S", "a@b", "Re: halo", "x", "<m>", "<a>")["Subject"], "Re: halo")
 
+    def test_folded_references_crlf_does_not_raise_header_error(self):
+        folded_refs = "<CACPZF_CCo@mail.gmail.com>\r\n <179695246462@luxvite.id>"
+        m = hq_email.build_reply(
+            "support@luxvite.id",
+            "Luxvite\r\nSupport",
+            "man09project@gmail.com",
+            "Re: Test\r\n Email",
+            "Halo Kak,\n\nTerima kasih sudah melapor.",
+            "<CACPZF_Aed@mail.gmail.com>\r\n",
+            folded_refs,
+        )
+        self.assertNotIn("\r", m["References"])
+        self.assertNotIn("\n", m["References"])
+        self.assertIn("<179695246462@luxvite.id>", m["References"])
+        self.assertIn("<CACPZF_Aed@mail.gmail.com>", m["References"])
+        self.assertTrue(len(m.as_bytes()) > 100)
+
 
 class EmailFlow(unittest.TestCase):
     CFG = {"gmailUser": "kotak@gmail.com", "appPassword": "abcd efgh ijkl mnop", "supportAddress": "support@luxvite.id", "enabled": True}

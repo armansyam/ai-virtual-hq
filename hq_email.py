@@ -26,11 +26,15 @@ _AUTOMATED_SENDER = re.compile(r"(no-?reply|do-?not-?reply|mailer-daemon|postmas
 _QUOTE_START = re.compile(r"^(On .+wrote:|Pada .+menulis:|-{2,}\s*Original Message\s*-{2,}|-{2,}\s*Pesan Asli\s*-{2,}|From: .+|Dari: .+)$", re.I)
 
 
+def _clean_hdr(value):
+    return re.sub(r"\s+", " ", re.sub(r"[\r\n]+", " ", str(value or ""))).strip()
+
+
 def _dh(value):
     try:
-        return str(make_header(decode_header(value or ""))).strip()
+        return _clean_hdr(make_header(decode_header(value or "")))
     except Exception:
-        return str(value or "").strip()
+        return _clean_hdr(value)
 
 
 def _strip_html(html):
@@ -70,19 +74,19 @@ def _new_part(text):
 def parse_message(raw):
     msg = email.message_from_bytes(raw)
     name, addr = parseaddr(_dh(msg.get("From")))
-    mid = str(msg.get("Message-ID") or "").strip()
+    mid = _clean_hdr(msg.get("Message-ID"))
     return {
         "id": hashlib.sha1((mid or raw[:400].decode("latin-1", "replace")).encode("utf-8", "replace")).hexdigest()[:12],
         "messageId": mid,
-        "references": str(msg.get("References") or "").strip(),
-        "fromName": name.strip(),
-        "fromAddr": addr.strip().lower(),
+        "references": _clean_hdr(msg.get("References")),
+        "fromName": _clean_hdr(name),
+        "fromAddr": _clean_hdr(addr).lower(),
         "to": _dh(msg.get("To")),
         # Penerima yang tertulis di email (To, Cc, dan header penerusan): dipakai memastikan email memang untuk alamat support.
         "recipients": sorted({a.lower() for _, a in getaddresses([_dh(msg.get(h)) for h in ("To", "Cc", "X-Original-To", "X-Forwarded-To")
                                                                    if msg.get(h)]) if a}),
         "subject": _dh(msg.get("Subject")) or "(tanpa subjek)",
-        "date": str(msg.get("Date") or ""),
+        "date": _clean_hdr(msg.get("Date")),
         "body": _new_part(_body_text(msg)),
         "autoSubmitted": str(msg.get("Auto-Submitted") or "").strip().lower(),
         "precedence": str(msg.get("Precedence") or "").strip().lower(),
@@ -149,16 +153,22 @@ def mark_seen(user, password, uids):
 
 
 def build_reply(from_addr, from_name, to_addr, subject, body, in_reply_to, references):
+    c_from_addr = _clean_hdr(from_addr)
+    c_from_name = _clean_hdr(from_name)
+    c_to_addr = _clean_hdr(to_addr)
+    c_subject = _clean_hdr(subject) or "(tanpa subjek)"
+    c_irt = _clean_hdr(in_reply_to)
+    c_refs = _clean_hdr(references)
     m = EmailMessage()
-    m["From"] = f"{from_name} <{from_addr}>"
-    m["To"] = to_addr
-    m["Reply-To"] = from_addr
-    m["Subject"] = subject if re.match(r"(?i)^re:", subject or "") else f"Re: {subject}"
-    if in_reply_to:
-        m["In-Reply-To"] = in_reply_to
-        m["References"] = f"{references} {in_reply_to}".strip()
+    m["From"] = f"{c_from_name} <{c_from_addr}>" if c_from_name else c_from_addr
+    m["To"] = c_to_addr
+    m["Reply-To"] = c_from_addr
+    m["Subject"] = c_subject if re.match(r"(?i)^re:", c_subject) else f"Re: {c_subject}"
+    if c_irt:
+        m["In-Reply-To"] = c_irt
+        m["References"] = _clean_hdr(f"{c_refs} {c_irt}")
     m["Date"] = formatdate(localtime=True)
-    m["Message-ID"] = make_msgid(domain=from_addr.split("@")[-1])
+    m["Message-ID"] = make_msgid(domain=(c_from_addr.split("@")[-1] or "localhost"))
     m.set_content(body)
     return m
 

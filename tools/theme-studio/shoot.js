@@ -114,13 +114,12 @@ async function scrollShots(page, prefix, count) {
     result.fingerprint = await sectionFingerprint(m);
     if (process.env.FP_ONLY === "1") {
       process.stdout.write(JSON.stringify({ ok: true, opened: result.opened, fingerprint: result.fingerprint }) + "\n");
-      await browser.close();
       return;
     }
     const ms = await scrollShots(m, `${PREFIX}mobile`, MOBILE_SHOTS);
     result.mobile.push(...ms.files);
     result.scrollHeightMobile = ms.total;
-    await m.close();
+    await m.close().catch(() => {});
 
     if (DESKTOP_SHOTS > 0) {
       const d = await openPage(browser, { width: 1440, height: 900, deviceScaleFactor: 1 });
@@ -130,11 +129,11 @@ async function scrollShots(page, prefix, count) {
       result.opened.desktop = await clickOpen(d);
       const ds = await scrollShots(d, `${PREFIX}desktop`, DESKTOP_SHOTS);
       result.desktop.push(...ds.files);
-      await d.close();
+      await d.close().catch(() => {});
     }
     process.stdout.write(JSON.stringify({ ok: true, ...result, pageErrors: [...new Set(pageErrors)].slice(0, 10) }) + "\n");
   } finally {
-    await browser.close();
+    try { await browser.close(); } catch (_) {}
   }
 })().catch((e) => {
   console.error(e && e.stack ? e.stack : String(e));
