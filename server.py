@@ -2342,10 +2342,10 @@ def start_cli_auto_install(target):
                     msg = f"Antigravity CLI (agy) sudah terpasang di {found}!"
                 else:
                     r = subprocess.run(
-                        ["bash", "-lc", "npm install -g @google/antigravity-cli 2>&1 || true"],
+                        ["bash", "-lc", "curl -fsSL https://antigravity.google/cli/install.sh | bash 2>&1 || true"],
                         capture_output=True,
                         text=True,
-                        timeout=150,
+                        timeout=180,
                         env=env,
                     )
                     tail = ((r.stdout or "") + "\n" + (r.stderr or "")).strip()[-500:]
