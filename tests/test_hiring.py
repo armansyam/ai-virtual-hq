@@ -168,6 +168,43 @@ class ServerFlow(unittest.TestCase):
             mid, ep, _ = server._resolve_agent_model_creds(self.hires[0]["id"])
         self.assertEqual((mid, ep), ("mac-hermes", "http://x"))
 
+    def test_manager_can_hire_and_dismiss_via_team_tool_in_ceo_chat(self):
+        with self.patches(
+            bump_world_chat_version=lambda **k: None,
+            load_saved_config=lambda: {
+                "agent_models": {"8": "luxvite-team", "101": "Gemini 4 Neon (High)"},
+                "models": [{"id": "luxvite-team", "endpoint": "http://127.0.0.1:20128/v1", "apiKey": "sk-test"}],
+            },
+        ):
+            # Non-lead staff cannot hire
+            ok_s, msg_s = server.team_hire_staff(2, "Cleo", "SOCIAL", SPEC, direct_approve=True)
+            self.assertFalse(ok_s)
+            self.assertIn("Kepala Departemen", msg_s)
+
+            # Manager cannot hire for another department
+            ok_w, _ = server.team_hire_staff(8, "Putri", "ADMIN", {**SPEC, "dept": "THEMES"}, direct_approve=True)
+            self.assertFalse(ok_w)
+
+            # Manager hires for own department in CEO chat -> immediately AKTIF
+            ok_h, msg_h = server.team_hire_staff(8, "Putri", "ADMIN", SPEC, direct_approve=True)
+            self.assertTrue(ok_h, msg_h)
+            self.assertEqual(self.hires[0]["status"], "AKTIF")
+            self.assertIn(101, hq_team.TEAM_BY_ID)
+
+            # Stale CLI model on #101 automatically follows manager's API model
+            mid, ep, _ = server._resolve_agent_model_creds(101)
+            self.assertEqual((mid, ep), ("luxvite-team", "http://127.0.0.1:20128/v1"))
+
+            # Core team member cannot be dismissed
+            ok_c, _ = server.team_dismiss_hire(10, "Raka", "ADMIN", {"name": "Putri"})
+            self.assertFalse(ok_c)
+
+            # Hired assistant can be dismissed by their manager
+            ok_d, msg_d = server.team_dismiss_hire(8, "Putri", "ADMIN", {"name": "Nadia", "reason": "Beban selesai"})
+            self.assertTrue(ok_d, msg_d)
+            self.assertEqual(self.hires[0]["status"], "BERHENTI")
+            self.assertNotIn(101, hq_team.TEAM_BY_ID)
+
 
 if __name__ == "__main__":
     unittest.main()

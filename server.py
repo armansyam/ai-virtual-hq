@@ -5715,6 +5715,18 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
         "tim terkait berdiskusi, Raka memutuskan, hasilnya jadi tugas. Jangan memanggil rapat untuk hal yang cukup ditanyakan ke satu rekan. "
         "Pakai hanya bila benar-benar membantu hasil kerja (maks. 2 pertanyaan, 1 usulan, 1 rapat per giliran); diskusi tampil di ruang obrolan departemen dan Ruang Rapat."
     )
+    _caller_m = _team_member(agent_id) if agent_id is not None else None
+    if (_caller_m and _caller_m.get("lead")) or (agent_id is None and room_key in ("SOCIAL", "THEMES", "GROWTH", "ADMIN", "ENGINEERING", "FINANCE", "TOWNHALL")):
+        lines.append(
+            "\nALAT REKRUT & KELOLA STAF (khusus Kepala Departemen & GM Raka): kamu BERWENANG merekrut staf AI baru ke tim "
+            f"(maks. {hq_team.HIRE_LIMIT_PER_DEPT} staf tambahan per departemen, total {hq_team.HIRE_LIMIT_TOTAL} se-kantor, masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari, otomatis memakai model kepala departemen). "
+            "Jangan pernah menjawab 'tidak bisa spawn anggota baru': jalankan langsung dengan:\n"
+            '[[TOOL_CALL:{"source":"team","action":"hire","dept":"SOCIAL|THEMES|GROWTH|ADMIN|ENGINEERING|FINANCE","name":"NamaDepanUnik",'
+            '"role":"Peran singkat","job":"Satu kalimat pekerjaan utama","output":"Hasil lulus QA yang ditagih",'
+            '"kw":["kata","kunci","tugas"],"weeklyTarget":8,"reason":"Alasan kebutuhan / arahan CEO"}]]\n'
+            "Melepas staf tambahan (hanya staf rekrutan tambahan, bukan 11 tim inti):\n"
+            '[[TOOL_CALL:{"source":"team","action":"dismiss","name":"NamaStafTambahan","reason":"Alasan pemberhentian"}]]'
+        )
 
     room_key = {"DEPT1_SOCIAL": "SOCIAL", "DEPT2_THEMES": "THEMES", "DEPT3_GROWTH": "GROWTH", "DEPT4_OPS": "ADMIN", "DEPT5_ENG": "ENGINEERING", "DEPT6_FIN": "FINANCE"}.get(
         str(room or "").strip().upper(), str(room or "").strip().upper()
@@ -10661,7 +10673,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 reply_raw, used_engine = run_agent_with_tool_loop(
                     model_id, endpoint, api_key, sys_prompt, history, prompt,
                     attachments=attachments, live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=target_room,
-                    agent_id=lead_meta_pre.get("agentId", 10), agent_name=lead_name_pre
+                    agent_id=lead_meta_pre.get("agentId", 10), agent_name=lead_name_pre, ceo_direct=True
                 )
                 lead_meta = speaker_meta.get(first_key) or {"agentId": 10, "sender": "Raka · GM / COO"}
                 lead_name = lead_meta["sender"].split("·")[0].strip()
@@ -10735,7 +10747,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 reply_raw, used_engine = run_agent_with_tool_loop(
                     model_id, endpoint, api_key, sys_prompt, history, prompt,
                     attachments=attachments, live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=room,
-                    agent_id=agent_id, agent_name=agent_name
+                    agent_id=agent_id, agent_name=agent_name, ceo_direct=True
                 )
                 reply, auto_exec, coord_ev = extract_and_execute_approved_from_reply(
                     reply_raw, prompt, history, room=room,
@@ -13740,6 +13752,90 @@ def team_propose_work(proposer_id, proposer_name, proposer_room, to, title, brie
     return True, f"Usulan masuk Papan Tugas {dept} (PIC {lead['name']}) sebagai TODO."
 
 
+def team_hire_staff(caller_id, caller_name, caller_room, req_obj, direct_approve=False):
+    """Kepala Departemen atau GM Raka merekrut staf AI baru lewat tool chat/kerja."""
+    caller = _team_member(caller_id)
+    if not caller or not caller.get("lead"):
+        return False, "Ditolak: hanya Kepala Departemen atau GM Raka yang berwenang merekrut staf baru."
+    raw_dept = str(req_obj.get("dept") or req_obj.get("to") or "").strip()
+    if caller["id"] == hq_team.GM_ID:
+        dept = _room_key(raw_dept or caller_room)
+    else:
+        req_d = _room_key(raw_dept) if raw_dept else caller["room"]
+        if req_d and req_d in DEPT_SQUADS and req_d != caller["room"]:
+            return False, f"Ditolak: sebagai kepala {caller['room']}, kamu hanya bisa merekrut untuk {caller['room']} (minta GM Raka untuk lintas departemen)."
+        dept = caller["room"]
+    if dept not in hq_team.DEPT_KEYS:
+        return False, "Ditolak: sebutkan dept yang valid (SOCIAL, THEMES, GROWTH, ADMIN, ENGINEERING, atau FINANCE)."
+    if not hq_team.hire_room_left(dept):
+        cur_extra = [m["name"] for m in hq_team.hires() if m["room"] == dept]
+        return False, (f"Ditolak: kuota staf tambahan {dept} sudah penuh ({len(cur_extra)}/{hq_team.HIRE_LIMIT_PER_DEPT}: "
+                       f"{', '.join(cur_extra) or '-'}, total kantor {len(hq_team.hires())}/{hq_team.HIRE_LIMIT_TOTAL}).")
+    now = time.time()
+    records = load_hires()
+    spec = {
+        "name": req_obj.get("name"),
+        "role": req_obj.get("role"),
+        "job": req_obj.get("job") or req_obj.get("brief") or req_obj.get("description"),
+        "output": req_obj.get("output") or "Hasil kerja lulus QA",
+        "kw": req_obj.get("kw") or req_obj.get("keywords") or [],
+        "weeklyTarget": req_obj.get("weeklyTarget") or req_obj.get("target") or 5,
+        "reason": req_obj.get("reason") or "Kebutuhan tim / arahan CEO",
+    }
+    try:
+        hire = hq_team.make_hire(spec, dept, now, taken_ids=[r["id"] for r in records if isinstance(r.get("id"), int)])
+    except ValueError as e:
+        return False, f"Ditolak: {e}"
+    lead = (DEPT_SQUADS.get(dept) or {}).get("manager") or caller
+    if direct_approve or caller["id"] == hq_team.GM_ID:
+        hire.update(status="AKTIF", dept=dept, proposedTs=now, hiredTs=now, proposedBy=caller["name"],
+                    evidence="Direkrut langsung atas arahan CEO / GM")
+        records.append(hire)
+        save_hires(records)
+        _refresh_team()
+        _safe_chat(dept, caller, f"[STAF BARU] {hire['name']} (#{hire['id']}) bergabung sebagai {hire['role']}: {hire['job']} "
+                                 f"Diperiksa {lead['name']}; masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari.")
+        bump_world_chat_version(toast_msg=f"👋 {hire['name']} bergabung di {dept} sebagai {hire['role']}")
+        return True, (f"Berhasil: {hire['name']} (#{hire['id']}, {hire['role']}) resmi bergabung dan AKTIF di departemen {dept} "
+                      f"(otomatis memakai model {lead['name']}, diperiksa {lead['name']}, masa percobaan {hq_team.HIRE_PROBATION_DAYS} hari).")
+    hire.update(status="MENUNGGU_GM", dept=dept, proposedTs=now, proposedBy=caller["name"], evidence="Usulan otonom kepala departemen")
+    records.append(hire)
+    save_hires(records)
+    detail = (f"{caller['name']} mengusulkan {hire['name']} sebagai {hire['role']} di {dept}: {hire['job']} "
+              f"Target {hire['kpi']['target']} hasil/minggu. Alasan: {hire.get('reason') or '-'}.")
+    apv_id = _queue_agent_action_for_ceo_approval("HIRE_STAFF", f"Rekrut {hire['name']} ({hire['role']}) untuk {dept}", detail,
+                                                  {"hireId": hire["id"]}, room=dept, agent_id=caller["id"], agent_name=caller["name"])
+    return True, f"Usulan rekrut {hire['name']} ({hire['role']}) di {dept} terkirim ke GM Raka untuk diputuskan ({apv_id})."
+
+
+def team_dismiss_hire(caller_id, caller_name, caller_room, req_obj):
+    """Melepas staf tambahan (hanya ID rekrutan >= 101, bukan 11 anggota tim inti)."""
+    caller = _team_member(caller_id)
+    if not caller or not caller.get("lead"):
+        return False, "Ditolak: hanya Kepala Departemen atau GM Raka yang berwenang memberhentikan staf tambahan."
+    who = str(req_obj.get("name") or req_obj.get("id") or req_obj.get("to") or "").strip()
+    if not who:
+        return False, "Ditolak: sebutkan `name` staf tambahan yang ingin diberhentikan."
+    target = _team_member(who)
+    if target and target["id"] in hq_team.CORE_IDS:
+        return False, f"Ditolak: {target['name']} adalah anggota tim inti tetap dan tidak bisa diberhentikan."
+    records = load_hires()
+    rec = next((r for r in records if r.get("status") == "AKTIF"
+                and (str(r.get("id")) == who or str(r.get("name") or "").lower() == who.lower())), None)
+    if not rec:
+        return False, f"Ditolak: staf tambahan aktif bernama '{who}' tidak ditemukan."
+    dept = rec.get("room") or rec.get("dept")
+    if caller["id"] != hq_team.GM_ID and dept != caller["room"]:
+        return False, f"Ditolak: {rec['name']} berada di departemen {dept}, bukan {caller['room']}."
+    reason = str(req_obj.get("reason") or "Penyesuaian kapasitas tim").strip()[:200]
+    rec.update(status="BERHENTI", endedTs=time.time(), endReason=reason)
+    save_hires(records)
+    _refresh_team()
+    _safe_chat(dept, caller, f"[STAF BERHENTI] {rec['name']} ({rec['role']}) dilepas oleh {caller['name']}: {reason}.")
+    bump_world_chat_version(toast_msg=f"👋 {rec['name']} selesai bertugas di {dept}")
+    return True, f"Berhasil: staf tambahan {rec['name']} (#{rec['id']}) di {dept} telah diberhentikan."
+
+
 STAFF_MEETING_COOLDOWN_SEC = 3 * 3600
 STAFF_MEETING_MAX_PER_DAY = 3
 _STAFF_MEETING_STATE = {"last": 0.0, "date": "", "count": 0}
@@ -13877,7 +13973,7 @@ def strip_tag_blocks(text, tags):
     return text.strip()
 
 
-def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, prompt, attachments=None, live_mcp_ctx=None, executed_tools=None, room="", max_steps=5, agent_id=None, agent_name="", stop_check=None):
+def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, prompt, attachments=None, live_mcp_ctx=None, executed_tools=None, room="", max_steps=5, agent_id=None, agent_name="", stop_check=None, ceo_direct=False):
     """Executes multi-step autonomous [[TOOL_CALL:{...}]] requests with live step status updates in world_state."""
     executed_tools = executed_tools if isinstance(executed_tools, list) else []
     cur_history = list(history or [])
@@ -13885,7 +13981,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
     used_engine = ""
     reply = ""
     who_label = agent_name or f"Agen #{agent_id}" if agent_id is not None else (room or "Tim AI")
-    team_calls = {"ask": 0, "propose": 0, "meeting": 0}
+    team_calls = {"ask": 0, "propose": 0, "meeting": 0, "hire": 0}
     social_calls = {"publish": 0, "view": 0, "other": 0}
     team_nudged = [False]
 
@@ -14157,6 +14253,14 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                         else:
                             team_calls["propose"] += 1
                             ok_t, msg_t = team_propose_work(agent_id, agent_name, room, req_obj.get("to"), req_obj.get("title"), req_obj.get("brief"))
+                    elif act in ("hire", "recruit", "rekrut"):
+                        if team_calls["hire"] >= 2:
+                            ok_t, msg_t = False, "Ditolak: maksimal 2 perekrutan staf per giliran."
+                        else:
+                            team_calls["hire"] += 1
+                            ok_t, msg_t = team_hire_staff(agent_id, agent_name, room, req_obj, direct_approve=bool(ceo_direct))
+                    elif act in ("dismiss", "fire", "let_go", "berhentikan"):
+                        ok_t, msg_t = team_dismiss_hire(agent_id, agent_name, room, req_obj)
                     else:
                         if team_calls["ask"] >= TEAM_ASK_MAX_PER_TURN:
                             ok_t, msg_t = False, "Ditolak: maksimal 2 pertanyaan ke rekan per giliran; lanjutkan dengan yang sudah ada."
@@ -15083,7 +15187,14 @@ def _resolve_agent_model_creds(agent_id):
     am = saved.get("agent_models") or {}
     models = saved.get("models") or []
     mid = am.get(str(agent_id)) or am.get(agent_id) or ""
-    if not mid and str(agent_id).isdigit():  # staf rekrutan memakai model kepala departemennya
+    if str(agent_id).isdigit() and int(agent_id) not in hq_team.CORE_IDS:
+        src = (hq_team.TEAM_BY_ID.get(int(agent_id)) or {}).get("modelFrom")
+        lead_mid = (am.get(str(src)) or am.get(src) or "") if src else ""
+        # Bila staf rekrutan belum punya model sendiri ATAU masih tertinggal di model CLI lama saat manajernya sudah pindah ke model API,
+        # otomatis ikuti model kepala departemennya agar konsisten dengan "Terapkan ke Semua Staf".
+        if lead_mid and (not mid or (mid in MODEL_DISPLAY_TO_AGY_ID and lead_mid not in MODEL_DISPLAY_TO_AGY_ID)):
+            mid = lead_mid
+    elif not mid and str(agent_id).isdigit():
         src = (hq_team.TEAM_BY_ID.get(int(agent_id)) or {}).get("modelFrom")
         mid = am.get(str(src)) or am.get(src) or "" if src else ""
     if not mid and models:
