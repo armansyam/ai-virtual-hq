@@ -1792,10 +1792,45 @@ def build_live_system_facts_block(force=False):
 _LIVE_CACHE = {"ts": 0, "data": None}
 AGY_AUTH_SESSION = {
     "proc": None,
+    "master_fd": None,
     "auth_url": None,
     "verified": False,
     "status": "Belum Login CLI (Gunakan tombol Login OAuth di Pengaturan AI atau langsung gunakan Live MCP Engine)"
 }
+_AGY_LOGIN_STATUS_CACHE = {"ts": 0.0, "ok": False}
+
+
+def _check_agy_logged_in(agy_path="", force=False):
+    agy_path = agy_path or _resolve_agy_bin()
+    if not agy_path or not os.path.exists(agy_path):
+        return False
+    now = time.time()
+    if not force and now - _AGY_LOGIN_STATUS_CACHE["ts"] < 45:
+        return bool(_AGY_LOGIN_STATUS_CACHE["ok"])
+    try:
+        r = subprocess.run([agy_path, "login", "--status"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=6)
+        ok = (r.returncode == 0)
+    except Exception:
+        ok = False
+    _AGY_LOGIN_STATUS_CACHE.update({"ts": now, "ok": ok})
+    return ok
+
+
+def _close_agy_auth_session():
+    old_fd = AGY_AUTH_SESSION.get("master_fd")
+    AGY_AUTH_SESSION["master_fd"] = None
+    if old_fd is not None:
+        try:
+            os.close(old_fd)
+        except Exception:
+            pass
+    old_proc = AGY_AUTH_SESSION.get("proc")
+    AGY_AUTH_SESSION["proc"] = None
+    if old_proc and old_proc.poll() is None:
+        try:
+            old_proc.kill()
+        except Exception:
+            pass
 
 
 def _resolve_agy_bin():
@@ -1817,72 +1852,13 @@ def _resolve_agy_bin():
 
 def start_agy_oauth_session():
     # Terminate any previous waiting process so there is never more than 1
-    old_proc = AGY_AUTH_SESSION.get("proc")
-    if old_proc and old_proc.poll() is None:
-        try:
-            old_proc.kill()
-        except Exception:
-            pass
+    _close_agy_auth_session()
 
     agy_path = _resolve_agy_bin()
     if not agy_path or not os.path.exists(agy_path):
         return {"ok": False, "not_installed": True, "error": "Binary Antigravity CLI (agy) belum terinstal di server ini."}
 
-    env = os.environ.copy()
-    # Prevent agy from automatically launching browser tabs on its own; let the Web UI open 1 tab cleanly
-    env["BROWSER"] = "/usr/bin/true"
-
-    proc = subprocess.Popen(
-        [AGY_BIN, "--model=gemini-4-neon-low", "--disable-slash-commands", "-p=Jawab singkat: OK"],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        cwd=BASE_DIR,
-        env=env
-    )
-    AGY_AUTH_SESSION["proc"] = proc
-    AGY_AUTH_SESSION["auth_url"] = None
-
-    def _reap_abandoned_agy(target_proc):
-        time.sleep(180)
-        try:
-            if AGY_AUTH_SESSION.get("proc") is target_proc and target_proc.poll() is None:
-                target_proc.kill()
-                AGY_AUTH_SESSION["proc"] = None
-        except Exception:
-            pass
-    threading.Thread(target=_reap_abandoned_agy, args=(proc,), daemon=True).start()
-
-    import select
-    collected = ""
-    fd = proc.stdout.fileno()
-    deadline = time.time() + 18.0
-    while time.time() < deadline:
-        rlist, _, _ = select.select([fd], [], [], 0.35)
-        if rlist:
-            chunk = os.read(fd, 4096).decode("utf-8", errors="ignore")
-            if chunk:
-                collected += chunk
-                m = re.search(r"(https://accounts\.google\.com/o/oauth2/auth\S+)", collected)
-                if m:
-                    AGY_AUTH_SESSION["auth_url"] = m.group(1).strip()
-                    AGY_AUTH_SESSION["status"] = "Menunggu kode oauth-callback di-paste..."
-                    return {
-                        "ok": True,
-                        "needs_code": True,
-                        "auth_url": AGY_AUTH_SESSION["auth_url"],
-                        "message": "Sesi OAuth siap. Silakan login di tab yang terbuka lalu paste kode oauth-callback ke kotak di bawah."
-                    }
-        if proc.poll() is not None:
-            try:
-                rem = os.read(fd, 8192).decode("utf-8", errors="ignore")
-                collected += rem
-            except Exception:
-                pass
-            break
-
-    if proc.poll() == 0 and "Authentication required" not in collected:
+    if _check_agy_logged_in(agy_path, force=True):
         AGY_AUTH_SESSION["verified"] = True
         AGY_AUTH_SESSION["status"] = "Terhubung & Terverifikasi (Antigravity Live CLI)"
         cfg_s = load_saved_config()
@@ -1895,7 +1871,96 @@ def start_agy_oauth_session():
             "message": "Akun Antigravity CLI sudah terhubung dan siap digunakan!"
         }
 
-    m = re.search(r"(https://accounts\.google\.com/o/oauth2/auth\S+)", collected)
+    env = os.environ.copy()
+    # Prevent agy from automatically launching browser tabs on its own; let the Web UI open 1 tab cleanly
+    env["BROWSER"] = "/usr/bin/true"
+    env["NO_COLOR"] = "1"
+
+    master_fd = None
+    if hasattr(os, "openpty"):
+        master_fd, slave_fd = os.openpty()
+        proc = subprocess.Popen(
+            [agy_path, "login", "--no-browser"],
+            stdin=slave_fd,
+            stdout=slave_fd,
+            stderr=slave_fd,
+            cwd=BASE_DIR,
+            env=env,
+            close_fds=True,
+        )
+        os.close(slave_fd)
+        fd = master_fd
+    else:
+        proc = subprocess.Popen(
+            [agy_path, "login", "--no-browser"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=False,
+            cwd=BASE_DIR,
+            env=env,
+        )
+        fd = proc.stdout.fileno()
+    AGY_AUTH_SESSION["proc"] = proc
+    AGY_AUTH_SESSION["master_fd"] = master_fd
+    AGY_AUTH_SESSION["auth_url"] = None
+
+    def _reap_abandoned_agy(target_proc):
+        time.sleep(180)
+        try:
+            if AGY_AUTH_SESSION.get("proc") is target_proc and target_proc.poll() is None:
+                _close_agy_auth_session()
+        except Exception:
+            pass
+    threading.Thread(target=_reap_abandoned_agy, args=(proc,), daemon=True).start()
+
+    import select
+    collected = ""
+    deadline = time.time() + 18.0
+    while time.time() < deadline:
+        rlist, _, _ = select.select([fd], [], [], 0.35)
+        if rlist:
+            try:
+                chunk = os.read(fd, 4096).decode("utf-8", errors="ignore")
+            except OSError:
+                chunk = ""
+            if chunk:
+                collected += chunk
+                cleaned = _ANSI_RE.sub("", collected)
+                m = re.search(r"(https://accounts\.google\.com/o/oauth2/auth\S+)", cleaned)
+                if m:
+                    AGY_AUTH_SESSION["auth_url"] = m.group(1).strip()
+                    AGY_AUTH_SESSION["status"] = "Menunggu kode oauth-callback di-paste..."
+                    return {
+                        "ok": True,
+                        "needs_code": True,
+                        "auth_url": AGY_AUTH_SESSION["auth_url"],
+                        "message": "Sesi OAuth siap. Silakan login di tab yang terbuka lalu paste kode/URL oauth-callback ke kotak di bawah."
+                    }
+        if proc.poll() is not None:
+            try:
+                rem = os.read(fd, 8192).decode("utf-8", errors="ignore")
+                collected += rem
+            except Exception:
+                pass
+            break
+
+    cleaned = _ANSI_RE.sub("", collected)
+    if _check_agy_logged_in(agy_path, force=True):
+        _close_agy_auth_session()
+        AGY_AUTH_SESSION["verified"] = True
+        AGY_AUTH_SESSION["status"] = "Terhubung & Terverifikasi (Antigravity Live CLI)"
+        cfg_s = load_saved_config()
+        cfg_s["agy_verified"] = True
+        save_config(cfg_s)
+        return {
+            "ok": True,
+            "needs_code": False,
+            "verified": True,
+            "message": "Akun Antigravity CLI sudah terhubung dan siap digunakan!"
+        }
+
+    m = re.search(r"(https://accounts\.google\.com/o/oauth2/auth\S+)", cleaned)
     if m:
         AGY_AUTH_SESSION["auth_url"] = m.group(1).strip()
         AGY_AUTH_SESSION["status"] = "Menunggu kode oauth-callback di-paste..."
@@ -1903,49 +1968,75 @@ def start_agy_oauth_session():
             "ok": True,
             "needs_code": True,
             "auth_url": AGY_AUTH_SESSION["auth_url"],
-            "message": "Silakan buka link OAuth dan paste kode callback ke kotak input."
+            "message": "Silakan buka link OAuth dan paste kode/URL callback ke kotak input."
         }
 
-    return {"ok": False, "error": f"Tidak dapat memulai sesi OAuth: {collected[:250]}"}
+    _close_agy_auth_session()
+    return {"ok": False, "error": f"Tidak dapat memulai sesi OAuth: {cleaned[:250]}"}
 
 
 def submit_agy_oauth_code(raw_input):
-    code = (raw_input or "").strip()
-    if not code:
-        return {"ok": False, "error": "Kode oauth-callback masih kosong."}
+    raw_val = (raw_input or "").strip()
+    if not raw_val:
+        return {"ok": False, "error": "Kode atau URL oauth-callback masih kosong."}
 
-    # If user pasted the full redirect URL (https://antigravity.google/oauth-callback?code=...), extract `code=`
-    if "code=" in code:
-        import urllib.parse
-        parsed = urllib.parse.urlparse(code)
-        qs = urllib.parse.parse_qs(parsed.query)
-        if "code" in qs and qs["code"]:
-            code = qs["code"][0].strip()
-
+    # agy login --no-browser accepts either the raw authorization code or the full callback URL
     proc = AGY_AUTH_SESSION.get("proc")
+    master_fd = AGY_AUTH_SESSION.get("master_fd")
     if not proc or proc.poll() is not None:
         return {
             "ok": False,
-            "error": "Sesi login OAuth sebelumnya sudah kedaluwarsa (timeout 60 detik). Klik tombol '1. Buka Link Login Baru' terlebih dahulu, lalu paste kode yang baru."
+            "error": "Sesi login OAuth sebelumnya sudah kedaluwarsa. Klik tombol '1. Buka Login Browser' terlebih dahulu, lalu paste kode/URL yang baru."
         }
 
     try:
-        proc.stdin.write(code + "\n")
-        proc.stdin.flush()
-        out, _ = proc.communicate(timeout=25)
-        if proc.returncode == 0 and "Authentication required" not in (out or ""):
+        payload_bytes = (raw_val + "\n").encode("utf-8")
+        if master_fd is not None:
+            os.write(master_fd, payload_bytes)
+            import select
+            out_buf = ""
+            end_at = time.time() + 25.0
+            while time.time() < end_at:
+                rlist, _, _ = select.select([master_fd], [], [], 0.35)
+                if rlist:
+                    try:
+                        chunk = os.read(master_fd, 4096).decode("utf-8", errors="ignore")
+                        if chunk:
+                            out_buf += chunk
+                    except OSError:
+                        break
+                if proc.poll() is not None:
+                    break
+            out = _ANSI_RE.sub("", out_buf)
+        else:
+            proc.stdin.write(payload_bytes)
+            proc.stdin.flush()
+            out_b, _ = proc.communicate(timeout=25)
+            out = _ANSI_RE.sub("", (out_b or b"").decode("utf-8", errors="ignore"))
+
+        logged_ok = _check_agy_logged_in(force=True)
+        _close_agy_auth_session()
+        if logged_ok or proc.returncode == 0:
             AGY_AUTH_SESSION["verified"] = True
             AGY_AUTH_SESSION["status"] = "Terhubung & Terverifikasi (Antigravity Live CLI)"
+            cfg_s = load_saved_config()
+            cfg_s["agy_verified"] = True
+            save_config(cfg_s)
+            try:
+                discover_antigravity_cli_models(force=True)
+            except Exception:
+                pass
             return {
                 "ok": True,
                 "verified": True,
-                "message": "Berhasil! Kode OAuth diterima dan Antigravity Live CLI kini aktif permanen."
+                "message": "Berhasil! Akun Google Antigravity CLI kini aktif permanen di server."
             }
         return {
             "ok": False,
-            "error": f"Verifikasi kode gagal atau kode tidak cocok dengan sesi PKCE saat ini: {(out or '').strip()[:250]}"
+            "error": f"Verifikasi kode gagal atau kode tidak cocok: {(out or '').strip()[:250]}"
         }
     except Exception as e:
+        _close_agy_auth_session()
         return {"ok": False, "error": f"Gagal mengirim kode ke agy CLI: {str(e)}"}
 
 
@@ -5690,16 +5781,18 @@ def get_mcp_status():
 
 
 def get_antigravity_and_claude_status(force_claude=False, force_agy=False):
-    agy_bin = os.path.exists(AGY_BIN)
-    gemini_dir = os.path.exists(os.path.expanduser("~/.gemini"))
+    agy_path = _resolve_agy_bin()
+    agy_bin = bool(agy_path and os.path.exists(agy_path))
+    agy_logged_in = _check_agy_logged_in(agy_path, force=force_agy) if agy_bin else False
+    AGY_AUTH_SESSION["verified"] = agy_logged_in
     agy_acct = detect_antigravity_account()
     claude_info = detect_claude_local_session(force=force_claude)
     agy_models, agy_models_source = discover_antigravity_cli_models(force=force_agy)
     return {
         "antigravity": {
-            "connected": bool(agy_bin or gemini_dir),
+            "connected": bool(agy_bin and agy_logged_in),
             "cli_ready": agy_bin,
-            "path": AGY_BIN,
+            "path": agy_path or AGY_BIN,
             "account_email": agy_acct.get("email"),
             "auth_method": agy_acct.get("auth_method"),
             "models_source": agy_models_source,
@@ -9118,7 +9211,9 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             mcp = get_mcp_status()
             saved = load_saved_config()
             world = load_world_state()
-            if saved.get("agy_verified"):
+            if saved.get("agy_verified") and not status.get("antigravity", {}).get("cli_ready"):
+                AGY_AUTH_SESSION["verified"] = False
+            elif status.get("antigravity", {}).get("connected"):
                 AGY_AUTH_SESSION["verified"] = True
             self._send_json(200, {
                 "ok": True,
@@ -17740,9 +17835,11 @@ def create_hq_server(host=None, port=None, start_heartbeat=True):
         pass
     apply_team_release()
     _init_cfg = load_saved_config()
-    if _init_cfg.get("agy_verified"):
+    if _init_cfg.get("agy_verified") and _check_agy_logged_in(force=True):
         AGY_AUTH_SESSION["verified"] = True
         AGY_AUTH_SESSION["status"] = "Terhubung & Terverifikasi (Antigravity Live CLI)"
+    else:
+        AGY_AUTH_SESSION["verified"] = False
     if start_heartbeat:
         _run_background_model_and_vps_heartbeat()
         _run_gm_autopilot_background_loop()
