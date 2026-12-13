@@ -16409,7 +16409,7 @@ def _execute_meeting_tasks_background(queued_tasks):
 CUSTOMER_REPLY_TASK_TYPES = ("email_cs", "dm_cs")
 
 _INFRA_ERR_RE = re.compile(
-    r"(Header values may not contain linefeed|Pemotretan pratinjau gagal:.*scrollHeightMobile|SIGABRT|exit -6|"
+    r"(Header values may not contain linefeed|Pemotretan pratinjau gagal:.*(?:scrollHeightMobile|\|static\|none\|)|SIGABRT|exit -6|"
     r"NODE_CHANNEL_FD|Temporary failure in name resolution|ConnectionResetError|BrokenPipeError|"
     r"SMTPServerDisconnected|Connection timed out|RemoteDisconnected)",
     re.I,
