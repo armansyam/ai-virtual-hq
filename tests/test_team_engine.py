@@ -361,6 +361,42 @@ class Visual(unittest.TestCase):
         bad_price = {**r, "caption": r["caption"] + " Mulai Rp99 ribu"}
         self.assertIn("harga", " ".join(hq_visual.validate_reel(bad_price, self.T, [])))
 
+    def test_purge_stale_unposted_archives_keeps_posted(self):
+        import tempfile, shutil
+        tmp = tempfile.mkdtemp(prefix="hq-arch-test-")
+        try:
+            os.makedirs(os.path.join(tmp, "archive", "2026-11"), exist_ok=True)
+            posted_zip = os.path.join(tmp, "archive", "2026-11", "posted.zip")
+            rejected_old = os.path.join(tmp, "archive", "2026-11", "rejected.zip")
+            arsip_fresh = os.path.join(tmp, "archive", "2026-11", "arsip_fresh.zip")
+            for p in (posted_zip, rejected_old, arsip_fresh):
+                with open(p, "wb") as f:
+                    f.write(b"PKtest")
+            old_ts = time.time() - 20 * 86400
+            os.utime(posted_zip, (old_ts, old_ts))
+            os.utime(rejected_old, (old_ts, old_ts))
+            idx = {
+                "content-queue/p1": {"itemId": "p1", "reason": "status POSTED", "localZip": "archive/2026-11/posted.zip"},
+                "content-queue/r1": {"itemId": "r1", "reason": "status REJECTED", "localZip": "archive/2026-11/rejected.zip"},
+                "content-queue/a1": {"itemId": "a1", "reason": "status ARSIP", "localZip": "archive/2026-11/arsip_fresh.zip"},
+            }
+            q = [
+                {"id": "p1", "status": "POSTED"},
+                {"id": "r1", "status": "REJECTED"},
+                {"id": "a1", "status": "ARSIP"},
+            ]
+            with _Patch(DATA_DIR=tmp, load_content_queue=lambda: q,
+                        _load_archive_index=lambda: idx,
+                        _save_archive_index=lambda d: idx.update(d)):
+                purged = server.purge_stale_unposted_archives(ttl_days=14)
+            self.assertEqual(purged, 1)
+            self.assertTrue(os.path.exists(posted_zip))
+            self.assertFalse(os.path.exists(rejected_old))
+            self.assertTrue(os.path.exists(arsip_fresh))
+            self.assertTrue(idx["content-queue/r1"].get("purgedAt"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_low_visual_score_is_rejected(self):
         self.assertIn("4/10", server._critique_rejection({"score": 4, "blocking": [], "fixes": ["ganti foto"]}))
         self.assertIn("PEMBLOKIR", server._critique_rejection({"score": 9, "blocking": ["teks terpotong"], "fixes": []}))

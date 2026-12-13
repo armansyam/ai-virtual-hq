@@ -11958,7 +11958,9 @@ def queue_report_outputs(visual_per_dept=12, docs_per_dept=8, doc_chars=20000):
 ARCHIVE_DIR = os.path.join(DATA_DIR, "archive")
 ARCHIVE_INDEX_FILE = os.path.join(CONFIG_DIR, "archive_index.json")
 ARCHIVE_FINAL_STATUSES = ("POSTED", "DIPAKAI", "REJECTED", "ARSIP")
+ARCHIVE_KEEP_FOREVER_STATUSES = ("POSTED", "DIPAKAI", "TERKIRIM")
 ARCHIVE_ORPHAN_MIN_AGE_DAYS = 2
+ARCHIVE_UNPOSTED_TTL_DAYS = max(1, int(os.environ.get("ARCHIVE_UNPOSTED_TTL_DAYS", "14") or 14))
 ARCHIVE_LOCK = threading.Lock()
 
 
@@ -12120,7 +12122,49 @@ def run_content_archive_pass():
         merged = _load_archive_index()
         merged.update(idx)
         _save_archive_index(merged)
+    done["purgedUnposted"] = purge_stale_unposted_archives()
     return done
+
+
+def purge_stale_unposted_archives(ttl_days=None):
+    """Hapus otomatis arsip zip lokal dari konten yang TIDAK pernah tayang (REJECTED/ARSIP/yatim) setelah ttl_days (default 14 hari).
+    Konten yang sudah POSTED / DIPAKAI / TERKIRIM tetap dipertahankan sebagai arsip."""
+    days = ARCHIVE_UNPOSTED_TTL_DAYS if ttl_days is None else max(1, int(ttl_days))
+    cutoff = time.time() - days * 86400
+    purged = 0
+    q_by_id = {str(x.get("id")): x for x in load_content_queue() if isinstance(x, dict) and x.get("id")}
+    with ARCHIVE_LOCK:
+        idx = _load_archive_index()
+        changed = False
+        for rel, entry in idx.items():
+            if not isinstance(entry, dict):
+                continue
+            local = str(entry.get("localZip") or "").strip()
+            if not local or entry.get("drive") or entry.get("purgedAt"):
+                continue
+            item = q_by_id.get(str(entry.get("itemId") or ""))
+            status = str((item or {}).get("status") or "").upper()
+            reason = str(entry.get("reason") or "").upper()
+            if status in ARCHIVE_KEEP_FOREVER_STATUSES or any(s in reason for s in ARCHIVE_KEEP_FOREVER_STATUSES):
+                continue
+            if not (status in ("REJECTED", "ARSIP") or any(k in reason for k in ("REJECTED", "ARSIP", "YATIM"))):
+                continue
+            full_zip = os.path.join(DATA_DIR, local)
+            if not os.path.isfile(full_zip):
+                continue
+            if os.path.getmtime(full_zip) > cutoff:
+                continue
+            try:
+                os.remove(full_zip)
+                entry["localZip"] = ""
+                entry["purgedAt"] = _now_str("%Y-%m-%d %H:%M:%S")
+                purged += 1
+                changed = True
+            except OSError:
+                pass
+        if changed:
+            _save_archive_index(idx)
+    return purged
 
 
 VISUAL_STUDIO_DIR = os.path.join(BASE_DIR, "tools", "visual-studio")
