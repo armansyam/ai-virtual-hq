@@ -1189,6 +1189,49 @@ class TikTokOAuthAndPublishing(unittest.TestCase):
         })
         self.assertFalse(r_bc_priv["ok"])
         self.assertIn("Privat", r_bc_priv["error"])
+    def test_tiktok_carousel_uses_photo_mode_with_jpeg_urls(self):
+        cq = os.path.join(self.tmp, "content-queue", "c1")
+        os.makedirs(cq)
+        from PIL import Image
+        for n in (1, 2):
+            Image.new("RGB", (8, 8), "white").save(os.path.join(cq, f"slide-0{n}.png"))
+        cfg = hq_social._default()
+        cfg["tiktok"] = {"clientKey": "k", "clientSecret": "s", "accessToken": "t", "refreshToken": "r",
+                         "username": "luxvite.id", "tokenExpiresAt": time.time() + 7200,
+                         "scope": "user.info.basic,video.publish,video.upload", "postMode": "auto"}
+        hq_social.save_config(cfg)
+        calls = []
+
+        def fake_http(method, url, headers=None, form=None, json_body=None):
+            calls.append((url, json_body))
+            if "creator_info" in url:
+                return {"data": {"privacy_level_options": ["SELF_ONLY"]}}
+            if "content/init" in url:
+                return {"data": {"publish_id": "p1"}}
+            return {"data": {"status": "SEND_TO_USER_INBOX"}}
+
+        old = hq_social.tiktok_http_json, hq_social._sleep
+        hq_social.tiktok_http_json, hq_social._sleep = fake_http, lambda s: None
+        try:
+            item = {"format": "carousel", "slides": ["content-queue/c1/slide-01.png", "content-queue/c1/slide-02.png"], "caption": "Halo"}
+            res = hq_social.publish(item, "tiktok", lambda rel: "https://studio.luxvite.id/media/x/" + rel,
+                                    local_media_resolver=lambda rel: os.path.join(self.tmp, rel))
+        finally:
+            hq_social.tiktok_http_json, hq_social._sleep = old
+        self.assertEqual(res["delivery"], "inbox")
+        body = next(b for u, b in calls if "content/init" in u)
+        self.assertEqual((body["media_type"], body["post_mode"]), ("PHOTO", "MEDIA_UPLOAD"))
+        self.assertTrue(all(u.endswith(".tiktok.jpg") for u in body["source_info"]["photo_images"]))
+        self.assertTrue(all(u.startswith("https://studio.luxvite.id/") for u in body["source_info"]["photo_images"]))
+
+    def test_instagram_blocked_flag_reroutes_decision(self):
+        hq_social.save_config(hq_social._default())
+        hq_social.mark_platform_health("instagram", False, "API access blocked.")
+        self.assertTrue(hq_social.platform_blocked(hq_social.load_config(), "instagram"))
+        hq_social.mark_platform_health("instagram", True)
+        self.assertFalse(hq_social.platform_blocked(hq_social.load_config(), "instagram"))
+        self.assertTrue(hq_social.error_means_platform_down("API access blocked."))
+        self.assertFalse(hq_social.error_means_platform_down("Sudah mencapai batas 3 posting"))
 
 
 if __name__ == "__main__":

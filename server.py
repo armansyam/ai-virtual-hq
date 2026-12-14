@@ -6882,11 +6882,32 @@ def run_scheduled_publishing(now=None, cfg=None):
                 or str(it.get("title") or "").strip().upper().startswith("TAHAN") or it.get("publishError")):
             continue
         due.append((ts, it))
+    if due and st["tiktok"]["connected"] and st["instagram"]["connected"]:
+        try:
+            hq_social.probe_instagram_health()
+            cfg = hq_social.load_config()
+        except Exception:
+            pass
+    tt_ok = st["tiktok"]["connected"] and not hq_social.platform_blocked(cfg, "tiktok")
     for _, it in sorted(due, key=lambda x: x[0]):
         plat = str(it.get("platform") or "instagram").lower()
-        if plat == "instagram" and hq_social._media_kind(it) == "reel" and not st["instagram"]["connected"] and st["tiktok"]["connected"]:
-            plat = "tiktok"
-        if not (cfg.get("firstPostApproved") or {}).get(plat):
+        is_reel = hq_social._media_kind(it) == "reel"
+        ig_down = (not st["instagram"]["connected"]) or hq_social.platform_blocked(cfg, "instagram")
+        rerouted = False
+        if plat == "instagram" and tt_ok and ig_down:
+            plat, rerouted = "tiktok", True
+            if it.get("publishError"):
+                _mark_queue_item(it, publishError="")
+        gate_needed = not (cfg.get("firstPostApproved") or {}).get(plat)
+        if plat == "tiktok" and gate_needed:
+            # Selama akun TikTok belum boleh tayang publik, video hanya masuk Inbox/Privat: aman, tidak perlu ACC.
+            try:
+                opts = hq_social.tiktok_creator_info((cfg.get("tiktok") or {}).get("accessToken") or "").get("privacy_level_options") or []
+            except Exception:
+                opts = []
+            if "PUBLIC_TO_EVERYONE" not in opts:
+                gate_needed = False
+        if gate_needed:
             if now - float(it.get("publishReviewAt") or 0) < PUBLISH_REVIEW_COOLDOWN_SEC:
                 continue
             maker = _team_member(str(it.get("agentName") or "")) or {}
@@ -6898,9 +6919,19 @@ def run_scheduled_publishing(now=None, cfg=None):
                 room="SOCIAL", agent_id=maker.get("id"), agent_name=it.get("agentName") or "Tim Social")
             return "review"
         res = execute_social_publish(it.get("id"), plat)
+        if (not res.get("ok") and plat == "instagram" and tt_ok
+                and hq_social.error_means_platform_down(res.get("error"))):
+            hq_social.mark_platform_health("instagram", False, res.get("error"))
+            plat, rerouted = "tiktok", True
+            res = execute_social_publish(it.get("id"), plat)
         senna = (DEPT_SQUADS.get("SOCIAL") or {}).get("manager") or {"id": 17, "name": "Senna"}
         if res.get("ok"):
-            msg = f"[TERBIT] '{str(it.get('title') or '')[:70]}' di {plat}: {res.get('permalink') or res.get('id')}"
+            via = " (dialihkan karena Instagram sedang diblokir Meta)" if rerouted else ""
+            if res.get("delivery") == "inbox":
+                msg = (f"[DRAF TIKTOK TERKIRIM] '{str(it.get('title') or '')[:70]}'{via}: masuk Kotak Masuk TikTok @luxvite.id, "
+                       "tinggal buka notifikasi TikTok lalu tekan Post.")
+            else:
+                msg = f"[TERBIT] '{str(it.get('title') or '')[:70]}' di {plat}{via}: {res.get('permalink') or res.get('id')}"
         else:
             _mark_queue_item(it, publishError=str(res.get("error") or "gagal")[:300])
             msg = f"[GAGAL TERBIT] '{str(it.get('title') or '')[:70]}' di {plat}: {res.get('error')}"
@@ -6926,15 +6957,16 @@ def execute_social_publish(queue_id, platform):
             return {"ok": False, "error": why}
         try:
             if platform == "tiktok":
+                tt_base = str(os.environ.get("HQ_TIKTOK_MEDIA_BASE") or "https://studio.luxvite.id/").strip()
                 res = hq_social.publish(
-                    item, platform, lambda rel: media_public_url(base, rel), local_media_resolver=_resolve_local_queue_media
+                    item, platform, lambda rel: media_public_url(tt_base, rel), local_media_resolver=_resolve_local_queue_media
                 )
             else:
                 res = hq_social.publish(item, platform, lambda rel: media_public_url(base, rel))
         except hq_social.GraphError as e:
             return {"ok": False, "error": hq_social.friendly(e)}
         item.update({"status": "POSTED", "permalink": res.get("permalink") or "", "postedAt": time.strftime("%Y-%m-%d %H:%M"),
-                     "postedPlatform": platform, "postedMediaId": res.get("id")})
+                     "postedPlatform": platform, "postedMediaId": res.get("id"), "postedDelivery": res.get("delivery") or ""})
         save_content_queue(q)
     cfg = hq_social.load_config()
     hq_social.record_post(cfg, platform, res)

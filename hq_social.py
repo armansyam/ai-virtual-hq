@@ -3,6 +3,8 @@
 import json
 import os
 import re
+import shutil
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -514,8 +516,8 @@ def can_publish(cfg, platform, item):
         return False, "Konten belum berstatus Siap posting."
     if not str(item.get("qa") or "").upper().startswith("PASS"):
         return False, "Konten belum lulus pemeriksaan Senna."
-    if platform == "tiktok" and _media_kind(item) != "reel":
-        return False, "TikTok HQ memakai unggahan video MP4 (Reels/TikTok karya Arka)."
+    if platform == "tiktok" and _media_kind(item) != "reel" and not str(cfg.get("mediaPublicBaseUrl") or "").startswith("https://"):
+        return False, "Carousel/foto TikTok diambil TikTok dari URL publik berdomain terverifikasi; alamat publik HQ belum diatur."
     if platform == "facebook" and _media_kind(item) == "reel":
         pass
     if platform == "threads" and _media_kind(item) == "reel":
@@ -525,6 +527,49 @@ def can_publish(cfg, platform, item):
     if used >= int(cfg.get("dailyLimit") or DEFAULT_DAILY_LIMIT):
         return False, f"Sudah mencapai batas {cfg.get('dailyLimit')} posting hari ini di {platform}."
     return True, ""
+
+
+PLATFORM_BLOCK_COOLDOWN_SEC = 6 * 3600
+PLATFORM_PROBE_INTERVAL_SEC = 30 * 60
+
+
+def mark_platform_health(platform, ok, error=""):
+    """Catat platform yang sedang tidak bisa dipakai (mis. aplikasi Meta diblokir) agar penjadwal bisa mengalihkan konten."""
+    cfg = load_config()
+    h = cfg.setdefault("health", {})
+    if ok:
+        h[platform] = {"ok": True, "checkedAt": time.time()}
+    else:
+        h[platform] = {"ok": False, "blockedAt": time.time(), "checkedAt": time.time(), "error": str(error or "")[:240]}
+    save_config(cfg)
+
+
+def platform_blocked(cfg, platform):
+    e = (cfg.get("health") or {}).get(platform) or {}
+    return bool(e) and not e.get("ok", True) and time.time() - float(e.get("blockedAt") or 0) < PLATFORM_BLOCK_COOLDOWN_SEC
+
+
+def error_means_platform_down(err):
+    s = str(err or "").lower()
+    return any(k in s for k in ("blocked", "kedaluwarsa", "sambung ulang", "belum tersambung", "token", "izin app", "permission"))
+
+
+def probe_instagram_health(force=False):
+    """Cek ringan akun Instagram (maks. tiap 30 menit). Gagal => ditandai diblokir sehingga Reels dialihkan ke TikTok."""
+    cfg = load_config()
+    if not platform_status(cfg)["instagram"]["connected"]:
+        return False
+    last = float(((cfg.get("health") or {}).get("instagram") or {}).get("checkedAt") or 0)
+    if not force and time.time() - last < PLATFORM_PROBE_INTERVAL_SEC:
+        return platform_blocked(cfg, "instagram")
+    m = cfg.get("meta") or {}
+    try:
+        _g("GET", m["igUserId"], {"fields": "username", "access_token": m["pageToken"]})
+    except GraphError as e:
+        mark_platform_health("instagram", False, friendly(e))
+        return True
+    mark_platform_health("instagram", True)
+    return False
 
 
 def record_post(cfg, platform, res):
@@ -761,9 +806,94 @@ def tiktok_composer_publish(video_path, options):
         return {"ok": False, "error": friendly(e)}
 
 
+def _tiktok_photo_jpeg(abs_png):
+    """TikTok Photo Mode hanya menerima JPEG/WEBP. Buat salinan .tiktok.jpg di samping slide (sekali saja)."""
+    base, ext = os.path.splitext(abs_png)
+    if ext.lower() in (".jpg", ".jpeg", ".webp"):
+        return abs_png
+    out = base + ".tiktok.jpg"
+    if os.path.isfile(out) and os.path.getsize(out) > 0:
+        return out
+    ff = shutil.which("ffmpeg")
+    if ff:
+        r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", abs_png, "-q:v", "2", out], capture_output=True, timeout=60)
+        if r.returncode == 0 and os.path.isfile(out):
+            return out
+    try:
+        from PIL import Image
+        Image.open(abs_png).convert("RGB").save(out, "JPEG", quality=92)
+        return out
+    except Exception as e:
+        raise GraphError(f"Gagal mengubah slide ke JPEG untuk TikTok: {e}")
+
+
+def _tiktok_publish_photos(cfg, item, media_base, local_media_resolver):
+    tiktok_refresh_if_needed(cfg)
+    tt = cfg.get("tiktok") or {}
+    tok = tt.get("accessToken") or ""
+    if not tok:
+        raise GraphError("Token TikTok kosong; sambungkan ulang TikTok di Pengaturan → Media Sosial.")
+    slides = [s for s in item.get("slides") or [] if s][:35]
+    if not slides:
+        raise GraphError("Konten tidak punya slide untuk dikirim ke TikTok.")
+    urls = []
+    for rel in slides:
+        abs_p = local_media_resolver(rel) if callable(local_media_resolver) else ""
+        if not abs_p or not os.path.isfile(abs_p):
+            raise GraphError(f"Slide tidak ditemukan: {rel}")
+        jpg = _tiktok_photo_jpeg(abs_p)
+        rel_jpg = os.path.relpath(jpg, os.path.dirname(os.path.dirname(abs_p)))
+        rel_jpg = str(rel).rsplit("/", 1)[0] + "/" + os.path.basename(jpg)
+        urls.append(_url(media_base, rel_jpg))
+    hdr = {"Authorization": f"Bearer {tok}"}
+    creator = {}
+    try:
+        creator = tiktok_creator_info(tok)
+    except GraphError:
+        creator = {}
+    priv_opts = creator.get("privacy_level_options") or []
+    can_public = "PUBLIC_TO_EVERYONE" in priv_opts
+    mode = str(tt.get("postMode") or "auto").lower()
+    has_upload_scope = "video.upload" in str(tt.get("scope") or "video.upload")
+    use_inbox = (mode == "inbox") or (mode == "auto" and not can_public and has_upload_scope)
+    cap = str(item.get("caption") or item.get("title") or "").strip()
+    title = str(item.get("title") or cap)[:90]
+    body = {"media_type": "PHOTO",
+            "source_info": {"source": "PULL_FROM_URL", "photo_cover_index": 0, "photo_images": urls}}
+    if use_inbox:
+        body["post_mode"] = "MEDIA_UPLOAD"
+        body["post_info"] = {"title": title, "description": cap[:4000]}
+        delivery = "inbox"
+    else:
+        privacy = "PUBLIC_TO_EVERYONE" if can_public else ("SELF_ONLY" if "SELF_ONLY" in priv_opts else (priv_opts[0] if priv_opts else "SELF_ONLY"))
+        body["post_mode"] = "DIRECT_POST"
+        body["post_info"] = {"title": title, "description": cap[:4000], "privacy_level": privacy,
+                             "disable_comment": bool(creator.get("comment_disabled", False)), "auto_add_music": True}
+        delivery = "direct_public" if privacy == "PUBLIC_TO_EVERYONE" else "direct_private"
+    init = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/content/init/", headers=hdr, json_body=body)
+    publish_id = (init.get("data") or {}).get("publish_id") or ""
+    if not publish_id:
+        raise GraphError("TikTok tidak mengembalikan publish_id untuk carousel.")
+    post_ids = []
+    for _ in range(30):
+        st = (tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/status/fetch/", headers=hdr, json_body={"publish_id": publish_id}).get("data") or {})
+        code = str(st.get("status") or "").upper()
+        if code in ("PUBLISH_COMPLETE", "SEND_TO_USER_INBOX"):
+            post_ids = st.get("publicaly_available_post_id") or []
+            break
+        if code == "FAILED":
+            raise GraphError(f"TikTok gagal memproses carousel ({st.get('fail_reason') or 'ditolak TikTok'}).")
+        _sleep(3)
+    uname = str(tt.get("username") or creator.get("creator_username") or "").strip().lstrip("@")
+    link = f"https://www.tiktok.com/@{uname}/photo/{post_ids[0]}" if (post_ids and uname) else (f"https://www.tiktok.com/@{uname}" if uname else "https://www.tiktok.com/")
+    return {"ok": True, "id": str(post_ids[0] if post_ids else publish_id), "permalink": link, "delivery": delivery}
+
+
 def publish(item, platform, media_base, local_media_resolver=None):
     cfg = load_config()
     if platform == "tiktok":
+        if _media_kind(item) != "reel":
+            return _tiktok_publish_photos(cfg, item, media_base, local_media_resolver)
         return _tiktok_publish_video(cfg, item, local_media_resolver=local_media_resolver)
     m = cfg.get("meta") or {}
     kind = _media_kind(item)
