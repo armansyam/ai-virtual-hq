@@ -19318,6 +19318,88 @@ def maybe_send_scheduled_daily_telegram_report(clk=None):
         send_telegram_daily_report(manual=False)
 
 
+def _reply_telegram_chat_as_gm(user_text):
+    """Balas pesan chat bebas CEO dari Telegram menggunakan otak GM Raka yang sama dengan web HQ,
+    dan sinkronkan otomatis ke riwayat obrolan 1-on-1 Raka (key = str(GM_ID)) di browser."""
+    txt = str(user_text or "").strip()
+    if not txt:
+        return
+    gm = hq_team.GM
+    gm_id = int(gm["id"])
+    gm_key = str(gm_id)
+    now_ms = int(time.time() * 1000)
+    ceo_msg = {
+        "id": f"tg_ceo_{now_ms}",
+        "ts": time.time(),
+        "sender": "CEO (Telegram)",
+        "agentId": None,
+        "isCEO": True,
+        "text": txt[:3000],
+    }
+    recent_turns = []
+    with CHAT_HIST_LOCK:
+        hist = load_chat_histories()
+        lst = hist.get(gm_key) if isinstance(hist.get(gm_key), list) else []
+        for m in lst[-10:]:
+            if isinstance(m, dict) and m.get("text") and not _is_chat_placeholder(m):
+                recent_turns.append({
+                    "role": "user" if m.get("isCEO") else "assistant",
+                    "content": str(m.get("text"))[:1200],
+                })
+        lst.append(ceo_msg)
+        hist[gm_key] = lst[-ROOM_CHAT_MAX:]
+        save_chat_histories(hist)
+    bump_world_chat_version()
+
+    cfg = load_telegram_config()
+    tok = str(cfg.get("botToken") or "").strip()
+    cid = str(cfg.get("chatId") or "").strip()
+    if tok and cid:
+        _telegram_api_call(tok, "sendChatAction", {"chat_id": cid, "action": "typing"}, timeout=6)
+
+    try:
+        mid, ep, key = _resolve_agent_model_creds(gm_id)
+        live_ctx, _ = build_dynamic_mcp_context_with_trace(txt, room="EXECUTIVE", agent_id=gm_id)
+        sys_prompt = (
+            f"Kamu adalah {gm['name']} ({gm['role']}) di kantor AI Virtual HQ Luxvite. "
+            f"CEO sedang mengobrol langsung denganmu lewat Telegram (tersinkron otomatis dengan ruang obrolan HQ). "
+            f"Jawab dengan singkat, jelas, konkret, dalam Bahasa Indonesia yang santai-profesional, langsung ke inti. "
+            f"Gunakan fakta LIVE yang tersedia; jika CEO meminta tindakan/pengecekan, jalankan tool yang tersedia."
+        )
+        reply_raw, _ = run_agent_llm_unified(
+            mid, ep, key, sys_prompt, recent_turns, txt,
+            live_mcp_ctx=live_ctx, agent_id=gm_id, room="EXECUTIVE", agent_name=gm["name"],
+        )
+        reply_clean = re.sub(r"\[\[TOOL_CALL:.*?\]\]", "", str(reply_raw or ""), flags=re.S).strip()
+        if not reply_clean:
+            reply_clean = "Siap Bos, pesan sudah diterima. Mohon cek sebentar lagi."
+    except Exception as e:
+        reply_clean = f"⚠️ Maaf Bos, otak AI Raka sedang terkendala sementara: {str(e)[:180]}"
+
+    gm_msg = {
+        "id": f"tg_gm_{int(time.time() * 1000)}",
+        "ts": time.time(),
+        "sender": gm["name"],
+        "agentId": gm_id,
+        "isCEO": False,
+        "text": reply_clean[:3500],
+    }
+    with CHAT_HIST_LOCK:
+        hist2 = load_chat_histories()
+        lst2 = hist2.get(gm_key) if isinstance(hist2.get(gm_key), list) else []
+        lst2.append(gm_msg)
+        hist2[gm_key] = lst2[-ROOM_CHAT_MAX:]
+        save_chat_histories(hist2)
+    bump_world_chat_version(toast_msg=f"📲 Raka membalas CEO via Telegram")
+
+    # Kirim balasan ke Telegram (plain text aman dari error parse Markdown)
+    if tok and cid:
+        chunks = [reply_clean[i:i + 3800] for i in range(0, len(reply_clean), 3800)] or [reply_clean]
+        for idx, ch in enumerate(chunks[:3]):
+            prefix = f"👔 {gm['name']}:\n" if idx == 0 else ""
+            _telegram_api_call(tok, "sendMessage", {"chat_id": cid, "text": f"{prefix}{ch}"}, timeout=15)
+
+
 def _handle_telegram_incoming_update(upd, cfg):
     tok = str(cfg.get("botToken") or "").strip()
     allowed_chat = str(cfg.get("chatId") or "").strip()
@@ -19380,7 +19462,10 @@ def _handle_telegram_incoming_update(upd, cfg):
     if chat_id != allowed_chat:
         return
     txt = str(msg.get("text") or "").strip()
+    if not txt:
+        return
     if not txt.startswith("/"):
+        threading.Thread(target=_reply_telegram_chat_as_gm, args=(txt,), daemon=True).start()
         return
 
     low = txt.lower()
