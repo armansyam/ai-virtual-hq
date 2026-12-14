@@ -6053,7 +6053,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
             )
             lines.append("\nMEDIA SOSIAL: akun Instagram/Meta belum tersambung di Pengaturan, jadi statistik IG/kompetitor IG belum tersedia; jangan mengarang angka."
                          + (pub_hint if (_dept_cat == "SOCIAL" and _any_pub_on) else (" Contoh pemanggilan setelah IG tersambung: [[TOOL_CALL:{\"source\":\"social\",\"action\":\"competitor\",\"username\":\"nama\"}]]" + pub_hint + ".")))
-    elif _dept_cat in ("EXECUTIVE", "ALL", "GM"):
+    elif _dept_cat in ("EXECUTIVE", "ALL", "GM", "TOWNHALL") or int(agent_id or 0) == hq_team.GM_ID:
         _soc_cfg_gm = hq_social.load_config()
         _soc_st_gm = hq_social.platform_status(_soc_cfg_gm)
         _active_plats_gm = [p for p in ("tiktok", "instagram", "facebook", "threads")
@@ -7057,6 +7057,7 @@ def social_tool(action, args, agent_id, agent_name, room):
     cfg = {**hq_social.load_config(), "mediaPublicBaseUrl": social_media_base()}
     st = hq_social.platform_status(cfg)
     dept = _room_key(room)
+    is_gm = int(agent_id or 0) == int(hq_team.GM_ID)
     if act == "queue":
         want_st = str(args.get("status") or "SIAP_POSTING").strip().upper()
         limit = min(30, max(1, int(args.get("limit") or 15)))
@@ -7072,7 +7073,7 @@ def social_tool(action, args, agent_id, agent_name, room):
             "createdAt": x.get("createdAt") or "",
         } for x in items[:limit]]
         return True, json.dumps({"filter": want_st or "SIAP_POSTING", "count": len(items), "items": rows}, ensure_ascii=False)[:3500]
-    if act == "publish" and dept not in ("SOCIAL", "EXECUTIVE", "ALL", "GM"):
+    if act == "publish" and (not is_gm) and dept not in ("SOCIAL", "EXECUTIVE", "ALL", "GM", "TOWNHALL"):
         return False, "Ditolak: hanya tim Social atau GM (Raka) yang dapat menerbitkan konten."
     if act != "publish" and dept not in SOCIAL_RESEARCH_DEPTS:
         return False, "Ditolak: alat media sosial untuk tim Social, Themes, dan Growth."
