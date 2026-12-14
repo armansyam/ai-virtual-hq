@@ -374,9 +374,42 @@ def pick_native_os_folder():
             if r.returncode == 0 and r.stdout.strip():
                 return {"ok": True, "path": r.stdout.strip()}
             return {"ok": False, "cancelled": True, "error": "Pemilihan folder dibatalkan."}
-        return {"ok": False, "error": "Dialog folder GUI tidak tersedia di server headless. Silakan ketik path folder secara manual."}
+        return {"ok": False, "headless": True, "error": "Dialog folder GUI tidak tersedia di server headless. Gunakan jelajah folder server di bawah."}
     except Exception as e:
         return {"ok": False, "error": f"Gagal membuka dialog folder: {e}"}
+
+
+def browse_server_folders(path=""):
+    """Jelajah direktori aman di server (untuk server Linux headless yang tidak punya dialog Finder/Explorer)."""
+    raw = str(path or "").strip()
+    if not raw:
+        raw = "/opt" if os.path.isdir("/opt") else os.path.expanduser("~")
+    abs_p = os.path.abspath(os.path.expanduser(raw))
+    if not os.path.isdir(abs_p):
+        abs_p = "/opt" if os.path.isdir("/opt") else os.path.abspath(os.sep)
+    parent = os.path.dirname(abs_p) if abs_p != os.path.dirname(abs_p) else ""
+    dirs = []
+    try:
+        for name in sorted(os.listdir(abs_p), key=lambda s: s.lower()):
+            if name.startswith("."):
+                continue
+            full = os.path.join(abs_p, name)
+            try:
+                if os.path.isdir(full) and not os.path.islink(full):
+                    dirs.append({"name": name, "path": full})
+            except OSError:
+                continue
+            if len(dirs) >= 80:
+                break
+    except OSError as e:
+        return {"ok": False, "path": abs_p, "parent": parent, "dirs": [], "error": f"Tidak bisa membaca folder: {e}"}
+    shortcuts = [p for p in ("/opt", "/mnt", "/srv", "/media", "/home", "/root", BASE_DIR) if os.path.isdir(p)]
+    # Deduplicate preserving order
+    seen_sc = []
+    for s in shortcuts:
+        if s not in seen_sc:
+            seen_sc.append(s)
+    return {"ok": True, "path": abs_p, "parent": parent, "dirs": dirs, "shortcuts": seen_sc}
 
 
 def _resolve_authorized_path(folder_id="", rel_path="", require_write=False):
@@ -6018,6 +6051,18 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
             )
             lines.append("\nMEDIA SOSIAL: akun Instagram/Meta belum tersambung di Pengaturan, jadi statistik IG/kompetitor IG belum tersedia; jangan mengarang angka."
                          + (pub_hint if (_dept_cat == "SOCIAL" and _any_pub_on) else (" Contoh pemanggilan setelah IG tersambung: [[TOOL_CALL:{\"source\":\"social\",\"action\":\"competitor\",\"username\":\"nama\"}]]" + pub_hint + ".")))
+    elif _dept_cat in ("EXECUTIVE", "ALL", "GM"):
+        _soc_cfg_gm = hq_social.load_config()
+        _soc_st_gm = hq_social.platform_status(_soc_cfg_gm)
+        _active_plats_gm = [p for p in ("tiktok", "instagram", "facebook", "threads")
+                            if _soc_st_gm.get(p, {}).get("connected") and not hq_social.platform_blocked(_soc_cfg_gm, p)]
+        if _active_plats_gm:
+            lines.append(
+                f"\nALAT PUBLISH MEDIA SOSIAL (GM AKTIF · platform siap tayang: {', '.join(_active_plats_gm)}): "
+                "Kamu bisa menerbitkan konten antrean Siap posting yang sudah lulus QA langsung lewat: "
+                "[[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id antrean\",\"platform\":\"tiktok|instagram|facebook|threads\"}]] "
+                "(mendukung Video MP4 & Carousel Foto ke TikTok; berkas media ada di server homelab lokal CT 102 sehingga TIDAK bergantung pada status VPS luxvite.id)."
+            )
     lines.append(
         "\nALAT DISKUSI TIM (semua karyawan): kalian satu tim, bukan pekerja sendiri-sendiri. "
         "Bila pekerjaanmu terhalang karena sesuatu belum ada (tema, data, aset, fitur), jangan berhenti di 'tidak bisa': tanya rekan yang tahu, "
@@ -6490,16 +6535,29 @@ def social_live_status_line():
     """Satu baris status akun media sosial untuk SEMUA karyawan (GM, Townhall, meja pribadi), dibaca live dari konfigurasi,
     supaya tidak ada yang menjawab 'belum tersambung' dari catatan lama. Tanpa token atau rahasia."""
     try:
-        st = hq_social.platform_status(hq_social.load_config())
+        cfg = hq_social.load_config()
+        st = hq_social.platform_status(cfg)
     except Exception:
         return ""
     names = {"instagram": "Instagram", "facebook": "Facebook Page", "threads": "Threads", "tiktok": "TikTok"}
-    parts = [f"{names[p]}{(' ' + st[p]['account']) if st[p].get('account') else ''}: {'tersambung' if st[p]['connected'] else 'belum tersambung'}"
-             for p in ("instagram", "facebook", "threads", "tiktok")]
+    parts = []
+    active_platforms = []
+    for p in ("instagram", "facebook", "threads", "tiktok"):
+        acc = (" " + st[p]["account"]) if st[p].get("account") else ""
+        if not st[p]["connected"]:
+            state_lbl = "belum tersambung"
+        elif hq_social.platform_blocked(cfg, p):
+            state_lbl = "tersambung tapi terblokir API Meta (perlu cek Account Quality / sambung ulang)"
+        else:
+            active_platforms.append(p)
+            state_lbl = "tersambung & AKTIF (Video MP4 + Carousel Foto)" if p == "tiktok" else "tersambung & AKTIF"
+        parts.append(f"{names[p]}{acc}: {state_lbl}")
     line = "\nSTATUS MEDIA SOSIAL (live dari Pengaturan, mengalahkan catatan lama di memori): " + "; ".join(parts) + "."
-    if any(st[p]["connected"] for p in st):
-        line += (" Posting lewat alat publish oleh tim Social (konten Siap posting yang lulus QA Senna); posting pertama tiap platform "
-                 "diputuskan Senna (kepala Social), sesudahnya otomatis dengan batas harian. Statistik, komentar, kompetitor, dan hashtag dibaca tim Social, Themes, dan Growth.")
+    if active_platforms:
+        line += (f" Alat publish AKTIF untuk platform: {', '.join(active_platforms)} — bisa dipanggil oleh tim Social maupun GM (Raka) "
+                 "untuk konten Siap posting yang lulus QA Senna (posting pertama per platform diputuskan Senna, sesudahnya otomatis dengan batas harian). "
+                 "PENTING: berkas media di content-queue/ tersimpan LOKAL di server homelab HQ ini (CT 102), sehingga publikasi ke TikTok (Video MP4 & Carousel Foto) "
+                 "tetap berjalan penuh dan TIDAK bergantung pada VPS luxvite.id. Statistik, komentar, kompetitor, dan hashtag dibaca tim Social, Themes, dan Growth.")
     return line
 
 
@@ -6982,8 +7040,8 @@ def social_tool(action, args, agent_id, agent_name, room):
     cfg = {**hq_social.load_config(), "mediaPublicBaseUrl": social_media_base()}
     st = hq_social.platform_status(cfg)
     dept = _room_key(room)
-    if act == "publish" and dept != "SOCIAL":
-        return False, "Ditolak: hanya tim Social yang menerbitkan konten."
+    if act == "publish" and dept not in ("SOCIAL", "EXECUTIVE", "ALL", "GM"):
+        return False, "Ditolak: hanya tim Social atau GM (Raka) yang dapat menerbitkan konten."
     if act != "publish" and dept not in SOCIAL_RESEARCH_DEPTS:
         return False, "Ditolak: alat media sosial untuk tim Social, Themes, dan Growth."
     if act in ("watch", "unwatch"):
@@ -7993,12 +8051,20 @@ def _persist_world_state_unlocked(state):
         pass
 
 
-TOWNHALL_STALE_SEC = 2 * 3600
-TOWNHALL_IDLE_DISMISS_SEC = 15 * 60
+TOWNHALL_STALE_SEC = 4 * 3600
+TOWNHALL_IDLE_DISMISS_SEC = 60 * 60
+
+
+def _has_active_chat_job():
+    try:
+        with _CHAT_JOBS_LOCK:
+            return any(isinstance(j, dict) and j.get("status") == "running" for j in _CHAT_JOBS.values())
+    except Exception:
+        return False
 
 
 def townhall_meeting_active(world=None):
-    """Bendera rapat dari browser; dianggap basi setelah 2 jam (tab ditutup di tengah rapat) agar tim tidak terblokir selamanya."""
+    """Bendera rapat dari browser; dianggap basi setelah 4 jam (tab ditutup di tengah rapat) agar tim tidak terblokir selamanya."""
     w = world if isinstance(world, dict) else load_world_state()
     if not w.get("inTownHallMeeting"):
         return False
@@ -8007,9 +8073,11 @@ def townhall_meeting_active(world=None):
 
 
 def maybe_dismiss_idle_townhall(world=None, idle_sec=TOWNHALL_IDLE_DISMISS_SEC):
-    """Bubarkan rapat manual di 3D secara otomatis bila tidak ada diskusi/respon lagi selama idle_sec (default 15 menit)."""
+    """Bubarkan rapat manual di 3D secara otomatis hanya bila benar-benar idle (default 60 menit) dan tidak ada obrolan berjalan."""
     w = world if isinstance(world, dict) else load_world_state()
     if not w.get("inTownHallMeeting"):
+        return w
+    if _has_active_chat_job():
         return w
     now = time.time()
     last_act = float(w.get("townhallLastActiveAt") or w.get("townhallSetAt") or 0)
@@ -8018,9 +8086,8 @@ def maybe_dismiss_idle_townhall(world=None, idle_sec=TOWNHALL_IDLE_DISMISS_SEC):
     updated = update_world_state({
         "inTownHallMeeting": False,
         "activeMeetingPresetId": None,
-        "openChatTarget": None,
         "replaceAgentWorkStates": {str(m["id"]): "WORKING" for m in hq_team.TEAM},
-        "lastToast": "✅ Rapat dibubarkan otomatis karena tidak ada pembahasan lanjutan — tim kembali bekerja.",
+        "lastToast": "✅ Rapat dibubarkan otomatis karena tidak ada pembahasan lanjutan >60 menit — tim kembali bekerja.",
     }, bump_chat=True)
     return updated
 
@@ -10650,7 +10717,16 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 found["ceoNote"] = str(body.get("note") or "").strip()[:500]
                 found["decidedAt"] = _now_str("%Y-%m-%d %H:%M:%S")
                 save_content_queue(q)
-            if new_status in ARCHIVE_FINAL_STATUSES and found.get("dir"):
+            if new_status == "REJECTED" and found.get("dir"):
+                def _purge_rejected_bg(rel=found["dir"], iid=item_id):
+                    try:
+                        res = delete_rejected_queue_dir(rel, iid, "status REJECTED")
+                        if res.get("ok"):
+                            bump_world_chat_version(toast_msg=f"🗑️ Media ditolak '{os.path.basename(rel)[:40]}' langsung dihapus dari server.")
+                    except Exception as e:
+                        print(f"[purge-rejected] {rel} gagal: {e!r}", flush=True)
+                threading.Thread(target=_purge_rejected_bg, daemon=True).start()
+            elif new_status in ARCHIVE_FINAL_STATUSES and found.get("dir"):
                 def _archive_bg(rel=found["dir"], iid=item_id, st=new_status):
                     try:
                         res = archive_queue_dir(rel, iid, f"status {st}")
@@ -11069,6 +11145,11 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
 
         if self.path.startswith("/api/local-folders/pick"):
             self._send_json(200, pick_native_os_folder())
+            return
+
+        if self.path.startswith("/api/local-folders/browse"):
+            res = browse_server_folders(body.get("path") or "")
+            self._send_json(200 if res.get("ok") else 400, res)
             return
 
         if self.path.startswith("/api/local-folders/save"):
@@ -13325,20 +13406,101 @@ def archive_queue_dir(rel_dir, item_id="", reason=""):
     return {"ok": True, **entry}
 
 
+def delete_rejected_queue_dir(rel_dir, item_id="", reason="status REJECTED"):
+    """Hapus langsung folder media yang DITOLAK (REJECTED) atau draf basi tidak pernah tayang agar tidak menumpuk di server.
+    Folder sistem berawalan '_' (_contoh-visual, _theme-shots) tidak pernah disentuh."""
+    rel = str(rel_dir or "").strip().lstrip("/")
+    if not rel.startswith("content-queue/"):
+        return {"ok": False, "error": "Bukan folder content-queue."}
+    base = os.path.basename(rel)
+    if not base or base.startswith("_"):
+        return {"ok": False, "error": "Folder sistem dilindungi."}
+    root_real = os.path.realpath(CONTENT_QUEUE_DIR)
+    full = os.path.realpath(os.path.join(DATA_DIR, rel))
+    try:
+        if os.path.commonpath([root_real, full]) != root_real or full == root_real:
+            return {"ok": False, "error": "Path di luar content-queue."}
+    except ValueError:
+        return {"ok": False, "error": "Path tidak valid."}
+    removed_dir = False
+    if os.path.isdir(full):
+        shutil.rmtree(full, ignore_errors=True)
+        removed_dir = not os.path.exists(full)
+    purged_at = _now_str("%Y-%m-%d %H:%M:%S")
+    with ARCHIVE_LOCK:
+        idx = _load_archive_index()
+        entry = idx.get(rel) if isinstance(idx.get(rel), dict) else {"itemId": item_id, "reason": reason}
+        old_zip = str(entry.get("localZip") or "").strip()
+        if old_zip:
+            zp = os.path.join(DATA_DIR, old_zip)
+            if os.path.isfile(zp):
+                try:
+                    os.remove(zp)
+                except OSError:
+                    pass
+        entry.update(localZip="", purgedAt=purged_at, reason=reason)
+        if item_id:
+            entry["itemId"] = item_id
+        idx[rel] = entry
+        _save_archive_index(idx)
+    if item_id:
+        with CONTENT_QUEUE_LOCK:
+            q_now = load_content_queue()
+            it = next((x for x in q_now if x.get("id") == item_id), None)
+            if it:
+                it["archive"] = {"archivedAt": purged_at, "drive": "", "localZip": "", "driveError": "", "purgedAt": purged_at}
+                save_content_queue(q_now)
+    return {"ok": True, "removedDir": removed_dir, "purgedAt": purged_at}
+
+
 def run_content_archive_pass():
-    """Housekeeping arsip: item berstatus final, folder yatim (tidak ada lagi di antrean, lebih tua dari ambang),
-    dan zip lokal yang belum terunggah ke Drive."""
-    done = {"archived": 0, "uploaded": 0, "errors": []}
+    """Housekeeping arsip & pembersihan media:
+    1) Konten REJECTED -> langsung dihapus fisiknya (tidak disimpan jadi sampah).
+    2) Konten POSTED / DIPAKAI / TERKIRIM / ARSIP -> diarsipkan rapi (zip/Drive).
+    3) Draf tidak pernah tayang > ARCHIVE_UNPOSTED_TTL_DAYS (14 hari) -> dihapus otomatis.
+    4) Folder yatim > ARCHIVE_ORPHAN_MIN_AGE_DAYS -> dibersihkan."""
+    done = {"archived": 0, "uploaded": 0, "purgedRejected": 0, "purgedUnposted": 0, "errors": []}
     q = load_content_queue()
     referenced = {str(it.get("dir")) for it in q if it.get("dir")}
+    stale_cutoff = time.time() - ARCHIVE_UNPOSTED_TTL_DAYS * 86400
+    stale_ids_to_mark = set()
     for it in q:
         rel = it.get("dir")
-        if it.get("status") in ARCHIVE_FINAL_STATUSES and rel and os.path.isdir(os.path.join(DATA_DIR, rel)):
-            r = archive_queue_dir(rel, it.get("id", ""), f"status {it.get('status')}")
+        st_u = str(it.get("status") or "").upper()
+        full = os.path.join(DATA_DIR, rel) if rel else ""
+        if st_u == "REJECTED" and rel and os.path.isdir(full):
+            r = delete_rejected_queue_dir(rel, it.get("id", ""), "status REJECTED")
+            if r.get("ok"):
+                done["purgedRejected"] += 1
+            else:
+                done["errors"].append(r.get("error"))
+            continue
+        if st_u in ARCHIVE_FINAL_STATUSES and rel and os.path.isdir(full):
+            r = archive_queue_dir(rel, it.get("id", ""), f"status {st_u}")
             if r.get("ok"):
                 done["archived"] += 1
             else:
                 done["errors"].append(r.get("error"))
+            continue
+        if (st_u not in ARCHIVE_KEEP_FOREVER_STATUSES and st_u in ("SIAP_POSTING", "SIAP_DIPAKAI", "DRAF_EMAIL", "DRAF_DM")
+                and rel and os.path.isdir(full) and not os.path.basename(rel).startswith("_")):
+            try:
+                if os.path.getmtime(full) < stale_cutoff:
+                    r = delete_rejected_queue_dir(rel, it.get("id", ""), f"draf tidak tayang >{ARCHIVE_UNPOSTED_TTL_DAYS} hari")
+                    if r.get("ok"):
+                        done["purgedUnposted"] += 1
+                        if it.get("id"):
+                            stale_ids_to_mark.add(it["id"])
+            except OSError:
+                pass
+    if stale_ids_to_mark:
+        with CONTENT_QUEUE_LOCK:
+            q_now = load_content_queue()
+            for it in q_now:
+                if it.get("id") in stale_ids_to_mark and str(it.get("status") or "").upper() not in ARCHIVE_KEEP_FOREVER_STATUSES:
+                    it["status"] = "ARSIP"
+                    it["ceoNote"] = f"Dibersihkan otomatis: tidak tayang >{ARCHIVE_UNPOSTED_TTL_DAYS} hari."
+            save_content_queue(q_now)
     cutoff = time.time() - ARCHIVE_ORPHAN_MIN_AGE_DAYS * 86400
     if os.path.isdir(CONTENT_QUEUE_DIR):
         for name in sorted(os.listdir(CONTENT_QUEUE_DIR)):
@@ -13374,12 +13536,12 @@ def run_content_archive_pass():
         merged = _load_archive_index()
         merged.update(idx)
         _save_archive_index(merged)
-    done["purgedUnposted"] = purge_stale_unposted_archives()
+    done["purgedUnposted"] += purge_stale_unposted_archives()
     return done
 
 
 def purge_stale_unposted_archives(ttl_days=None):
-    """Hapus otomatis arsip zip lokal dari konten yang TIDAK pernah tayang (REJECTED/ARSIP/yatim) setelah ttl_days (default 14 hari).
+    """Hapus otomatis arsip zip lokal dari konten yang DITOLAK (langsung) atau TIDAK pernah tayang (ARSIP/yatim > ttl_days, default 14 hari).
     Konten yang sudah POSTED / DIPAKAI / TERKIRIM tetap dipertahankan sebagai arsip."""
     days = ARCHIVE_UNPOSTED_TTL_DAYS if ttl_days is None else max(1, int(ttl_days))
     cutoff = time.time() - days * 86400
@@ -13399,12 +13561,13 @@ def purge_stale_unposted_archives(ttl_days=None):
             reason = str(entry.get("reason") or "").upper()
             if status in ARCHIVE_KEEP_FOREVER_STATUSES or any(s in reason for s in ARCHIVE_KEEP_FOREVER_STATUSES):
                 continue
-            if not (status in ("REJECTED", "ARSIP") or any(k in reason for k in ("REJECTED", "ARSIP", "YATIM"))):
+            is_rejected = (status == "REJECTED") or ("REJECTED" in reason)
+            if not (is_rejected or status == "ARSIP" or any(k in reason for k in ("ARSIP", "YATIM"))):
                 continue
             full_zip = os.path.join(DATA_DIR, local)
             if not os.path.isfile(full_zip):
                 continue
-            if os.path.getmtime(full_zip) > cutoff:
+            if (not is_rejected) and os.path.getmtime(full_zip) > cutoff:
                 continue
             try:
                 os.remove(full_zip)
@@ -16187,8 +16350,8 @@ def sync_office_schedule_state(force=False):
     if want_off != cur_off or (force and prev_phase != phase):
         patch = {"officeOff": want_off}
         if want_off:
-            # Don't kick CEO out if CEO is actively in a Town Hall meeting or summoned someone right now
-            if townhall_meeting_active(world) or world.get("summonedInCeoOfficeIds"):
+            # Don't kick CEO out if CEO is actively in a Town Hall meeting, summoned someone, chatting, or waiting on an AI reply
+            if townhall_meeting_active(world) or world.get("summonedInCeoOfficeIds") or world.get("openChatTarget") or _has_active_chat_job():
                 return clk
             patch["openChatTarget"] = None
             patch["replaceAgentWorkStates"] = {str(m["id"]): "RESTING" for m in hq_team.TEAM}
@@ -19057,7 +19220,59 @@ def send_telegram_daily_report(manual=False):
     return res
 
 
+def _telegram_autodetect_chat_id(bot_token):
+    """Cari Chat ID angka CEO dari getUpdates (pesan /start terakhir di chat pribadi) + username bot dari getMe."""
+    tok = str(bot_token or "").strip()
+    if not tok:
+        return "", ""
+    bot_uname = ""
+    me = _telegram_api_call(tok, "getMe", None, timeout=8)
+    if me.get("ok") and isinstance(me.get("result"), dict):
+        bot_uname = str(me["result"].get("username") or "").strip()
+    upd = _telegram_api_call(tok, "getUpdates", {"limit": 10, "timeout": 0}, timeout=8)
+    if upd.get("ok") and isinstance(upd.get("result"), list):
+        for item in reversed(upd["result"]):
+            if not isinstance(item, dict):
+                continue
+            msg = item.get("message") or (item.get("callback_query") or {}).get("message")
+            if not isinstance(msg, dict):
+                continue
+            chat = msg.get("chat") or {}
+            frm = msg.get("from") or {}
+            if chat.get("type") == "private" and not frm.get("is_bot") and chat.get("id"):
+                return str(chat["id"]), bot_uname
+    return "", bot_uname
+
+
 def send_telegram_test_message():
+    cfg = load_telegram_config()
+    tok = str(cfg.get("botToken") or "").strip()
+    cid = str(cfg.get("chatId") or "").strip()
+    if not tok:
+        return {"ok": False, "error": "Telegram Bot Token belum diisi. Buat bot lewat @BotFather lalu tempel tokennya di sini."}
+    auto_detected = ""
+    bot_uname = ""
+    if (not cid) or cid.startswith("@") or (not cid.lstrip("-").isdigit()):
+        found_id, bot_uname = _telegram_autodetect_chat_id(tok)
+        if found_id:
+            auto_detected = found_id
+            with _TELEGRAM_LOCK:
+                c = load_telegram_config()
+                c["chatId"] = found_id
+                _save_telegram_config_unlocked(c)
+        else:
+            bot_link = f"https://t.me/{bot_uname}" if bot_uname else "bot Telegram Anda"
+            bad_note = f" (saat ini terisi '{cid}' — bot tidak bisa mengirim pesan ke username sendiri)" if cid.startswith("@") else ""
+            return {
+                "ok": False,
+                "needsStart": True,
+                "botUsername": bot_uname,
+                "error": (
+                    f"Chat ID CEO harus berupa ANGKA ID Telegram Anda{bad_note}. "
+                    f"Cara cepat (10 detik): buka {bot_link} di HP/Telegram, tekan tombol Start / Mulai 1x, "
+                    f"lalu klik '🧪 Tes Kirim' lagi — Chat ID angka Anda akan terisi otomatis!"
+                ),
+            }
     clk = get_server_office_clock_state()
     comp_name = load_company_profile().get("companyName") or "AI Virtual HQ"
     msg = (
@@ -19067,7 +19282,22 @@ def send_telegram_test_message():
         f"Status Kantor: *{clk['phaseLabel']}*\n\n"
         f"Anda sekarang bisa menerima laporan tutup kantor, alert model, dan ACC usulan langsung dari Telegram."
     )
-    return send_telegram_message(msg, force=True)
+    res = send_telegram_message(msg, force=True)
+    if res.get("ok") and auto_detected:
+        res = {**res, "autoDetectedChatId": auto_detected}
+    elif not res.get("ok"):
+        err_l = str(res.get("error") or "").lower()
+        if "chat not found" in err_l or "can't send messages to bots" in err_l or "forbidden" in err_l:
+            _, b_un = _telegram_autodetect_chat_id(tok)
+            bot_link = f"https://t.me/{b_un}" if b_un else "bot Telegram Anda"
+            res = {
+                **res,
+                "error": (
+                    f"Telegram menolak pengiriman ({res.get('error')}). "
+                    f"Pastikan Anda sudah membuka {bot_link} dan menekan Start 1x, lalu kosongkan kolom Chat ID dan klik '🧪 Tes Kirim' agar terdeteksi otomatis."
+                ),
+            }
+    return res
 
 
 def maybe_send_scheduled_daily_telegram_report(clk=None):

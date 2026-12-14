@@ -492,7 +492,7 @@
       <!-- Left: Compact Sidebar Toggle & Brand Pill (All menus live cleanly in Left Sidebar) -->
       <div id="admin-top-left-bar" class="hidden flex items-center gap-1.5 sm:gap-2 h-8 px-2 sm:px-2.5 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-xs pointer-events-auto whitespace-nowrap shrink-0">
         <button id="btn-top-toggle-sidebar" onclick="toggleSidebar()" class="px-1 py-0.5 rounded-md text-slate-200 hover:text-white hover:bg-white/10 text-[11px] font-semibold cursor-pointer flex items-center gap-1 shrink-0" title="Tampilkan / Sembunyikan Menu Kiri">
-          <span>☰</span><span class="inline sm:hidden">Menu</span><span id="btn-top-sidebar-label" class="hidden sm:inline">Panel</span>
+          <span>☰</span><span class="inline sm:hidden">Menu</span><span class="hidden sm:inline"><span id="btn-top-sidebar-label" class="hidden">Panel</span></span>
         </button>
         <span class="h-3.5 w-[1px] bg-white/10 hidden sm:inline"></span>
         <img src="./brand/logo.webp" alt="HQ" class="w-4 h-4 object-contain hidden sm:inline shrink-0" onerror="this.style.display='none'" />
@@ -859,25 +859,25 @@
   <!-- ================= MODAL 1: DOCKED RIGHT-SIDE LIVE MEETING & MANAGER CHAT DRAWER (Doesn't block 3D Boardroom!) ================= -->
   <div id="modal-progress" class="fixed top-14 right-3 bottom-14 w-full max-w-[420px] z-40 hidden flex-col pointer-events-auto">
     <div class="w-full h-full rounded-2xl bg-[#181822]/95 backdrop-blur-md border-2 border-amber-400/60 shadow-2xl overflow-hidden flex flex-col">
-      <div class="px-4 py-3 border-b border-white/10 flex items-start justify-between gap-2 bg-[#13131c]">
-        <div>
-          <div class="flex items-center gap-2">
+      <div class="px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-white/10 flex items-start justify-between gap-2 bg-[#13131c]">
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
             <span>💬</span>
-            <h3 id="prog-modal-title" class="font-bold text-xs text-white">Form Obrolan Rapat Town Hall & Manajer</h3>
-            <span class="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9.5px] font-mono">
-              Live Chat
+            <h3 id="prog-modal-title" class="font-bold text-xs text-white leading-snug">Form Obrolan Rapat Town Hall & Manajer</h3>
+            <span class="px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9px] font-mono shrink-0">
+              Live
             </span>
           </div>
-          <p id="prog-modal-sub" class="text-[10px] text-amber-300/90 mt-0.5 font-mono">
+          <p id="prog-modal-sub" class="text-[10px] text-amber-300/90 mt-0.5 font-mono truncate">
             Ketik di bawah untuk diskusi dengan GM Raka & 6 Manajer Departemen
           </p>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 shrink-0">
           <button type="button" onclick="toggleInlineMemoryViewer()" class="px-2 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/30 text-purple-200 border border-purple-400/35 text-[10px] font-semibold cursor-pointer whitespace-nowrap" title="Lihat & edit catatan Memory Markdown Obsidian ruangan ini">
-            🧠 Memory (.md)
+            🧠 <span class="hidden sm:inline">Memory </span>.md
           </button>
           <button onclick="resetCurrentChatThread()" class="px-2 py-1 rounded-lg bg-white/5 hover:bg-rose-500/20 text-slate-300 hover:text-rose-200 border border-white/10 text-[10px] font-medium cursor-pointer whitespace-nowrap" title="Mulai ulang riwayat obrolan tampilan ini (Memory .md tetap aman)">
-            🗑️ Reset
+            🗑️<span class="hidden sm:inline"> Reset</span>
           </button>
           <button onclick="closeModals()" class="text-slate-400 hover:text-white text-sm px-1.5 cursor-pointer">✕</button>
         </div>
@@ -2420,16 +2420,16 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-white text-xs">Izin Akses Folder Lokal (Authorized Folders)</span>
+                <span class="font-semibold text-white text-xs">Izin Akses Folder Server (Authorized Folders)</span>
                 <span id="local-folders-count-pill" class="px-2 py-0.5 rounded-full bg-white/5 text-slate-300 border border-white/10 text-[10px] font-mono">0 Folder</span>
               </div>
               <p class="text-[10.5px] text-slate-400 mt-0.5">
-                Karyawan AI hanya boleh mengakses folder yang secara eksplisit Anda izinkan di sini (Read-Only atau Read &amp; Write).
+                Folder di server homelab ini (mis. <code class="text-slate-300">/opt/Karyawan-Luxvite</code> atau mount NAS <code class="text-slate-300">/mnt/nas</code>) yang boleh dibaca/tulis oleh karyawan AI.
               </p>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" onclick="pickAndAddLocalFolder()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10.5px] font-semibold cursor-pointer">
-                Pilih Folder...
+                📂 Jelajah Folder Server
               </button>
               <button type="button" onclick="toggleLocalFolderForm()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer">
                 + Path Manual
@@ -2437,8 +2437,34 @@
             </div>
           </div>
 
+          <div id="local-folder-feedback" class="hidden text-[11px] rounded-lg px-3 py-2 border"></div>
           <div id="authorized-folders-list" class="grid grid-cols-1 gap-2"></div>
-          <pre id="local-folder-preview-output" class="hidden p-2.5 rounded-lg bg-black/45 border border-white/10 text-[10.5px] font-mono text-slate-200 max-h-36 overflow-y-auto whitespace-pre-wrap"></pre>
+          <div id="local-folder-preview-wrap" class="hidden space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-semibold text-slate-400 uppercase">Isi Folder</span>
+              <button type="button" onclick="document.getElementById('local-folder-preview-wrap').classList.add('hidden')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/15 text-[10px] text-slate-300 cursor-pointer">Tutup</button>
+            </div>
+            <pre id="local-folder-preview-output" class="p-2.5 rounded-lg bg-black/45 border border-white/10 text-[10.5px] font-mono text-slate-200 max-h-40 overflow-y-auto whitespace-pre-wrap"></pre>
+          </div>
+
+          <div id="local-folder-browser-wrap" class="hidden pt-3 border-t border-white/10 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="text-[11px] font-semibold text-amber-300">📂 Jelajah Folder Server</div>
+              <button type="button" onclick="closeServerFolderBrowser()" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/15 text-[10px] text-slate-300 cursor-pointer">Tutup</button>
+            </div>
+            <div id="local-folder-browser-shortcuts" class="flex flex-wrap gap-1.5"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-black/40 border border-white/10 px-2.5 py-1.5">
+              <span id="local-folder-browser-cwd" class="text-[11px] font-mono text-amber-200 break-all">/opt</span>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <select id="local-folder-browser-perm" class="px-2 py-1 rounded bg-[#1c1c28] border border-white/15 text-white text-[10.5px]">
+                  <option value="read">Read-Only</option>
+                  <option value="read_write">Read &amp; Write</option>
+                </select>
+                <button type="button" onclick="authorizeCurrentBrowsedFolder()" class="px-2.5 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[10.5px] cursor-pointer">✓ Pilih Folder Ini</button>
+              </div>
+            </div>
+            <div id="local-folder-browser-list" class="max-h-48 overflow-y-auto rounded-lg bg-black/30 border border-white/10 divide-y divide-white/5"></div>
+          </div>
 
           <div id="local-folder-form-wrap" class="hidden pt-3 border-t border-white/10 space-y-2.5">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-2">
@@ -2679,10 +2705,11 @@
               <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-polling-enabled" type="checkbox" checked class="accent-sky-500" /> Perintah 2-Arah</label>
             </div>
             <div class="flex flex-wrap items-center gap-2 pt-1">
-              <button type="button" onclick="saveTelegramConfigUI()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan &amp; Tutup</button>
+              <button type="button" onclick="saveTelegramConfigUI(true)" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan &amp; Tutup</button>
               <button type="button" onclick="testTelegramUI()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-semibold text-[11px] cursor-pointer">🧪 Tes Kirim</button>
               <button type="button" onclick="sendTelegramDailyReportUI()" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">📊 Kirim Laporan</button>
             </div>
+            <div id="tg-inline-feedback" class="hidden text-[11px] rounded-lg px-3 py-2 border leading-relaxed"></div>
           </div>
         </div>
 
@@ -2713,9 +2740,10 @@
             </div>
             <div class="flex flex-wrap items-center gap-3">
               <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-white"><input id="wh-enabled" type="checkbox" class="accent-purple-500" /> <b>Aktifkan Webhook</b></label>
-              <button type="button" onclick="saveAutomationWebhookUI()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan &amp; Tutup</button>
+              <button type="button" onclick="saveAutomationWebhookUI(true)" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan &amp; Tutup</button>
               <button type="button" onclick="testAutomationWebhookUI()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-semibold text-[11px] cursor-pointer">🧪 Tes Webhook</button>
             </div>
+            <div id="wh-inline-feedback" class="hidden text-[11px] rounded-lg px-3 py-2 border leading-relaxed"></div>
           </div>
         </div>
 
@@ -5979,13 +6007,97 @@
       } catch (e) {}
     }
 
+    let SERVER_FOLDER_BROWSER_CWD = "";
+
+    function setLocalFolderFeedback(msg, tone = "info") {
+      const el = document.getElementById("local-folder-feedback");
+      if (!el) return;
+      if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
+      const cls = tone === "ok"
+        ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-200"
+        : (tone === "err" ? "bg-rose-500/15 border-rose-500/35 text-rose-200" : "bg-sky-500/15 border-sky-500/35 text-sky-200");
+      el.className = `text-[11px] rounded-lg px-3 py-2 border ${cls}`;
+      el.textContent = msg;
+    }
+
+    function closeServerFolderBrowser() {
+      document.getElementById("local-folder-browser-wrap")?.classList.add("hidden");
+    }
+
+    async function openServerFolderBrowser(targetPath = "") {
+      const wrap = document.getElementById("local-folder-browser-wrap");
+      const listEl = document.getElementById("local-folder-browser-list");
+      const cwdEl = document.getElementById("local-folder-browser-cwd");
+      const scEl = document.getElementById("local-folder-browser-shortcuts");
+      if (!wrap || !listEl) return;
+      wrap.classList.remove("hidden");
+      listEl.innerHTML = `<div class="p-3 text-[11px] text-slate-400">Memuat folder server...</div>`;
+      try {
+        const res = await fetch("/api/local-folders/browse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: targetPath }),
+        });
+        const data = await res.json();
+        if (!data || !data.ok) {
+          listEl.innerHTML = `<div class="p-3 text-[11px] text-rose-300">${escapeHtmlSafe((data && data.error) || "Gagal membaca direktori server.")}</div>`;
+          return;
+        }
+        SERVER_FOLDER_BROWSER_CWD = data.path || "";
+        if (cwdEl) cwdEl.textContent = SERVER_FOLDER_BROWSER_CWD;
+        if (scEl && Array.isArray(data.shortcuts)) {
+          scEl.innerHTML = data.shortcuts.map(sc =>
+            `<button type="button" onclick="openServerFolderBrowser('${escapeHtmlSafe(sc).replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-mono text-slate-200 cursor-pointer">${escapeHtmlSafe(sc)}</button>`
+          ).join("");
+        }
+        const rows = [];
+        if (data.parent) {
+          rows.push(`<button type="button" onclick="openServerFolderBrowser('${escapeHtmlSafe(data.parent).replace(/'/g, "\\'")}')" class="w-full text-left px-3 py-1.5 hover:bg-white/10 text-[11px] font-mono text-sky-300 cursor-pointer">⬆️ .. (Naik ke ${escapeHtmlSafe(data.parent)})</button>`);
+        }
+        for (const d of (data.dirs || [])) {
+          rows.push(`<button type="button" onclick="openServerFolderBrowser('${escapeHtmlSafe(d.path).replace(/'/g, "\\'")}')" class="w-full text-left px-3 py-1.5 hover:bg-white/10 text-[11px] font-mono text-slate-200 cursor-pointer flex items-center gap-2"><span>📁</span><span class="truncate">${escapeHtmlSafe(d.name)}</span></button>`);
+        }
+        if (rows.length === 0) {
+          rows.push(`<div class="p-3 text-[11px] text-slate-400">(Tidak ada subfolder di direktori ini. Klik <b>✓ Pilih Folder Ini</b> di atas untuk mengizinkan folder ini.)</div>`);
+        }
+        listEl.innerHTML = rows.join("");
+      } catch (e) {
+        listEl.innerHTML = `<div class="p-3 text-[11px] text-rose-300">Error memuat folder server: ${escapeHtmlSafe(e.message)}</div>`;
+      }
+    }
+
+    async function authorizeCurrentBrowsedFolder() {
+      if (!SERVER_FOLDER_BROWSER_CWD) return;
+      const permission = document.getElementById("local-folder-browser-perm")?.value || "read";
+      try {
+        const saveRes = await fetch("/api/local-folders/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: SERVER_FOLDER_BROWSER_CWD, permission }),
+        });
+        const saved = await saveRes.json();
+        if (saved && saved.ok) {
+          applyAuthorizedFoldersUI(saved.folders);
+          closeServerFolderBrowser();
+          setLocalFolderFeedback(`✅ Folder diizinkan (${permission === "read_write" ? "Read & Write" : "Read-Only"}): ${SERVER_FOLDER_BROWSER_CWD}`, "ok");
+        } else {
+          setLocalFolderFeedback(`⚠️ ${(saved && saved.error) || "Gagal menyimpan izin folder."}`, "err");
+        }
+      } catch (e) {
+        setLocalFolderFeedback(`⚠️ Error menyimpan folder: ${e.message}`, "err");
+      }
+    }
+
     async function pickAndAddLocalFolder() {
-      updateToast("Membuka dialog pemilihan folder sistem...");
+      setLocalFolderFeedback("Membuka jelajah folder server...", "info");
       try {
         const res = await fetch("/api/local-folders/pick", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
         const data = await res.json();
         if (!data || !data.ok) {
-          if (!data?.cancelled) updateToast((data && data.error) || "Dialog folder tidak tersedia, gunakan + Path Manual.");
+          if (data?.cancelled) { setLocalFolderFeedback(""); return; }
+          // Di server Linux headless (CT 102), langsung buka Web Folder Browser inline!
+          setLocalFolderFeedback("");
+          await openServerFolderBrowser(SERVER_FOLDER_BROWSER_CWD || "");
           return;
         }
         const saveRes = await fetch("/api/local-folders/save", {
@@ -5996,11 +6108,14 @@
         const saved = await saveRes.json();
         if (saved && saved.ok) {
           applyAuthorizedFoldersUI(saved.folders);
-          updateToast(`Folder diizinkan (Read-Only): ${data.path}`);
+          setLocalFolderFeedback(`✅ Folder diizinkan (Read-Only): ${data.path}`, "ok");
         } else {
-          updateToast((saved && saved.error) || "Gagal menyimpan izin folder.");
+          setLocalFolderFeedback(`⚠️ ${(saved && saved.error) || "Gagal menyimpan izin folder."}`, "err");
         }
-      } catch (e) { updateToast("Gagal memilih folder."); }
+      } catch (e) {
+        setLocalFolderFeedback("");
+        await openServerFolderBrowser(SERVER_FOLDER_BROWSER_CWD || "");
+      }
     }
 
     async function saveManualLocalFolder() {
@@ -6043,8 +6158,10 @@
     }
 
     async function previewAuthorizedFolder(id) {
+      const wrap = document.getElementById("local-folder-preview-wrap");
       const pre = document.getElementById("local-folder-preview-output");
-      if (pre) { pre.classList.remove("hidden"); pre.textContent = "Membaca daftar berkas..."; }
+      if (wrap) wrap.classList.remove("hidden");
+      if (pre) pre.textContent = "Membaca daftar berkas...";
       try {
         const res = await fetch("/api/local-folders/action", {
           method: "POST",
@@ -6586,6 +6703,9 @@
       if (!fromRemoteSync && (IS_LIVE_READONLY || !IS_AUTHENTICATED)) return;
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
       summonedInCeoOfficeIds.delete(agentId);
       renderCeoOfficeGuestsBar();
       const ctxEl = document.getElementById("agent-context-popup");
@@ -6619,6 +6739,9 @@
       if (!fromRemoteSync && (IS_LIVE_READONLY || !IS_AUTHENTICATED)) return;
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
       const ctxEl = document.getElementById("agent-context-popup");
       if (ctxEl) ctxEl.classList.add("hidden");
       ag.workState = "WORKING";
@@ -6803,6 +6926,9 @@
       }
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
 
       activeContextMenuAgentId = agentId;
       const isInCeoOffice = summonedInCeoOfficeIds.has(agentId);
@@ -7162,8 +7288,13 @@
       };
     }
 
+    let WORLD_PUSH_IN_FLIGHT = 0;
+    let LAST_LOCAL_WORLD_PUSH_AT = 0;
+
     async function pushWorldStateToServer(patch) {
       if (IS_APPLYING_REMOTE_WORLD) return;
+      WORLD_PUSH_IN_FLIGHT += 1;
+      LAST_LOCAL_WORLD_PUSH_AT = Date.now();
       try {
         const res = await fetch("/api/world-state/update", {
           method: "POST",
@@ -7176,7 +7307,9 @@
           LOCAL_CHAT_VERSION = Math.max(LOCAL_CHAT_VERSION, Number(data.world.chatVersion || 0));
           notifyOtherTabsSync();
         }
-      } catch (e) {}
+      } catch (e) {} finally {
+        WORLD_PUSH_IN_FLIGHT = Math.max(0, WORLD_PUSH_IN_FLIGHT - 1);
+      }
     }
 
     function applyChatAndBoardPayload(data) {
@@ -7291,7 +7424,9 @@
         }
 
         // 2. If initial load (reopened tab or new tab) or newer version from another tab:
-        if (isInitialLoad || incomingVer > LOCAL_WORLD_VERSION) {
+        // Abaikan snapshot lama dari polling jika tab ini baru saja mengubah state rapat/panggilan staf (<4 dtk atau sedang push).
+        const localPushFresh = !isInitialLoad && (WORLD_PUSH_IN_FLIGHT > 0 || (Date.now() - LAST_LOCAL_WORLD_PUSH_AT) < 4000);
+        if ((isInitialLoad || incomingVer > LOCAL_WORLD_VERSION) && !localPushFresh) {
           LOCAL_WORLD_VERSION = Math.max(LOCAL_WORLD_VERSION, incomingVer);
           LOCAL_CHAT_VERSION = Math.max(LOCAL_CHAT_VERSION, incomingChatVer);
 
@@ -7697,6 +7832,9 @@
     function ensureAgentChatSeed(agentId) {
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
       if (!agentChatHistories[agentId]) agentChatHistories[agentId] = [];
     }
 
@@ -7735,6 +7873,9 @@
       if (!fromRemoteSync && (IS_LIVE_READONLY || !IS_AUTHENTICATED)) return;
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
       const ctxEl = document.getElementById("agent-context-popup");
       if (ctxEl) ctxEl.classList.add("hidden");
       activeContextMenuAgentId = null;
@@ -7960,6 +8101,9 @@
       currentModalAgentId = agentId;
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
 
       const ctxEl = document.getElementById("agent-context-popup");
       if (ctxEl) ctxEl.classList.add("hidden");
@@ -8589,6 +8733,9 @@
       if (IS_LIVE_READONLY || !IS_AUTHENTICATED) return;
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
       ag.model = newModel;
       ag.lastError = "";
       saveCustomConfigToStorage();
@@ -8607,6 +8754,9 @@
       if (IS_LIVE_READONLY || !IS_AUTHENTICATED) return;
       const ag = agents.find(a => a.id === agentId);
       if (!ag) return;
+      if (window.innerWidth < 768) {
+        toggleSidebar(false);
+      }
       ag.fallbackModel = (newFallback || "").trim();
       saveCustomConfigToStorage();
       renderSidebarAndTable();
@@ -9797,13 +9947,26 @@
           const hk = hkRes.housekeeping;
           const el = document.getElementById("hk-status-msg");
           if (el) {
-            el.textContent = `📁 Laporan aktif: ${hk.currentReportsCount || 0} · Obsidian Deliverables: ${hk.currentVaultDeliverablesCount || 0} · Terakhir jalan: ${hk.lastRunAt || "belum"} (Arsip: ${hk.archivedReports || 0} file, Ringkas: ${hk.compactedNotes || 0} catatan)`;
+            const ca = hk.contentArchive || {};
+            const purged = (ca.purgedRejected || 0) + (ca.purgedUnposted || 0);
+            el.textContent = `📁 Laporan aktif: ${hk.currentReportsCount || 0} · Obsidian Deliverables: ${hk.currentVaultDeliverablesCount || 0} · Terakhir jalan: ${hk.lastRunAt || "belum"} (Arsip: ${hk.archivedReports || 0} lap / ${ca.archived || 0} media, Dihapus ditolak/basi: ${purged}, Ringkas: ${hk.compactedNotes || 0})`;
           }
         }
       } catch (e) {}
     }
 
-    async function saveTelegramConfigUI() {
+    function _setInlineBoxFeedback(elId, msg, tone = "info") {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
+      const cls = tone === "ok"
+        ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-200"
+        : (tone === "err" ? "bg-rose-500/15 border-rose-500/35 text-rose-200" : "bg-sky-500/15 border-sky-500/35 text-sky-200");
+      el.className = `text-[11px] rounded-lg px-3 py-2 border leading-relaxed ${cls}`;
+      el.textContent = msg;
+    }
+
+    async function saveTelegramConfigUI(collapse = true) {
       const payload = {
         enabled: Boolean(document.getElementById("tg-enabled")?.checked),
         botToken: (document.getElementById("tg-bot-token")?.value || "").trim(),
@@ -9819,36 +9982,66 @@
         const data = await res.json();
         if (data && data.ok) {
           updateToast(`📲 Pengaturan Telegram CEO disimpan (${payload.enabled ? "ON" : "OFF"}).`);
-          setSettingsCollapsibleOpen("tg-form-wrap", "btn-toggle-tg-form", false, "Kelola Telegram", "Tutup");
-          loadHomelabOpsIntegrationsUI();
+          if (collapse) {
+            setSettingsCollapsibleOpen("tg-form-wrap", "btn-toggle-tg-form", false, "Kelola Telegram", "Tutup");
+            loadHomelabOpsIntegrationsUI();
+          }
+          return true;
         }
-      } catch (e) { updateToast("⚠️ Gagal menyimpan pengaturan Telegram."); }
+        _setInlineBoxFeedback("tg-inline-feedback", `⚠️ ${(data && data.error) || "Gagal menyimpan pengaturan Telegram."}`, "err");
+        return false;
+      } catch (e) {
+        _setInlineBoxFeedback("tg-inline-feedback", "⚠️ Gagal menyimpan pengaturan Telegram (koneksi terputus).", "err");
+        return false;
+      }
     }
 
     async function testTelegramUI() {
-      await saveTelegramConfigUI();
+      _setInlineBoxFeedback("tg-inline-feedback", "⏳ Menyimpan pengaturan & mengirim pesan tes ke Telegram...", "info");
+      const savedOk = await saveTelegramConfigUI(false);
+      if (!savedOk) return;
       try {
         const res = await fetch("/api/telegram/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
         const data = await res.json();
-        if (data && data.ok) updateToast("✅ Pesan tes terkirim ke Telegram CEO!");
-        else updateToast(`⚠️ Gagal kirim Telegram: ${(data && data.error) || "Cek Bot Token & Chat ID"}`);
-      } catch (e) { updateToast("⚠️ Koneksi gagal saat tes Telegram."); }
+        if (data && data.ok) {
+          if (data.autoDetectedChatId) {
+            const cidInput = document.getElementById("tg-chat-id");
+            if (cidInput) cidInput.value = data.autoDetectedChatId;
+            _setInlineBoxFeedback("tg-inline-feedback", `✅ Pesan tes terkirim! Chat ID CEO otomatis terdeteksi & disimpan: ${data.autoDetectedChatId}`, "ok");
+          } else {
+            _setInlineBoxFeedback("tg-inline-feedback", "✅ Pesan tes berhasil terkirim ke Telegram CEO! Cek aplikasi Telegram Anda.", "ok");
+          }
+          updateToast("✅ Pesan tes terkirim ke Telegram CEO!");
+          const st = document.getElementById("tg-status-msg");
+          if (st) st.textContent = `Bot aktif · Chat ID: ${document.getElementById("tg-chat-id")?.value || "-"} · Tes kirim berhasil.`;
+        } else {
+          const errMsg = (data && data.error) || "Cek Bot Token & Chat ID";
+          _setInlineBoxFeedback("tg-inline-feedback", `⚠️ ${errMsg}`, "err");
+          updateToast(`⚠️ Gagal kirim Telegram: ${errMsg}`);
+        }
+      } catch (e) {
+        _setInlineBoxFeedback("tg-inline-feedback", "⚠️ Koneksi gagal saat tes Telegram.", "err");
+      }
     }
 
     async function sendTelegramDailyReportUI() {
+      _setInlineBoxFeedback("tg-inline-feedback", "⏳ Mengirim laporan harian eksekutif ke Telegram...", "info");
       try {
         const res = await fetch("/api/telegram/send-daily-report", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
         const data = await res.json();
         if (data && data.ok) {
+          _setInlineBoxFeedback("tg-inline-feedback", "📊 Laporan harian eksekutif terkirim ke Telegram CEO!", "ok");
           updateToast("📊 Laporan harian eksekutif terkirim ke Telegram CEO!");
-          loadHomelabOpsIntegrationsUI();
         } else {
-          updateToast(`⚠️ ${(data && data.error) || "Gagal kirim laporan Telegram."}`);
+          const errMsg = (data && data.error) || "Gagal kirim laporan Telegram.";
+          _setInlineBoxFeedback("tg-inline-feedback", `⚠️ ${errMsg}`, "err");
         }
-      } catch (e) { updateToast("⚠️ Gagal mengirim laporan Telegram."); }
+      } catch (e) {
+        _setInlineBoxFeedback("tg-inline-feedback", "⚠️ Gagal mengirim laporan Telegram.", "err");
+      }
     }
 
-    async function saveAutomationWebhookUI() {
+    async function saveAutomationWebhookUI(collapse = true) {
       const payload = {
         enabled: Boolean(document.getElementById("wh-enabled")?.checked),
         webhookUrl: (document.getElementById("wh-url")?.value || "").trim(),
@@ -9859,24 +10052,36 @@
         const data = await res.json();
         if (data && data.ok) {
           updateToast(`🚀 Pengaturan Webhook Bridge disimpan (${payload.enabled ? "ON" : "OFF"}).`);
-          setSettingsCollapsibleOpen("wh-form-wrap", "btn-toggle-wh-form", false, "Kelola Webhook", "Tutup");
-          loadHomelabOpsIntegrationsUI();
+          if (collapse) {
+            setSettingsCollapsibleOpen("wh-form-wrap", "btn-toggle-wh-form", false, "Kelola Webhook", "Tutup");
+            loadHomelabOpsIntegrationsUI();
+          }
+          return true;
         }
-      } catch (e) { updateToast("⚠️ Gagal menyimpan Webhook."); }
+        _setInlineBoxFeedback("wh-inline-feedback", `⚠️ ${(data && data.error) || "Gagal menyimpan Webhook."}`, "err");
+        return false;
+      } catch (e) {
+        _setInlineBoxFeedback("wh-inline-feedback", "⚠️ Gagal menyimpan Webhook.", "err");
+        return false;
+      }
     }
 
     async function testAutomationWebhookUI() {
-      await saveAutomationWebhookUI();
+      _setInlineBoxFeedback("wh-inline-feedback", "⏳ Menyimpan & mengirim tes ke Webhook...", "info");
+      const savedOk = await saveAutomationWebhookUI(false);
+      if (!savedOk) return;
       try {
         const res = await fetch("/api/integrations/webhook/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
         const data = await res.json();
         if (data && data.ok) {
+          _setInlineBoxFeedback("wh-inline-feedback", `✅ Webhook merespons HTTP ${data.status}!`, "ok");
           updateToast(`✅ Webhook merespons HTTP ${data.status}!`);
-          loadHomelabOpsIntegrationsUI();
         } else {
-          updateToast(`⚠️ Tes Webhook gagal: ${(data && data.error) || "Cek URL"}`);
+          _setInlineBoxFeedback("wh-inline-feedback", `⚠️ Tes Webhook gagal: ${(data && data.error) || "Cek URL"}`, "err");
         }
-      } catch (e) { updateToast("⚠️ Gagal mengetes Webhook."); }
+      } catch (e) {
+        _setInlineBoxFeedback("wh-inline-feedback", "⚠️ Gagal mengetes Webhook.", "err");
+      }
     }
 
     async function runHousekeepingNowUI() {
@@ -14271,11 +14476,17 @@
           <pre class="text-[10px] text-slate-400 whitespace-pre-wrap max-h-28 overflow-hidden bg-black/30 rounded-md p-2">${escapeHtmlSafe(p.preview || "")}</pre>
         </div>`).join("");
 
+      const _socSt = (typeof SOCIAL_STATE === "object" && SOCIAL_STATE && SOCIAL_STATE.status) || {};
+      const _activeCh = ["tiktok", "instagram", "facebook", "threads"].filter(p => _socSt[p] && _socSt[p].connected && !(_socSt[p].health && _socSt[p].health.ok === false));
+      const _publishHint = _activeCh.length
+        ? `Tim menyiapkan 1 konten/hari untuk 7 hari ke depan · Auto-post aktif ke ${_activeCh.map(p => p === "tiktok" ? "TikTok (Video & Carousel)" : p.toUpperCase()).join(", ")}.`
+        : `Tim menyiapkan 1 konten per hari untuk 7 hari ke depan; sambungkan TikTok/Meta di Pengaturan untuk auto-post otomatis.`;
+
       body.innerHTML = `
         <section>
           ${sectionTitle("Siap posting dari tim Social (urut tanggal tayang)", `${posts.length} paket`)}
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <span class="text-[10.5px] text-slate-500">Tim menyiapkan 1 konten per hari untuk 7 hari ke depan; Anda yang mengunggah.</span>
+            <span class="text-[10.5px] text-slate-400">${escapeHtmlSafe(_publishHint)}</span>
             <button id="btn-week-plan" onclick="ceoRequestWeekPlan()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">Susun konten 7 hari</button>
           </div>
           <div class="space-y-2">${postsHtml || `<div class="${card} text-[11px] text-slate-400">Belum ada paket posting. Tim Social menghasilkan slide carousel dan video Reels saat jam kerja.</div>`}</div>
@@ -15340,7 +15551,7 @@
       if (window.innerWidth >= 768) return;
       const sb = document.getElementById("sidebar");
       if (!sb || sb.classList.contains("hidden")) return;
-      const hit = ev.target && ev.target.closest ? ev.target.closest("#sidebar nav a, #sidebar-agents-list [onclick], #sidebar-autopilot-btn") : null;
+      const hit = ev.target && ev.target.closest ? ev.target.closest("#sidebar nav a, #sidebar-agents-list > *, #sidebar-autopilot-btn") : null;
       if (hit) setTimeout(() => toggleSidebar(false), 60);
     });
 

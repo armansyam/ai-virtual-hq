@@ -1234,5 +1234,102 @@ class TikTokOAuthAndPublishing(unittest.TestCase):
         self.assertFalse(hq_social.error_means_platform_down("Sudah mencapai batas 3 posting"))
 
 
+class HomelabOpsAndPublishFixes(unittest.TestCase):
+    """Regresi untuk GM publish, pembersihan REJECTED, Telegram auto-detect, browse folder, dan anti-bubar rapat."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.qdir = os.path.join(self.tmp, "content-queue")
+        self.adir = os.path.join(self.tmp, "archive")
+        self.cdir = os.path.join(self.tmp, "config")
+        os.makedirs(self.qdir, exist_ok=True)
+        os.makedirs(self.adir, exist_ok=True)
+        os.makedirs(self.cdir, exist_ok=True)
+        self.old_cfg = hq_social.CONFIG_FILE
+        hq_social.CONFIG_FILE = os.path.join(self.cdir, "social_config.json")
+        self.p = _Patch(
+            DATA_DIR=self.tmp,
+            CONTENT_QUEUE_DIR=self.qdir,
+            CONTENT_QUEUE_FILE=os.path.join(self.cdir, "content_queue.json"),
+            ARCHIVE_DIR=self.adir,
+            ARCHIVE_INDEX_FILE=os.path.join(self.cdir, "archive_index.json"),
+            TELEGRAM_CONFIG_FILE=os.path.join(self.cdir, "telegram_config.json"),
+        )
+        self.p.__enter__()
+
+    def tearDown(self):
+        self.p.__exit__()
+        hq_social.CONFIG_FILE = self.old_cfg
+        import shutil as _shutil
+        _shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_gm_publish_allowed_and_live_status_mentions_local_homelab(self):
+        cfg = hq_social._default()
+        cfg["tiktok"] = {"accessToken": "tk", "clientKey": "ck", "clientSecret": "cs", "openId": "o1", "username": "luxvite.id", "displayName": "Luxvite"}
+        cfg["meta"] = {"igUserId": "123", "pageToken": "pt", "igUsername": "luxvite.id"}
+        cfg["firstPostApproved"] = {"tiktok": True}
+        hq_social.save_config(cfg)
+        hq_social.mark_platform_health("instagram", False, "API access blocked.")
+        line = server.social_live_status_line()
+        self.assertIn("terblokir API Meta", line)
+        self.assertIn("Video MP4 + Carousel Foto", line)
+        self.assertIn("TIDAK bergantung pada VPS luxvite.id", line)
+
+        server.save_content_queue([{"id": "q1", "status": "SIAP_POSTING", "format": "reel", "video": "content-queue/v1/a.mp4", "qa": "PASS"}])
+        with _Patch(execute_social_publish=lambda qid, plat: {"ok": True, "id": "p_ok", "permalink": "https://tiktok.com/@luxvite.id/video/1"}):
+            ok, msg = server.social_tool("publish", {"queueId": "q1", "platform": "tiktok"}, 0, "Raka", "EXECUTIVE")
+        self.assertTrue(ok, msg)
+        self.assertIn("Terbit di tiktok", msg)
+
+    def test_delete_rejected_queue_dir_purges_and_protects_system_dirs(self):
+        bad_dir = os.path.join(self.qdir, "20261214-ditolak")
+        sys_dir = os.path.join(self.qdir, "_contoh-visual")
+        os.makedirs(bad_dir, exist_ok=True)
+        os.makedirs(sys_dir, exist_ok=True)
+        with open(os.path.join(bad_dir, "slide.png"), "wb") as f:
+            f.write(b"x")
+        res = server.delete_rejected_queue_dir("content-queue/20261214-ditolak", "id-rej")
+        self.assertTrue(res["ok"])
+        self.assertFalse(os.path.exists(bad_dir))
+        res_sys = server.delete_rejected_queue_dir("content-queue/_contoh-visual", "")
+        self.assertFalse(res_sys["ok"])
+        self.assertTrue(os.path.isdir(sys_dir))
+
+    def test_telegram_autodetect_replaces_bot_username_with_numeric_chat_id(self):
+        with server._TELEGRAM_LOCK:
+            server._save_telegram_config_unlocked({"enabled": True, "botToken": "123:ABC", "chatId": "@Luxvitebot"})
+        sent = []
+
+        def fake_api(tok, method, payload=None, timeout=12):
+            if method == "getMe":
+                return {"ok": True, "result": {"username": "Luxvitebot"}}
+            if method == "getUpdates":
+                return {"ok": True, "result": [{"message": {"chat": {"id": 99887766, "type": "private"}, "from": {"is_bot": False}}}]}
+            if method == "sendMessage":
+                sent.append(payload)
+                return {"ok": True, "result": {"message_id": 1}}
+            return {"ok": False}
+
+        with _Patch(_telegram_api_call=fake_api):
+            res = server.send_telegram_test_message()
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res.get("autoDetectedChatId"), "99887766")
+        self.assertEqual(server.load_telegram_config().get("chatId"), "99887766")
+        self.assertEqual(sent[0]["chat_id"], "99887766")
+
+    def test_browse_server_folders_lists_subdirs(self):
+        res = server.browse_server_folders(self.tmp)
+        self.assertTrue(res["ok"])
+        names = [d["name"] for d in res["dirs"]]
+        self.assertIn("content-queue", names)
+        self.assertIn("archive", names)
+
+    def test_maybe_dismiss_idle_townhall_skips_when_chat_job_running(self):
+        stale_world = {"inTownHallMeeting": True, "townhallSetAt": 1.0, "townhallLastActiveAt": 1.0}
+        with _Patch(_has_active_chat_job=lambda: True):
+            out = server.maybe_dismiss_idle_townhall(stale_world, idle_sec=10)
+        self.assertTrue(out["inTownHallMeeting"])
+
+
 if __name__ == "__main__":
     unittest.main()
