@@ -19321,7 +19321,35 @@ def maybe_send_scheduled_daily_telegram_report(clk=None):
 def _handle_telegram_incoming_update(upd, cfg):
     tok = str(cfg.get("botToken") or "").strip()
     allowed_chat = str(cfg.get("chatId") or "").strip()
-    if not tok or not allowed_chat:
+    if not tok:
+        return
+    needs_pair = (not allowed_chat) or allowed_chat.startswith("@") or (not allowed_chat.lstrip("-").isdigit())
+
+    # 0. Auto-pair CEO numeric Chat ID on first private human message when chatId is unset or invalid (@username)
+    msg0 = upd.get("message")
+    if needs_pair and isinstance(msg0, dict):
+        chat0 = msg0.get("chat") or {}
+        frm0 = msg0.get("from") or {}
+        cid0 = str(chat0.get("id") or "").strip()
+        if chat0.get("type") == "private" and not frm0.get("is_bot") and cid0.lstrip("-").isdigit():
+            with _TELEGRAM_LOCK:
+                c_pair = load_telegram_config()
+                c_pair["chatId"] = cid0
+                _save_telegram_config_unlocked(c_pair)
+            allowed_chat = cid0
+            needs_pair = False
+            send_telegram_message(
+                f"✅ *Telegram CEO Otomatis Terhubung!*\n"
+                f"Chat ID Anda: `{cid0}` (sudah tersimpan otomatis di Pengaturan HQ).\n\n"
+                f"Perintah yang tersedia:\n"
+                f"• `/status` — cek status kantor live\n"
+                f"• `/report` — kirim laporan harian eksekutif\n"
+                f"• `/wake` / `/rest` — aktifkan atau istirahatkan kantor",
+                force=True,
+            )
+            return
+
+    if needs_pair:
         return
 
     # 1. Handle Inline Approval Buttons
@@ -19356,7 +19384,17 @@ def _handle_telegram_incoming_update(upd, cfg):
         return
 
     low = txt.lower()
-    if low.startswith("/report") or low.startswith("/laporan"):
+    if low.startswith("/start") or low.startswith("/help"):
+        send_telegram_message(
+            f"👋 *Halo CEO!* Bot terhubung ke Chat ID `{chat_id}`.\n\n"
+            f"Perintah cepat:\n"
+            f"• `/status` — status kantor & staf live\n"
+            f"• `/report` — laporan harian eksekutif\n"
+            f"• `/wake` — bangunkan kantor\n"
+            f"• `/rest` — istirahatkan kantor",
+            force=True,
+        )
+    elif low.startswith("/report") or low.startswith("/laporan"):
         send_telegram_daily_report(manual=True)
     elif low.startswith("/status"):
         clk = get_server_office_clock_state()
@@ -19421,7 +19459,7 @@ def _run_telegram_bot_polling_loop():
         while True:
             try:
                 cfg = load_telegram_config()
-                if cfg.get("enabled") and cfg.get("pollingEnabled", True) and cfg.get("botToken") and cfg.get("chatId"):
+                if cfg.get("enabled") and cfg.get("pollingEnabled", True) and cfg.get("botToken"):
                     offset = int(cfg.get("lastUpdateId") or 0) + 1
                     res = _telegram_api_call(cfg["botToken"], "getUpdates", {"offset": offset, "timeout": 12, "limit": 10}, timeout=20)
                     if res.get("ok") and isinstance(res.get("result"), list) and res["result"]:
