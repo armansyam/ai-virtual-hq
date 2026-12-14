@@ -8874,9 +8874,18 @@ def record_model_health_event(model_id, ok, error="", ms=None):
                 }
                 if was_healthy:
                     try:
+                        saved_fb = load_saved_config()
+                        ts_fb = load_token_saver_config()
+                        glob_fb = (ts_fb.get("globalFallbackModel") or saved_fb.get("default_fallback_model") or "").strip()
+                        if glob_fb and glob_fb != mid:
+                            fb_note = f"_Dialihkan ke Model Cadangan (`{glob_fb}`); jika ikut gagal, baru ke Auto-Pick model sehat._"
+                        elif ts_fb.get("autoFallbackEnabled", True):
+                            fb_note = "_Tidak ada Model Cadangan khusus — Auto-Pick akan mencari model sehat lain bila tersedia._"
+                        else:
+                            fb_note = "_Fallback otomatis sedang NONAKTIF — silakan cek atau ganti model di Pengaturan HQ._"
                         notify_telegram_alert(
                             f"model_down:{mid}",
-                            f"⚠️ *Model AI Bermasalah*\nModel: `{mid}`\nTipe: `{err_type}`\nDetail: {err_str[:180]}\n\n_Auto-Fallback akan otomatis mengalihkan staf ke model sehat bila aktif._",
+                            f"⚠️ *Model AI Bermasalah*\nModel: `{mid}`\nTipe: `{err_type}`\nDetail: {err_str[:180]}\n\n{fb_note}",
                             cooldown_sec=1800,
                         )
                     except Exception:
@@ -8901,15 +8910,16 @@ LLM_RETRY_ROUNDS = 2  # putaran utama->cadangan per panggilan staf
 LLM_RETRY_PAUSE_SEC = 5
 
 
-def _resolve_fallback_model_for_agent(agent_id, primary_model_id, explicit_fallback=""):
+def _resolve_fallback_model_for_agent(agent_id, primary_model_id, explicit_fallback="", exclude=()):
     primary = (primary_model_id or "").strip()
+    excluded = {str(x or "").strip() for x in (exclude or ()) if str(x or "").strip()}
     saved = load_saved_config()
     ts_cfg = load_token_saver_config()
     health = load_model_health_cache()
 
     def _is_usable(cand):
         c = (cand or "").strip()
-        if not c or c == primary:
+        if not c or c == primary or c in excluded:
             return False
         h = health.get(c)
         # Model yang baru gagal dilewati sementara saja; tanpa jeda ini satu timeout membuat fallback (mis. Claude lokal)
@@ -8921,8 +8931,9 @@ def _resolve_fallback_model_for_agent(agent_id, primary_model_id, explicit_fallb
         agy_id = MODEL_DISPLAY_TO_AGY_ID.get(c) or (c[4:] if c.startswith("agy:") else c)
         if (c in MODEL_DISPLAY_TO_AGY_ID or c.startswith(("gemini-", "agy:", "claude-"))) and _agy_quota_wait(agy_id) > 0:
             return False
-        # Model tanpa jalur nyata (bukan Claude lokal, bukan agy, tanpa API key) akan jatuh ke agy dan gagal diam-diam.
-        return c in CLAUDE_LOCAL_MODELS or c in MODEL_DISPLAY_TO_AGY_ID or c.startswith(("gemini-", "agy:")) or bool(_resolve_model_creds_by_id(c)[1])
+        # Model tanpa jalur nyata (bukan Claude lokal, bukan agy, tanpa endpoint/API key) akan jatuh ke agy dan gagal diam-diam.
+        ep_c, key_c = _resolve_model_creds_by_id(c)
+        return c in CLAUDE_LOCAL_MODELS or c in MODEL_DISPLAY_TO_AGY_ID or c.startswith(("gemini-", "agy:")) or bool(ep_c or key_c)
 
     # 1. Explicit caller fallback
     if _is_usable(explicit_fallback):
@@ -8954,7 +8965,7 @@ def _resolve_fallback_model_for_agent(agent_id, primary_model_id, explicit_fallb
         mid = str(m.get("id") or "").strip()
         if not _is_usable(mid):
             continue
-        has_api = bool((m.get("endpoint") or "").strip() and (m.get("apiKey") or "").strip())
+        has_api = bool((m.get("endpoint") or "").strip())
         if has_api:
             api_cands.append(mid)
         elif mid.startswith("agy:") or str(m.get("provider") or "").lower().startswith("antigravity"):
@@ -8983,7 +8994,7 @@ def _resolve_fallback_model_for_agent(agent_id, primary_model_id, explicit_fallb
     agy_cands.sort(key=_rank_key)
 
     # If primary was a CLI model, prefer a healthy API key model first (cross-provider resilience), else healthy AGY
-    primary_is_cli = (primary in CLAUDE_LOCAL_MODELS) or (not _resolve_model_creds_by_id(primary)[1])
+    primary_is_cli = (primary in CLAUDE_LOCAL_MODELS) or (not _resolve_model_creds_by_id(primary)[0])
     ordered = (api_cands + agy_cands) if primary_is_cli else (agy_cands + api_cands)
     return ordered[0] if ordered else ""
 
@@ -8993,7 +9004,7 @@ def _run_single_llm_provider(model_id, endpoint, api_key, sys_prompt, sliced_his
         reply, used_model = call_local_claude_cli(model_id, apply_token_saver_system_directives(sys_prompt), sliced_history, prompt, attachments=attachments, live_mcp_ctx=live_mcp_ctx, session_key=session_key, room=room, agent_name=agent_name)
         return reply, f"Claude Code Local ({used_model})"
 
-    if endpoint and api_key and model_id not in MODEL_DISPLAY_TO_AGY_ID:
+    if endpoint and model_id not in MODEL_DISPLAY_TO_AGY_ID:
         if live_mcp_ctx == "__ARCHITECT_MODE__":
             full_sys = sys_prompt
             dyn_ctx = ""
@@ -9049,6 +9060,25 @@ def run_agent_llm_unified(model_id, endpoint, api_key, sys_prompt, history, prom
             except Exception as err:
                 record_model_health_event(cand, False, error=str(err))
                 errors.append((cand, str(err)))
+
+    # Tahap 3 (Auto-Pick Model Sehat): jika Model Utama dan Model Cadangan sama-sama gagal,
+    # coba 1 model sehat lain bila Auto-Fallback aktif.
+    auto_pick = _resolve_fallback_model_for_agent(agent_id, model_id, exclude=(fb_model or "",))
+    if auto_pick and auto_pick not in {model_id, fb_model}:
+        ep3, key3 = _resolve_model_creds_by_id(auto_pick)
+        t3 = time.time()
+        try:
+            reply, engine = _run_single_llm_provider(
+                auto_pick, ep3, key3, sys_prompt, sliced_history, prompt,
+                attachments=attachments, live_mcp_ctx=live_mcp_ctx, win_size=win_size,
+                session_key=eff_session_key, room=room, agent_name=agent_name
+            )
+            record_model_health_event(auto_pick, True, ms=(time.time() - t3) * 1000)
+            return reply, f"{engine} [Auto-Pick dari {model_id}]"
+        except Exception as err3:
+            record_model_health_event(auto_pick, False, error=str(err3))
+            errors.append((auto_pick, str(err3)))
+
     last = {}
     for cand, msg in errors:
         last[cand] = msg
@@ -19064,6 +19094,7 @@ def _default_telegram_config():
         "dailyReportTime": "18:00",
         "lastDailyReportDate": "",
         "lastUpdateId": 0,
+        "activeRoom": "10",
         "updatedAt": "",
     }
 
@@ -19115,6 +19146,8 @@ def save_telegram_config(patch):
                 cfg["dailyReportTime"] = rt
         cfg["updatedAt"] = time.strftime("%Y-%m-%d %H:%M:%S")
         _save_telegram_config_unlocked(cfg)
+        if cfg.get("enabled") and cfg.get("botToken"):
+            threading.Thread(target=_sync_telegram_bot_commands, args=(cfg["botToken"],), daemon=True).start()
         return dict(cfg)
 
 
@@ -19143,7 +19176,136 @@ def _telegram_api_call(bot_token, method, payload=None, timeout=15):
         return {"ok": False, "description": str(e)}
 
 
-def send_telegram_message(text, reply_markup=None, parse_mode="Markdown", force=False):
+import html as _html_mod
+
+
+def _escape_tg_html(s):
+    return _html_mod.escape(str(s or ""), quote=False)
+
+
+def _convert_md_tables_for_telegram(text):
+    """Ubah tabel Markdown (| A | B |) menjadi daftar bullet yang rapi dibaca di layar HP Telegram."""
+    lines = str(text or "").splitlines()
+    out = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if "|" in line and line.strip().startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|[\s:\-\|]+\|\s*$", lines[i + 1]):
+            headers = [c.strip() for c in line.strip().strip("|").split("|")]
+            i += 2
+            while i < len(lines) and "|" in lines[i] and lines[i].strip().startswith("|"):
+                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                pairs = []
+                for idx, val in enumerate(cells):
+                    if not val:
+                        continue
+                    h = headers[idx] if idx < len(headers) and headers[idx] else ""
+                    pairs.append(f"{h}: {val}" if h else val)
+                if pairs:
+                    out.append("• " + " · ".join(pairs))
+                i += 1
+            continue
+        out.append(line)
+        i += 1
+    return "\n".join(out)
+
+
+def _markdown_to_telegram_html(text):
+    """Konversi Markdown LLM & Markdown Telegram v1 menjadi Telegram HTML yang rapi dan tahan error karakter '_'."""
+    raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    placeholders = []
+
+    def _stash(html_snippet):
+        idx = len(placeholders)
+        placeholders.append(html_snippet)
+        return f"\x00TGPH{idx}\x00"
+
+    # 1. Amankan fenced code blocks ```...```
+    def _repl_fenced(m):
+        code = m.group(2).strip("\n")
+        return _stash(f"<pre>{_escape_tg_html(code)}</pre>")
+
+    raw = re.sub(r"```([a-zA-Z0-9_-]*)\n([\s\S]*?)```", _repl_fenced, raw)
+
+    # 2. Amankan inline code `...`
+    def _repl_inline(m):
+        return _stash(f"<code>{_escape_tg_html(m.group(1))}</code>")
+
+    raw = re.sub(r"`([^`\n]+)`", _repl_inline, raw)
+
+    # 3. Ubah tabel Markdown menjadi bullet rapi sebelum escape HTML
+    raw = _convert_md_tables_for_telegram(raw)
+
+    # 4. Escape HTML dasar (&, <, >)
+    s = _escape_tg_html(raw)
+
+    # 5. Wikilinks Obsidian [[target|alias]] -> alias
+    s = re.sub(r"\[\[([^\]|#]+)(?:\|([^\]]+))?\]\]", lambda m: (m.group(2) or m.group(1)).strip(), s)
+
+    # 6. Link Markdown [teks](url)
+    s = re.sub(
+        r"\[([^\]]+)\]\((https?://[^)\s]+)\)",
+        lambda m: f'<a href="{_html_mod.escape(m.group(2), quote=True)}">{m.group(1)}</a>',
+        s,
+    )
+
+    # 7. Headings (# .. ######) -> baris tebal terpisah
+    s = re.sub(r"^\s{0,3}#{1,6}\s+(.+)$", r"\n<b>\1</b>", s, flags=re.M)
+
+    # 8. Horizontal rule (--- / ***)
+    s = re.sub(r"^\s*[-*_]{3,}\s*$", "──────────", s, flags=re.M)
+
+    # 9. Blockquote (> ...) — sudah ter-escape menjadi &gt;
+    s = re.sub(r"^\s*&gt;\s?(.*)$", r"<i>│ \1</i>", s, flags=re.M)
+
+    # 10. Bullet list (-, *, •) -> •
+    s = re.sub(r"^(\s{0,4})[-*•]\s+(.+)$", lambda m: ("  " if len(m.group(1)) >= 2 else "") + "• " + m.group(2), s, flags=re.M)
+
+    # 11. Bold (**teks** atau __teks__) lalu *teks* (gaya Telegram v1)
+    s = re.sub(r"\*\*([^\n*]+?)\*\*", r"<b>\1</b>", s)
+    s = re.sub(r"__([^\n_]+?)__", r"<b>\1</b>", s)
+    s = re.sub(r"(?<!\w)\*([^\n*]+?)\*(?!\w)", r"<b>\1</b>", s)
+
+    # 12. Italic (_teks_) hanya pada batas kata agar snake_case aman
+    s = re.sub(r"(?<![A-Za-z0-9])_([^\n]+?)_(?![A-Za-z0-9])", r"<i>\1</i>", s)
+
+    # 13. Rapikan spasi baris berlebih
+    s = re.sub(r"\n{3,}", "\n\n", s).strip()
+
+    # 14. Kembalikan blok kode
+    for idx, snippet in enumerate(placeholders):
+        s = s.replace(f"\x00TGPH{idx}\x00", snippet)
+    return s
+
+
+def _split_telegram_chunks(text, limit=3800):
+    """Pecah pesan panjang pada batas paragraf/baris agar tidak terpotong di tengah kalimat."""
+    s = str(text or "").strip()
+    if not s:
+        return [""]
+    if len(s) <= limit:
+        return [s]
+    chunks = []
+    rest = s
+    while len(rest) > limit:
+        window = rest[:limit]
+        cut = window.rfind("\n\n")
+        if cut < int(limit * 0.4):
+            cut = window.rfind("\n")
+        if cut < int(limit * 0.35):
+            cut = window.rfind(" ")
+        if cut < int(limit * 0.2):
+            cut = limit
+        part = rest[:cut].rstrip()
+        if part:
+            chunks.append(part)
+        rest = rest[cut:].lstrip()
+    if rest:
+        chunks.append(rest)
+    return chunks or [s[:limit]]
+
+
+def send_telegram_message(text, reply_markup=None, parse_mode="HTML", force=False):
     cfg = load_telegram_config()
     if not force and not cfg.get("enabled"):
         return {"ok": False, "error": "Notifikasi Telegram sedang OFF."}
@@ -19151,21 +19313,32 @@ def send_telegram_message(text, reply_markup=None, parse_mode="Markdown", force=
     cid = str(cfg.get("chatId") or "").strip()
     if not tok or not cid:
         return {"ok": False, "error": "Bot Token atau Chat ID Telegram belum lengkap."}
-    payload = {
-        "chat_id": cid,
-        "text": str(text or "")[:3900],
-        "disable_web_page_preview": True,
-    }
-    if parse_mode:
-        payload["parse_mode"] = parse_mode
-    if reply_markup:
-        payload["reply_markup"] = reply_markup
-    res = _telegram_api_call(tok, "sendMessage", payload, timeout=15)
-    # Retry without Markdown parse_mode if formatting characters caused HTTP 400
-    if not res.get("ok") and parse_mode:
-        payload.pop("parse_mode", None)
+    raw_chunks = _split_telegram_chunks(str(text or ""), limit=3500)
+    use_html = str(parse_mode or "").upper() in ("HTML", "MARKDOWN", "MARKDOWNV2")
+    last_res = {"ok": False, "description": "Empty message"}
+    for idx, raw_ch in enumerate(raw_chunks[:4]):
+        formatted = _markdown_to_telegram_html(raw_ch) if use_html else raw_ch
+        if len(formatted) > 4050:
+            formatted = formatted[:4050]
+        payload = {
+            "chat_id": cid,
+            "text": formatted,
+            "disable_web_page_preview": True,
+        }
+        if use_html:
+            payload["parse_mode"] = "HTML"
+        elif parse_mode:
+            payload["parse_mode"] = parse_mode
+        if reply_markup and idx == len(raw_chunks[:4]) - 1:
+            payload["reply_markup"] = reply_markup
         res = _telegram_api_call(tok, "sendMessage", payload, timeout=15)
-    return {"ok": bool(res.get("ok")), "result": res.get("result"), "error": res.get("description", "")}
+        # Fallback aman ke plain text bersih jika Telegram menolak tag HTML
+        if not res.get("ok") and payload.get("parse_mode"):
+            payload.pop("parse_mode", None)
+            payload["text"] = _html_mod.unescape(re.sub(r"<[^>]+>", "", formatted))[:3900]
+            res = _telegram_api_call(tok, "sendMessage", payload, timeout=15)
+        last_res = res
+    return {"ok": bool(last_res.get("ok")), "result": last_res.get("result"), "error": last_res.get("description", "")}
 
 
 def notify_telegram_alert(alert_key, text, cooldown_sec=1800):
@@ -19339,6 +19512,8 @@ def send_telegram_test_message():
         f"Anda sekarang bisa menerima laporan tutup kantor, alert model, dan ACC usulan langsung dari Telegram."
     )
     res = send_telegram_message(msg, force=True)
+    if res.get("ok") and tok:
+        threading.Thread(target=_sync_telegram_bot_commands, args=(tok,), daemon=True).start()
     if res.get("ok") and auto_detected:
         res = {**res, "autoDetectedChatId": auto_detected}
     elif not res.get("ok"):
@@ -19374,15 +19549,74 @@ def maybe_send_scheduled_daily_telegram_report(clk=None):
         send_telegram_daily_report(manual=False)
 
 
-def _reply_telegram_chat_as_gm(user_text):
-    """Balas pesan chat bebas CEO dari Telegram menggunakan otak GM Raka yang sama dengan web HQ,
-    dan sinkronkan otomatis ke riwayat obrolan 1-on-1 Raka (key = str(GM_ID)) di browser."""
+def _set_telegram_active_room(room_key):
+    key = str(room_key or hq_team.GM_ID).strip() or str(hq_team.GM_ID)
+    with _TELEGRAM_LOCK:
+        c = load_telegram_config()
+        c["activeRoom"] = key
+        _save_telegram_config_unlocked(c)
+    return key
+
+
+def _resolve_telegram_agent(name_query):
+    q = str(name_query or "").strip().lower()
+    if not q:
+        return None
+    candidates = list(hq_team.TEAM)
+    try:
+        layout = load_hq_layout()
+        for ca in (layout.get("custom_agents") or []):
+            if isinstance(ca, dict) and ca.get("id") and ca.get("name"):
+                candidates.append(ca)
+    except Exception:
+        pass
+    for m in candidates:
+        if str(m.get("name") or "").strip().lower() == q:
+            return m
+    for m in candidates:
+        nm = str(m.get("name") or "").strip().lower()
+        rl = str(m.get("role") or "").strip().lower()
+        if nm.startswith(q) or q in nm or q in rl:
+            return m
+    return None
+
+
+def _describe_telegram_room(room_key):
+    rk = str(room_key or hq_team.GM_ID).strip()
+    if rk == "TOWNHALL":
+        return "🏛️ Rapat Besar (Town Hall — GM Raka + 6 Manajer)"
+    if rk.startswith("DEPT_"):
+        dept = rk[5:].upper()
+        comp = load_company_profile()
+        dname = ((comp.get("departments") or {}).get(dept)) or dept
+        return f"🏢 Rapat Dept {dept} ({dname})"
+    if rk.lstrip("-").isdigit():
+        aid = int(rk)
+        ag = hq_team.TEAM_BY_ID.get(aid) or _resolve_telegram_agent(str(aid))
+        if not ag:
+            try:
+                for ca in (load_hq_layout().get("custom_agents") or []):
+                    if int(ca.get("id") or -1) == aid:
+                        ag = ca
+                        break
+            except Exception:
+                pass
+        if ag:
+            return f"👤 1-on-1 dengan {ag.get('name')} ({ag.get('role', 'Staf')})"
+    return f"👤 1-on-1 dengan {hq_team.GM['name']} (General Manager)"
+
+
+def _dispatch_telegram_chat(user_text, room_key=None):
+    """Kirim pesan chat CEO dari Telegram ke ruang spesifik (GM, staf 1-on-1, DEPT_<DEPT>, atau TOWNHALL),
+    sinkron otomatis dengan riwayat obrolan web HQ, dan balas rapi ke Telegram."""
     txt = str(user_text or "").strip()
     if not txt:
         return
-    gm = hq_team.GM
-    gm_id = int(gm["id"])
-    gm_key = str(gm_id)
+    cfg = load_telegram_config()
+    tok = str(cfg.get("botToken") or "").strip()
+    cid = str(cfg.get("chatId") or "").strip()
+    rk = str(room_key or cfg.get("activeRoom") or hq_team.GM_ID).strip() or str(hq_team.GM_ID)
+
     now_ms = int(time.time() * 1000)
     ceo_msg = {
         "id": f"tg_ceo_{now_ms}",
@@ -19395,7 +19629,7 @@ def _reply_telegram_chat_as_gm(user_text):
     recent_turns = []
     with CHAT_HIST_LOCK:
         hist = load_chat_histories()
-        lst = hist.get(gm_key) if isinstance(hist.get(gm_key), list) else []
+        lst = hist.get(rk) if isinstance(hist.get(rk), list) else []
         for m in lst[-10:]:
             if isinstance(m, dict) and m.get("text") and not _is_chat_placeholder(m):
                 recent_turns.append({
@@ -19403,59 +19637,204 @@ def _reply_telegram_chat_as_gm(user_text):
                     "content": str(m.get("text"))[:1200],
                 })
         lst.append(ceo_msg)
-        hist[gm_key] = lst[-ROOM_CHAT_MAX:]
+        hist[rk] = lst[-ROOM_CHAT_MAX:]
         save_chat_histories(hist)
     bump_world_chat_version()
 
-    cfg = load_telegram_config()
-    tok = str(cfg.get("botToken") or "").strip()
-    cid = str(cfg.get("chatId") or "").strip()
     if _detect_ceo_dismiss_intent(txt):
         _apply_ceo_dismiss_to_work(agent_id=None, prompt_text=txt)
+        if rk == "TOWNHALL" or rk.startswith("DEPT_"):
+            _set_telegram_active_room(str(hq_team.GM_ID))
+
     if tok and cid:
         _telegram_api_call(tok, "sendChatAction", {"chat_id": cid, "action": "typing"}, timeout=6)
 
+    comp_prof = load_company_profile()
+    comp_name = comp_prof.get("companyName") or "Luxvite"
+    dept_map = comp_prof.get("departments") or {}
+
+    tg_style_rule = (
+        "\nATURAN GAYA TELEGRAM: Jawab dengan gaya obrolan yang natural, singkat, jelas, dan langsung ke inti. "
+        "Gunakan paragraf pendek atau poin bullet sederhana; hindari tabel Markdown lebar atau heading bertumpuk. "
+        "Jika ada laporan panjang, sampaikan ringkasan 3-5 poin terpenting saja dan sebutkan nama berkasnya."
+    )
+
+    reply_blocks = []
+    toast_msg = ""
+
     try:
-        mid, ep, key = _resolve_agent_model_creds(gm_id)
-        live_ctx, _ = build_dynamic_mcp_context_with_trace(txt, room="EXECUTIVE", agent_id=gm_id)
-        sys_prompt = (
-            f"Kamu adalah {gm['name']} ({gm['role']}) di kantor AI Virtual HQ Luxvite. "
-            f"CEO sedang mengobrol langsung denganmu lewat Telegram (tersinkron otomatis dengan ruang obrolan HQ). "
-            f"Jawab dengan singkat, jelas, konkret, dalam Bahasa Indonesia yang santai-profesional, langsung ke inti. "
-            f"Gunakan fakta LIVE yang tersedia; jika CEO meminta tindakan/pengecekan, jalankan tool yang tersedia."
-        )
-        reply_raw, _ = run_agent_llm_unified(
-            mid, ep, key, sys_prompt, recent_turns, txt,
-            live_mcp_ctx=live_ctx, agent_id=gm_id, room="EXECUTIVE", agent_name=gm["name"],
-        )
-        reply_clean = re.sub(r"\[\[TOOL_CALL:.*?\]\]", "", str(reply_raw or ""), flags=re.S).strip()
-        if not reply_clean:
-            reply_clean = "Siap Bos, pesan sudah diterima. Mohon cek sebentar lagi."
+        if rk == "TOWNHALL" or rk.startswith("DEPT_"):
+            is_th = (rk == "TOWNHALL")
+            target_room = "TOWNHALL" if is_th else rk[5:].upper()
+            if is_th:
+                now_ts = time.time()
+                update_world_state({
+                    "inTownHallMeeting": True,
+                    "townhallSetAt": now_ts,
+                    "townhallLastActiveAt": now_ts,
+                    "activeRoomFilter": "TOWNHALL",
+                }, bump_chat=False)
+                participants = [hq_team.GM] + [DEPT_SQUADS[d]["manager"] | {"room": d} for d in hq_team.DEPT_KEYS if d in DEPT_SQUADS]
+                # Normalisasi agar setiap peserta punya id, name, role
+                speaker_meta = {}
+                part_lines = []
+                for p in participants:
+                    pk = str(p["name"]).strip().lower()
+                    role_lbl = p.get("role") or "Manajer"
+                    speaker_meta[pk] = {"agentId": int(p["id"]), "sender": f"{p['name']} · {role_lbl}"}
+                    part_lines.append(f"- {p['name']} ({role_lbl})")
+                first_key = "raka"
+                allowed_tags = " atau ".join(f"[[SPEAKER: {p['name']}]]" for p in participants)
+                sys_prompt = (
+                    f"Kamu sedang memimpin RAPAT BESAR (Town Hall) {comp_name} via Telegram (tersinkron dengan Ruang Rapat HQ) bersama:\n"
+                    + "\n".join(part_lines) + "\n\n"
+                    + room_chat_reply_rules(allowed_tags, "Raka")
+                    + tg_style_rule
+                )
+                lead_id, lead_name, lead_role = 10, "Raka", "GM / COO"
+            else:
+                members = [m for m in hq_team.TEAM if str(m.get("room") or "").upper() == target_room]
+                if not members:
+                    members = [hq_team.GM]
+                speaker_meta = {}
+                part_lines = []
+                for m in members:
+                    pk = str(m["name"]).strip().lower()
+                    speaker_meta[pk] = {"agentId": int(m["id"]), "sender": f"{m['name']} · {m.get('role', 'Staf')}"}
+                    part_lines.append(f"- {m['name']} ({m.get('role', 'Staf')})")
+                lead_m = next((m for m in members if m.get("lead")), members[0])
+                first_key = str(lead_m["name"]).strip().lower()
+                allowed_tags = " atau ".join(f"[[SPEAKER: {m['name']}]]" for m in members)
+                dept_label = dept_map.get(target_room, target_room)
+                sys_prompt = (
+                    f"Ini adalah RAPAT INTERNAL DEPARTEMEN {target_room} ({dept_label}) di {comp_name} via Telegram.\n"
+                    f"ANGGOTA DI RUANGAN:\n" + "\n".join(part_lines) + "\n\n"
+                    + room_chat_reply_rules(allowed_tags, lead_m["name"])
+                    + tg_style_rule
+                )
+                lead_id, lead_name, lead_role = int(lead_m["id"]), lead_m["name"], lead_m.get("role", "Lead")
+
+            mid, ep, key = _resolve_agent_model_creds(lead_id)
+            live_ctx, executed_tools = build_dynamic_mcp_context_with_trace(txt, room=target_room, agent_id=lead_id)
+            reply_raw, used_engine = run_agent_with_tool_loop(
+                mid, ep, key, sys_prompt, recent_turns, txt,
+                live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=target_room,
+                agent_id=lead_id, agent_name=lead_name, ceo_direct=True,
+            )
+            reply_clean, _, _ = extract_and_execute_approved_from_reply(
+                reply_raw, txt, recent_turns, room=target_room,
+                agent_id=lead_id, agent_name=lead_name, agent_role=lead_role, used_engine=used_engine,
+            )
+            reply_clean = re.sub(r"\[\[TOOL_CALL:.*?\]\]", "", str(reply_clean or ""), flags=re.S).strip()
+
+            parts = re.split(r"\[\[SPEAKER:\s*([A-Za-z0-9_-]+)\s*\]\]", reply_clean)
+            default_meta = speaker_meta.get(first_key) or next(iter(speaker_meta.values()))
+            turns_to_save = []
+            if len(parts) >= 3:
+                for i in range(1, len(parts), 2):
+                    spk = parts[i].strip().lower()
+                    m_txt = parts[i + 1].strip().strip('"')
+                    if not m_txt:
+                        continue
+                    meta = speaker_meta.get(spk, default_meta)
+                    turns_to_save.append((meta["agentId"], meta["sender"], m_txt))
+            if not turns_to_save:
+                turns_to_save.append((default_meta["agentId"], default_meta["sender"], reply_clean or "Siap Bos, tim sudah mencatat arahan."))
+
+            with CHAT_HIST_LOCK:
+                hist2 = load_chat_histories()
+                lst2 = hist2.get(rk) if isinstance(hist2.get(rk), list) else []
+                for ag_id_t, sender_t, txt_t in turns_to_save:
+                    lst2.append({
+                        "id": f"tg_spk_{int(time.time() * 1000)}_{ag_id_t}",
+                        "ts": time.time(),
+                        "sender": sender_t,
+                        "agentId": ag_id_t,
+                        "isCEO": False,
+                        "text": txt_t[:3500],
+                    })
+                    reply_blocks.append(f"🗣️ **{sender_t}**\n{txt_t}")
+                hist2[rk] = lst2[-ROOM_CHAT_MAX:]
+                save_chat_histories(hist2)
+            toast_msg = f"📲 Rapat {'Town Hall' if is_th else target_room} membalas CEO via Telegram"
+        else:
+            aid = int(rk) if rk.lstrip("-").isdigit() else int(hq_team.GM_ID)
+            ag = hq_team.TEAM_BY_ID.get(aid) or hq_team.GM
+            ag_room = str(ag.get("room") or "EXECUTIVE").upper()
+            mid, ep, key = _resolve_agent_model_creds(aid)
+            live_ctx, executed_tools = build_dynamic_mcp_context_with_trace(txt, room=ag_room, agent_id=aid)
+            sys_prompt = (
+                f"Kamu adalah {ag['name']} ({ag.get('role', 'Staf')}) di kantor AI Virtual HQ {comp_name}. "
+                f"Tugas utamamu: {ag.get('job', '')}\n"
+                f"CEO sedang mengobrol 1-on-1 denganmu lewat Telegram (tersinkron otomatis dengan ruang obrolan HQ). "
+                f"Gunakan fakta LIVE yang tersedia; jika CEO meminta tindakan/pengecekan, jalankan tool yang tersedia."
+                + tg_style_rule
+            )
+            reply_raw, _ = run_agent_with_tool_loop(
+                mid, ep, key, sys_prompt, recent_turns, txt,
+                live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=ag_room,
+                agent_id=aid, agent_name=ag["name"], ceo_direct=True,
+            )
+            reply_clean = re.sub(r"\[\[TOOL_CALL:.*?\]\]", "", str(reply_raw or ""), flags=re.S).strip()
+            if not reply_clean:
+                reply_clean = f"Siap Bos, pesan sudah diterima {ag['name']}."
+            with CHAT_HIST_LOCK:
+                hist2 = load_chat_histories()
+                lst2 = hist2.get(rk) if isinstance(hist2.get(rk), list) else []
+                lst2.append({
+                    "id": f"tg_gm_{int(time.time() * 1000)}",
+                    "ts": time.time(),
+                    "sender": ag["name"],
+                    "agentId": aid,
+                    "isCEO": False,
+                    "text": reply_clean[:3500],
+                })
+                hist2[rk] = lst2[-ROOM_CHAT_MAX:]
+                save_chat_histories(hist2)
+            icon = "👔" if aid == int(hq_team.GM_ID) else "👤"
+            reply_blocks.append(f"{icon} **{ag['name']} ({ag.get('role', 'Staf')}):**\n{reply_clean}")
+            toast_msg = f"📲 {ag['name']} membalas CEO via Telegram"
     except Exception as e:
-        reply_clean = f"⚠️ Maaf Bos, otak AI Raka sedang terkendala sementara: {str(e)[:180]}"
+        reply_blocks.append(f"⚠️ Maaf Bos, tim sedang terkendala sementara: {str(e)[:180]}")
 
-    gm_msg = {
-        "id": f"tg_gm_{int(time.time() * 1000)}",
-        "ts": time.time(),
-        "sender": gm["name"],
-        "agentId": gm_id,
-        "isCEO": False,
-        "text": reply_clean[:3500],
-    }
-    with CHAT_HIST_LOCK:
-        hist2 = load_chat_histories()
-        lst2 = hist2.get(gm_key) if isinstance(hist2.get(gm_key), list) else []
-        lst2.append(gm_msg)
-        hist2[gm_key] = lst2[-ROOM_CHAT_MAX:]
-        save_chat_histories(hist2)
-    bump_world_chat_version(toast_msg=f"📲 Raka membalas CEO via Telegram")
+    bump_world_chat_version(toast_msg=toast_msg or "📲 Balasan Telegram terkirim")
 
-    # Kirim balasan ke Telegram (plain text aman dari error parse Markdown)
-    if tok and cid:
-        chunks = [reply_clean[i:i + 3800] for i in range(0, len(reply_clean), 3800)] or [reply_clean]
-        for idx, ch in enumerate(chunks[:3]):
-            prefix = f"👔 {gm['name']}:\n" if idx == 0 else ""
-            _telegram_api_call(tok, "sendMessage", {"chat_id": cid, "text": f"{prefix}{ch}"}, timeout=15)
+    if tok and cid and reply_blocks:
+        send_telegram_message("\n\n".join(reply_blocks), parse_mode="HTML", force=True)
+
+
+def _reply_telegram_chat_as_gm(user_text):
+    """Kompatibilitas mundur: arahkan chat bebas ke ruang aktif Telegram (default GM Raka)."""
+    _dispatch_telegram_chat(user_text, room_key=None)
+
+
+_TELEGRAM_COMMANDS_SYNCED_TOK = ""
+
+
+def _sync_telegram_bot_commands(bot_token):
+    """Daftarkan menu autocomplete '/' resmi ke Telegram agar muncul saat CEO mengetik '/'."""
+    global _TELEGRAM_COMMANDS_SYNCED_TOK
+    tok = str(bot_token or "").strip()
+    if not tok or _TELEGRAM_COMMANDS_SYNCED_TOK == tok:
+        return
+    commands = [
+        {"command": "rapat", "description": "Rapat Besar (Town Hall: GM + 6 Manajer)"},
+        {"command": "dept", "description": "Rapat Departemen: /dept <DEPT> <pesan>"},
+        {"command": "chat", "description": "Chat 1-on-1 staf: /chat <nama> <pesan>"},
+        {"command": "bubar", "description": "Akhiri rapat & kembalikan staf ke meja"},
+        {"command": "tim", "description": "Daftar karyawan & status kerja live"},
+        {"command": "tugas", "description": "Lihat daftar task aktif & butuh ACC"},
+        {"command": "acc", "description": "Lihat usulan pending untuk ACC CEO"},
+        {"command": "task", "description": "Beri tugas baru: /task <DEPT> <instruksi>"},
+        {"command": "status", "description": "Cek status kantor & staf live"},
+        {"command": "report", "description": "Kirim laporan harian eksekutif"},
+        {"command": "wake", "description": "Bangunkan / aktifkan kantor"},
+        {"command": "rest", "description": "Istirahatkan seluruh kantor"},
+        {"command": "help", "description": "Panduan lengkap perintah Telegram"},
+    ]
+    res = _telegram_api_call(tok, "setMyCommands", {"commands": commands}, timeout=10)
+    if res.get("ok"):
+        _TELEGRAM_COMMANDS_SYNCED_TOK = tok
 
 
 def _handle_telegram_incoming_update(upd, cfg):
@@ -19523,20 +19902,103 @@ def _handle_telegram_incoming_update(upd, cfg):
     if not txt:
         return
     if not txt.startswith("/"):
-        threading.Thread(target=_reply_telegram_chat_as_gm, args=(txt,), daemon=True).start()
+        threading.Thread(target=_dispatch_telegram_chat, args=(txt, str(hq_team.GM_ID)), daemon=True).start()
         return
 
     low = txt.lower()
-    if low.startswith("/start") or low.startswith("/help"):
+    cmd_parts = txt.split(" ", 1)
+    cmd_name = cmd_parts[0].lower().split("@")[0]
+    cmd_arg = cmd_parts[1].strip() if len(cmd_parts) > 1 else ""
+
+    if cmd_name in ("/start", "/help"):
+        _sync_telegram_bot_commands(tok)
         send_telegram_message(
             f"👋 *Halo CEO!* Bot terhubung ke Chat ID `{chat_id}`.\n\n"
-            f"Perintah cepat:\n"
+            f"💬 *Pesan biasa (tanpa /)* otomatis masuk ke *GM Raka*.\n\n"
+            f"*Perintah Rapat & Tim Spesifik (sinkron dengan HQ):*\n"
+            f"• `/rapat <pesan>` — Rapat Besar (GM + 6 Manajer)\n"
+            f"• `/dept <DEPT> <pesan>` — Rapat Departemen (`SOCIAL`, `THEMES`, `GROWTH`, `ADMIN`, `ENGINEERING`, `FINANCE`)\n"
+            f"• `/chat <nama> <pesan>` — Ngobrol 1-on-1 dengan staf (mis. `/chat cleo ...`, `/chat tika ...`)\n"
+            f"• `/bubar` — Akhiri rapat & kembalikan staf ke meja kerja\n\n"
+            f"*Pantau Tim & Persetujuan:*\n"
+            f"• `/tim` — daftar seluruh karyawan & status kerja live\n"
+            f"• `/tugas` — ringkasan task aktif di Taskboard\n"
+            f"• `/acc` — cek usulan yang menunggu ACC CEO\n"
+            f"• `/task <DEPT> <instruksi>` — buat task baru langsung\n\n"
+            f"*Kontrol Kantor:*\n"
             f"• `/status` — status kantor & staf live\n"
             f"• `/report` — laporan harian eksekutif\n"
-            f"• `/wake` — bangunkan kantor\n"
-            f"• `/rest` — istirahatkan kantor",
+            f"• `/wake` / `/rest` — aktifkan atau istirahatkan kantor",
             force=True,
         )
+    elif cmd_name == "/tim" and not cmd_arg:
+        world = load_world_state()
+        busy_set = {int(x) for x in (world.get("busyAgentIds") or []) if str(x).isdigit()}
+        work_states = world.get("agentWorkStates") or {}
+        lines = []
+        for m in hq_team.TEAM:
+            aid = int(m["id"])
+            st_raw = str(work_states.get(str(aid)) or "WORKING").upper()
+            badge = "⚡ Sibuk" if aid in busy_set else ("🌙 Istirahat" if world.get("officeOff") or st_raw == "RESTING" else "🟢 Aktif")
+            lines.append(f"• *{m['name']}* ({m.get('room', 'HQ')} · {m.get('role', 'Staf')}) — {badge}")
+        send_telegram_message("👥 *Daftar Karyawan Live*\n\n" + "\n".join(lines), force=True)
+    elif cmd_name in ("/tugas", "/tasks"):
+        tb = load_taskboard()
+        active = [t for t in tb if str(t.get("status") or "").upper() in ("TODO", "IN_PROGRESS", "BUTUH_CEO", "REVISI")]
+        done_cnt = sum(1 for t in tb if str(t.get("status") or "").upper() == "DONE")
+        if not active:
+            send_telegram_message(f"📋 *Taskboard*: Tidak ada antrean aktif saat ini ({done_cnt} task selesai).", force=True)
+        else:
+            lines = [f"• `[{t.get('dept','ALL')}]` *{t.get('status')}* · {t.get('agentName','Tim')}: {str(t.get('title') or '')[:65]}" for t in active[:10]]
+            send_telegram_message(f"📋 *Task Aktif ({len(active)})* · Selesai: *{done_cnt}*\n\n" + "\n".join(lines), force=True)
+    elif cmd_name == "/acc":
+        ap = load_autopilot_config()
+        pending = ap.get("pendingApprovals") or []
+        if not pending:
+            send_telegram_message("✅ Tidak ada usulan yang menunggu ACC CEO saat ini.", force=True)
+        else:
+            send_telegram_message(f"📋 Ada *{len(pending)} usulan* menunggu ACC CEO:", force=True)
+            for item in pending[:5]:
+                if isinstance(item, dict):
+                    notify_telegram_approval_proposal(item)
+    elif cmd_name in ("/rapat", "/townhall"):
+        if cmd_arg:
+            threading.Thread(target=_dispatch_telegram_chat, args=(cmd_arg, "TOWNHALL"), daemon=True).start()
+        else:
+            now_ts = time.time()
+            update_world_state({"inTownHallMeeting": True, "townhallSetAt": now_ts, "townhallLastActiveAt": now_ts, "activeRoomFilter": "TOWNHALL"}, bump_chat=False)
+            send_telegram_message("🏛️ *Rapat Besar (Town Hall) dibuka!*\nKirim `/rapat <topik/arahan>` untuk bicara ke seluruh manajer, atau `/bubar` jika selesai.", force=True)
+    elif cmd_name in ("/dept", "/tim"):
+        d_parts = cmd_arg.split(" ", 1) if cmd_arg else []
+        dept_req = d_parts[0].strip().upper() if d_parts else ""
+        msg_req = d_parts[1].strip() if len(d_parts) > 1 else ""
+        if dept_req not in DEPT_SQUADS or not msg_req:
+            send_telegram_message(
+                f"Format: `/dept <DEPT> <pesan>`\n"
+                f"Departemen: `{', '.join(DEPT_SQUADS.keys())}`\n"
+                f"Contoh: `/dept SOCIAL Evaluasi konten minggu ini`",
+                force=True,
+            )
+            return
+        threading.Thread(target=_dispatch_telegram_chat, args=(msg_req, f"DEPT_{dept_req}"), daemon=True).start()
+    elif cmd_name in ("/chat", "/staf"):
+        c_parts = cmd_arg.split(" ", 1) if cmd_arg else []
+        name_req = c_parts[0].strip() if c_parts else ""
+        msg_req = c_parts[1].strip() if len(c_parts) > 1 else ""
+        ag = _resolve_telegram_agent(name_req)
+        if not ag or not msg_req:
+            names_list = ", ".join(m["name"] for m in hq_team.TEAM)
+            send_telegram_message(
+                f"Format: `/chat <nama_staf> <pesan>`\n"
+                f"Daftar tim: `{names_list}`\n"
+                f"Contoh: `/chat cleo Cek jadwal carousel besok`",
+                force=True,
+            )
+            return
+        threading.Thread(target=_dispatch_telegram_chat, args=(msg_req, str(int(ag["id"]))), daemon=True).start()
+    elif cmd_name in ("/bubar", "/selesai", "/dismiss"):
+        _apply_ceo_dismiss_to_work(agent_id=None, prompt_text="rapat selesai")
+        send_telegram_message("✅ *Rapat selesai!* Seluruh karyawan kembali bekerja di meja masing-masing.", force=True)
     elif low.startswith("/report") or low.startswith("/laporan"):
         send_telegram_daily_report(manual=True)
     elif low.startswith("/status"):
@@ -19594,6 +20056,8 @@ def _handle_telegram_incoming_update(upd, cfg):
         bump_world_chat_version(toast_msg=f"📲 [Telegram CEO → {dept_req}] Task baru: {instr_req[:55]}")
         threading.Thread(target=resume_in_progress_tasks, daemon=True).start()
         send_telegram_message(f"🚀 Task diterima untuk *{dept_req}* ({mgr['name']}):\n_{instr_req[:200]}_\n\nTim langsung mengeksekusi!", force=True)
+    else:
+        send_telegram_message(f"Perintah `{cmd_name}` tidak dikenal. Ketik `/help` untuk melihat daftar lengkap perintah.", force=True)
 
 
 def _run_telegram_bot_polling_loop():
@@ -19603,6 +20067,7 @@ def _run_telegram_bot_polling_loop():
             try:
                 cfg = load_telegram_config()
                 if cfg.get("enabled") and cfg.get("pollingEnabled", True) and cfg.get("botToken"):
+                    _sync_telegram_bot_commands(cfg["botToken"])
                     offset = int(cfg.get("lastUpdateId") or 0) + 1
                     res = _telegram_api_call(cfg["botToken"], "getUpdates", {"offset": offset, "timeout": 12, "limit": 10}, timeout=20)
                     if res.get("ok") and isinstance(res.get("result"), list) and res["result"]:

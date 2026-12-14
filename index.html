@@ -8231,35 +8231,136 @@
       });
     })();
 
-    function renderRichMarkdown(raw) {
-      let s = escapeHtmlSafe(raw || "");
-      // Fenced code blocks
-      s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) =>
-        `<pre class="my-1.5 p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[10.5px] text-emerald-300 overflow-x-auto">${code.trim()}</pre>`
-      );
-      // Memori Obsidian bekerja di latar belakang: nama catatan teknis di chat diganti kata biasa, [[target|alias]] jadi teks alias.
-      s = s.replace(/\[\[([^\]|#]+)(?:\|([^\]]+))?\]\]/g, (_, target, alias) => {
-        if (alias) return alias.trim();
-        const t = target.trim().replace(/\.md$/i, "");
-        if (/^00-INDEX$/i.test(t)) return "memori kantor";
-        if (/^TOWNHALL-DECISIONS$/i.test(t)) return "keputusan rapat besar";
-        const dept = t.match(/^DEPT-([A-Z0-9_-]+)$/i);
-        if (dept) return `catatan tim ${dept[1].charAt(0).toUpperCase()}${dept[1].slice(1).toLowerCase()}`;
-        if (/^deliverables\//i.test(t)) return "dokumen hasil";
-        return t;
+    function _formatChatInlineMarkdown(txt) {
+      const codeSpans = [];
+      let t = String(txt || "").replace(/`([^`\n]+)`/g, (_, code) => {
+        const idx = codeSpans.length;
+        codeSpans.push(`<code class="px-1.5 py-0.5 rounded bg-black/40 border border-white/10 font-mono text-[10.5px] text-amber-300">${code}</code>`);
+        return `\x00IC${idx}\x00`;
       });
-      // Inline code
-      s = s.replace(/`([^`\n]+)`/g, '<code class="px-1.5 py-0.5 rounded bg-black/40 border border-white/10 font-mono text-[10.5px] text-amber-300">$1</code>');
+      // Memori Obsidian bekerja di latar belakang: nama catatan teknis di chat diganti kata biasa, [[target|alias]] jadi teks alias.
+      t = t.replace(/\[\[([^\]|#]+)(?:\|([^\]]+))?\]\]/g, (_, target, alias) => {
+        if (alias) return alias.trim();
+        const clean = target.trim().replace(/\.md$/i, "");
+        if (/^00-INDEX$/i.test(clean)) return "memori kantor";
+        if (/^TOWNHALL-DECISIONS$/i.test(clean)) return "keputusan rapat besar";
+        const dept = clean.match(/^DEPT-([A-Z0-9_-]+)$/i);
+        if (dept) return `catatan tim ${dept[1].charAt(0).toUpperCase()}${dept[1].slice(1).toLowerCase()}`;
+        if (/^deliverables\//i.test(clean)) return "dokumen hasil";
+        return clean;
+      });
+      // Markdown links [label](https://...)
+      t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, label, url) =>
+        `<a href="${url}" target="_blank" rel="noopener noreferrer" class="underline text-sky-300 hover:text-sky-200 break-all">${label}</a>`
+      );
       // Bold & italic
-      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
-      s = s.replace(/\*([^*\n]+)\*/g, '<em class="italic text-amber-200/90">$1</em>');
-      // Headings
-      s = s.replace(/^###\s+(.+)$/gm, '<div class="font-bold text-amber-300 text-xs mt-2 mb-0.5">$1</div>');
-      s = s.replace(/^##\s+(.+)$/gm, '<div class="font-bold text-amber-300 text-xs mt-2 mb-0.5 border-b border-white/10 pb-0.5">$1</div>');
-      s = s.replace(/^#\s+(.+)$/gm, '<div class="font-extrabold text-amber-300 text-xs mt-2 mb-1">$1</div>');
-      // Bullet lists
-      s = s.replace(/^(?:[-•])\s+(.+)$/gm, '<div class="flex items-start gap-1.5 pl-1 my-0.5"><span class="text-amber-400 shrink-0">•</span><span>$1</span></div>');
-      return s;
+      t = t.replace(/\*\*([^\n*]+?)\*\*/g, '<strong class="font-bold text-white">$1</strong>');
+      t = t.replace(/__([^\n_]+?)__/g, '<strong class="font-bold text-white">$1</strong>');
+      t = t.replace(/(^|[^\w*])\*([^\n*]+?)\*(?=[^\w*]|$)/g, '$1<em class="italic text-amber-200/90">$2</em>');
+      t = t.replace(/\x00IC(\d+)\x00/g, (_, idx) => codeSpans[Number(idx)] || "");
+      return t;
+    }
+
+    function renderRichMarkdown(raw) {
+      let s = escapeHtmlSafe(String(raw || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n"));
+      const codeBlocks = [];
+      s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        codeBlocks.push(`<pre class="my-1.5 p-2.5 rounded-lg bg-black/50 border border-white/10 font-mono text-[10.5px] text-emerald-300 overflow-x-auto whitespace-pre">${code.trim()}</pre>`);
+        return `\n\x00CB${idx}\x00\n`;
+      });
+
+      const lines = s.split("\n");
+      const out = [];
+      let paraLines = [];
+      const flushPara = () => {
+        if (!paraLines.length) return;
+        out.push(`<p class="leading-relaxed">${paraLines.map(_formatChatInlineMarkdown).join("<br/>")}</p>`);
+        paraLines = [];
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        if (!trimmed) {
+          flushPara();
+          continue;
+        }
+        const cbMatch = trimmed.match(/^\x00CB(\d+)\x00$/);
+        if (cbMatch) {
+          flushPara();
+          out.push(codeBlocks[Number(cbMatch[1])] || "");
+          continue;
+        }
+        if (/^[-*_]{3,}$/.test(trimmed)) {
+          flushPara();
+          out.push('<hr class="border-white/10 my-1.5" />');
+          continue;
+        }
+        // Headings (# .. ####)
+        const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (hMatch) {
+          flushPara();
+          const lvl = hMatch[1].length;
+          const hCls = lvl === 1
+            ? "font-extrabold text-amber-300 text-[13px] mt-2 mb-0.5 border-b border-white/10 pb-0.5"
+            : (lvl === 2
+              ? "font-bold text-amber-300 text-xs mt-2 mb-0.5 border-b border-white/10 pb-0.5"
+              : "font-bold text-amber-200 text-xs mt-1.5 mb-0.5");
+          out.push(`<div class="${hCls}">${_formatChatInlineMarkdown(hMatch[2])}</div>`);
+          continue;
+        }
+        // Markdown Table (| a | b | + |---|---|)
+        if (trimmed.startsWith("|") && trimmed.includes("|") && i + 1 < lines.length && /^\s*\|[\s:\-|]+\|\s*$/.test(lines[i + 1])) {
+          flushPara();
+          const parseRow = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+          const headers = parseRow(trimmed);
+          i += 2;
+          const bodyRows = [];
+          while (i < lines.length && lines[i].trim().startsWith("|") && lines[i].trim().includes("|")) {
+            bodyRows.push(parseRow(lines[i]));
+            i++;
+          }
+          i -= 1;
+          const thead = `<thead><tr class="bg-white/5 border-b border-white/10">${headers.map(h => `<th class="px-2.5 py-1.5 font-bold text-amber-200 whitespace-nowrap">${_formatChatInlineMarkdown(h)}</th>`).join("")}</tr></thead>`;
+          const tbody = `<tbody>${bodyRows.map(r => `<tr class="border-b border-white/5 last:border-0">${headers.map((_, ci) => `<td class="px-2.5 py-1.5 text-slate-200 align-top">${_formatChatInlineMarkdown(r[ci] || "")}</td>`).join("")}</tr>`).join("")}</tbody>`;
+          out.push(`<div class="overflow-x-auto my-1.5 rounded-lg border border-white/10 bg-black/25"><table class="w-full text-left border-collapse text-[11px]">${thead}${tbody}</table></div>`);
+          continue;
+        }
+        // Blockquote (> ...)
+        const bqMatch = line.match(/^\s*&gt;\s?(.*)$/);
+        if (bqMatch) {
+          flushPara();
+          const bqLines = [bqMatch[1]];
+          while (i + 1 < lines.length && /^\s*&gt;\s?(.*)$/.test(lines[i + 1])) {
+            i++;
+            bqLines.push(lines[i].match(/^\s*&gt;\s?(.*)$/)[1]);
+          }
+          out.push(`<blockquote class="border-l-2 border-amber-400/60 pl-2.5 py-1 my-1 text-slate-300 italic bg-white/[0.03] rounded-r space-y-0.5">${bqLines.map(x => `<div>${_formatChatInlineMarkdown(x)}</div>`).join("")}</blockquote>`);
+          continue;
+        }
+        // Bullet list (-, *, •) termasuk sub-bullet berindentasi
+        const ulMatch = line.match(/^(\s*)[-*•]\s+(.+)$/);
+        if (ulMatch) {
+          flushPara();
+          const indentCls = ulMatch[1].length >= 2 ? "pl-5" : "pl-1";
+          out.push(`<div class="flex items-start gap-1.5 ${indentCls} leading-relaxed"><span class="text-amber-400 shrink-0 mt-0.5">•</span><span class="min-w-0">${_formatChatInlineMarkdown(ulMatch[2])}</span></div>`);
+          continue;
+        }
+        // Numbered list (1. ..., 2) ...)
+        const olMatch = line.match(/^(\s*)(\d+)[.)]\s+(.+)$/);
+        if (olMatch) {
+          flushPara();
+          const indentCls = olMatch[1].length >= 2 ? "pl-5" : "pl-1";
+          out.push(`<div class="flex items-start gap-1.5 ${indentCls} leading-relaxed"><span class="text-amber-300 font-semibold tabular-nums shrink-0">${olMatch[2]}.</span><span class="min-w-0">${_formatChatInlineMarkdown(olMatch[3])}</span></div>`);
+          continue;
+        }
+
+        paraLines.push(line);
+      }
+      flushPara();
+      return out.join("");
     }
 
     function scrollChatToBottom() {
@@ -8392,7 +8493,7 @@
                 <span class="text-[9.5px] font-mono text-emerald-400 shrink-0">● Live AI</span>
               </div>
               ${toolsHtml}
-              <div class="whitespace-pre-line select-text space-y-1">${renderRichMarkdown(m.text)}</div>
+              <div class="select-text space-y-2 leading-relaxed break-words">${renderRichMarkdown(m.text)}</div>
               ${autoExecHtml}
             </div>
           </div>

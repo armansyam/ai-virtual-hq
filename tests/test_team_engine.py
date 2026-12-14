@@ -1151,10 +1151,10 @@ class TeamIntentNudge(unittest.TestCase):
 
 
 class TownhallFlagGoesStale(unittest.TestCase):
-    def test_flag_blocks_only_for_two_hours(self):
+    def test_flag_blocks_until_stale_timeout(self):
         self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": False}))
         self.assertTrue(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 60}))
-        self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - 3 * 3600}))
+        self.assertFalse(server.townhall_meeting_active({"inTownHallMeeting": True, "townhallSetAt": time.time() - (server.TOWNHALL_STALE_SEC + 60)}))
 
     def test_idle_townhall_auto_dismisses_back_to_desks(self):
         called = {}
@@ -1163,8 +1163,9 @@ class TownhallFlagGoesStale(unittest.TestCase):
             w_fresh = {"inTownHallMeeting": True, "townhallSetAt": time.time() - 120, "townhallLastActiveAt": time.time() - 120}
             server.maybe_dismiss_idle_townhall(w_fresh)
             self.assertEqual(called, {})
-            # Sudah diam 20 menit tanpa respon -> otomatis dibubarkan!
-            w_idle = {"inTownHallMeeting": True, "townhallSetAt": time.time() - 1200, "townhallLastActiveAt": time.time() - 1200}
+            # Sudah diam melewati batas idle -> otomatis dibubarkan!
+            idle_age = server.TOWNHALL_IDLE_DISMISS_SEC + 120
+            w_idle = {"inTownHallMeeting": True, "townhallSetAt": time.time() - idle_age, "townhallLastActiveAt": time.time() - idle_age}
             server.maybe_dismiss_idle_townhall(w_idle)
             self.assertIs(called.get("inTownHallMeeting"), False)
 
@@ -1437,7 +1438,9 @@ class ReviewFollowUps(unittest.TestCase):
 
     def test_wrong_field_error_keeps_the_token(self):
         fn = self.html()[self.html().index("async function saveMetaConnection"):][:1600]
-        self.assertIn("if (j.ok) document.getElementById(threads", fn)
+        self.assertIn("if (j.ok)", fn)
+        ok_block = fn[fn.index("if (j.ok)"):][:320]
+        self.assertIn('document.getElementById(threads ? "social-threads-token" : "social-user-token").value = ""', ok_block)
 
 
 class TaskboardStaysReadable(unittest.TestCase):
@@ -1941,6 +1944,231 @@ class Pm2AtelierAndSelfHeal(unittest.TestCase):
             ui_src = f.read()
         for hook in ("postChatAsyncWithPolling", "rebuildMessDormitoryForCount", "clearAllAgentDesks", "computeMessBedCoords"):
             self.assertIn(hook, ui_src)
+        self.assertNotIn("ROOM_VIEWS", ui_src)
+
+        jsc = "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc"
+        three_path = os.path.join(os.path.dirname(html_path), "three.min.js")
+        if os.path.exists(jsc) and os.path.exists(three_path):
+            import re as _re
+            import subprocess as _sp
+            with open(three_path, encoding="utf-8") as f_three:
+                three_js = f_three.read()
+            scripts = _re.findall(r"<script\b[^>]*>(.*?)</script>", ui_src, _re.S | _re.I)
+            main_script = max(scripts, key=len)
+            harness = """
+function makeMockEl(tag) {
+  return new Proxy({
+    tagName: tag || "DIV", style: {}, dataset: {},
+    classList: { add(){}, remove(){}, toggle(){}, contains(){ return false; } },
+    children: [], innerHTML: "", textContent: "", value: "", checked: false,
+    width: 800, height: 600, clientWidth: 1280, clientHeight: 720, offsetWidth: 1280, offsetHeight: 720,
+    appendChild(c){ return c; }, removeChild(c){ return c; }, remove(){},
+    setAttribute(){}, getAttribute(){ return null; }, addEventListener(){}, removeEventListener(){},
+    querySelector(){ return makeMockEl("DIV"); }, querySelectorAll(){ return []; },
+    getBoundingClientRect(){ return { left:0, top:0, right:100, bottom:100, width:100, height:100 }; },
+    getContext(type){
+      if (type && type.includes("webgl")) return null;
+      return new Proxy({
+        measureText(){ return { width: 50 }; },
+        createLinearGradient(){ return { addColorStop(){} }; },
+        createRadialGradient(){ return { addColorStop(){} }; },
+      }, { get(t, p){ return p in t ? t[p] : function(){}; } });
+    }
+  }, { get(t, p){ return p in t ? t[p] : function(){}; }, set(t, p, v){ t[p] = v; return true; } });
+}
+globalThis.window = globalThis; globalThis.self = globalThis;
+globalThis.addEventListener = function(){}; globalThis.removeEventListener = function(){};
+globalThis.innerWidth = 1280; globalThis.innerHeight = 720; globalThis.devicePixelRatio = 1;
+globalThis.location = { protocol: "http:", host: "localhost:8484", hostname: "localhost", port: "8484", pathname: "/", search: "", hash: "", href: "http://localhost:8484/" };
+globalThis.history = { replaceState(){}, pushState(){} };
+globalThis.navigator = { clipboard: { writeText(){ return Promise.resolve(); } }, userAgent: "Mozilla/5.0" };
+globalThis.localStorage = { _d:{}, getItem(k){ return this._d[k] || null; }, setItem(k,v){ this._d[k]=String(v); }, removeItem(k){ delete this._d[k]; } };
+globalThis.sessionStorage = globalThis.localStorage;
+globalThis.URLSearchParams = class { constructor(){} get(){ return null; } has(){ return false; } toString(){ return ""; } };
+globalThis.requestAnimationFrame = function(){ return 1; }; globalThis.cancelAnimationFrame = function(){};
+globalThis.setTimeout = function(){ return 1; }; globalThis.clearTimeout = function(){};
+globalThis.setInterval = function(){ return 1; }; globalThis.clearInterval = function(){};
+globalThis.fetch = function(){ return Promise.resolve({ ok: true, status: 200, json(){ return Promise.resolve({ ok: true }); }, text(){ return Promise.resolve(""); } }); };
+globalThis.EventSource = class { constructor(){} addEventListener(){} close(){} };
+globalThis.WebSocket = class { constructor(){} addEventListener(){} close(){} send(){} };
+globalThis.ResizeObserver = class { observe(){} disconnect(){} };
+globalThis.MutationObserver = class { observe(){} disconnect(){} };
+globalThis.AudioContext = class {}; globalThis.webkitAudioContext = class {};
+globalThis.Image = class {}; globalThis.Blob = class {};
+globalThis.URL = { createObjectURL(){ return "blob:1"; }, revokeObjectURL(){} };
+globalThis.confirm = () => true; globalThis.alert = () => {}; globalThis.prompt = () => "";
+globalThis.performance = { now: () => 100 };
+globalThis.document = {
+  body: makeMockEl("BODY"), documentElement: makeMockEl("HTML"), head: makeMockEl("HEAD"),
+  getElementById(){ return makeMockEl("DIV"); }, createElement(tag){ return makeMockEl(tag); },
+  createElementNS(ns, tag){ return makeMockEl(tag); }, querySelector(){ return makeMockEl("DIV"); },
+  querySelectorAll(){ return []; }, addEventListener(){}, removeEventListener(){}
+};
+"""
+            override_webgl = """
+THREE.WebGLRenderer = function() {
+  return { domElement: makeMockEl("CANVAS"), shadowMap: { enabled: false, type: 0 }, setSize(){}, setPixelRatio(){}, setClearColor(){}, render(){}, dispose(){} };
+};
+"""
+            with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+                tf.write(harness + "\n" + three_js + "\n" + override_webgl + "\n" + main_script + '\nprint("JSC_BOOT_OK:" + MESS_BEDS.length);\n')
+                js_path = tf.name
+            try:
+                res = _sp.run([jsc, js_path], capture_output=True, text=True, timeout=15)
+                self.assertEqual(res.returncode, 0, f"index.html JS runtime boot failed: {res.stdout} {res.stderr}")
+                self.assertIn("JSC_BOOT_OK:12", res.stdout)
+            finally:
+                try:
+                    os.unlink(js_path)
+                except OSError:
+                    pass
+
+
+class TelegramAndChatFormattingTests(unittest.TestCase):
+    def test_markdown_to_telegram_html_converts_reports_safely(self):
+        md = (
+            "### Ringkasan Mingguan\n"
+            "Status **SEHAT** untuk `POST_PACKAGE` dan _promo_akhir_.\n\n"
+            "| Dept | Selesai |\n"
+            "|---|---|\n"
+            "| SOCIAL | 7 |\n"
+            "| GROWTH | 3 |\n\n"
+            "- Item pertama\n"
+            "* Item kedua\n"
+            "> Catatan penting <tag>\n"
+            "[Buka HQ](https://luxvite.id/hq)"
+        )
+        out = server._markdown_to_telegram_html(md)
+        self.assertIn("<b>Ringkasan Mingguan</b>", out)
+        self.assertIn("<b>SEHAT</b>", out)
+        self.assertIn("<code>POST_PACKAGE</code>", out)
+        self.assertIn("<i>promo_akhir</i>", out)
+        self.assertIn("• Dept: SOCIAL · Selesai: 7", out)
+        self.assertIn("• Item pertama", out)
+        self.assertIn("• Item kedua", out)
+        self.assertIn("<i>│ Catatan penting &lt;tag&gt;</i>", out)
+        self.assertIn('<a href="https://luxvite.id/hq">Buka HQ</a>', out)
+        # Snake case tidak terpotong jadi italic
+        self.assertNotIn("<i>PACKAGE</i>", out)
+
+    def test_split_telegram_chunks_respects_paragraphs(self):
+        p1 = "Paragraf satu. " * 20
+        p2 = "Paragraf dua. " * 20
+        chunks = server._split_telegram_chunks(f"{p1}\n\n{p2}", limit=350)
+        self.assertEqual(len(chunks), 2)
+        self.assertTrue(chunks[0].startswith("Paragraf satu."))
+        self.assertTrue(chunks[1].startswith("Paragraf dua."))
+
+    def test_web_chat_renderer_supports_tables_and_no_whitespace_pre_line(self):
+        with open(os.path.join(os.path.dirname(server.__file__), "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("function _formatChatInlineMarkdown(", html)
+        self.assertNotIn('<div class="whitespace-pre-line select-text space-y-1">${renderRichMarkdown(m.text)}</div>', html)
+        self.assertIn('<div class="select-text space-y-2 leading-relaxed break-words">${renderRichMarkdown(m.text)}</div>', html)
+
+    def test_telegram_room_resolution_and_slash_commands(self):
+        cleo = server._resolve_telegram_agent("cleo")
+        self.assertIsNotNone(cleo)
+        self.assertEqual(cleo["name"], "Cleo")
+        self.assertIn("Town Hall", server._describe_telegram_room("TOWNHALL"))
+        self.assertIn("SOCIAL", server._describe_telegram_room("DEPT_SOCIAL"))
+        self.assertIn("Cleo", server._describe_telegram_room(str(cleo["id"])))
+
+        dispatched = []
+        sent = []
+        dismissed = []
+        cfg = {"botToken": "tok", "chatId": "12345"}
+
+        class _SyncThread:
+            def __init__(self, target=None, args=(), kwargs=None, daemon=None):
+                self._t, self._a, self._k = target, args, (kwargs or {})
+            def start(self):
+                self._t(*self._a, **self._k)
+
+        with _Patch(
+            send_telegram_message=lambda text, **k: sent.append(text) or {"ok": True},
+            _dispatch_telegram_chat=lambda txt, room_key=None: dispatched.append((txt, room_key)),
+            _apply_ceo_dismiss_to_work=lambda **k: dismissed.append(k),
+        ):
+            orig_thread = server.threading.Thread
+            server.threading.Thread = _SyncThread
+            try:
+                for text in (
+                    "Halo Raka, bagaimana omzet hari ini?",
+                    "/rapat Evaluasi target minggu ini",
+                    "/dept SOCIAL Cek jadwal Reels",
+                    "/chat cleo Siapkan 3 slide promo",
+                    "/bubar",
+                    "/tim",
+                    "/tugas",
+                    "/acc",
+                    "/tidak_ada",
+                ):
+                    upd = {"message": {"chat": {"id": 12345}, "text": text}}
+                    server._handle_telegram_incoming_update(upd, cfg)
+            finally:
+                server.threading.Thread = orig_thread
+
+        self.assertEqual(dispatched, [
+            ("Halo Raka, bagaimana omzet hari ini?", str(server.hq_team.GM_ID)),
+            ("Evaluasi target minggu ini", "TOWNHALL"),
+            ("Cek jadwal Reels", "DEPT_SOCIAL"),
+            ("Siapkan 3 slide promo", str(cleo["id"])),
+        ])
+        self.assertEqual(len(dismissed), 1)
+        self.assertTrue(any("Daftar Karyawan Live" in s for s in sent))
+        self.assertTrue(any("Task" in s for s in sent))
+        self.assertTrue(any("tidak dikenal" in s for s in sent))
+
+    def test_model_down_alert_distinguishes_configured_fallback_vs_autopick(self):
+        alerts = []
+        with _Patch(
+            load_model_health_cache=lambda: {},
+            save_model_health_cache=lambda c: None,
+            load_saved_config=lambda: {"default_fallback_model": "luxvite-team"},
+            load_token_saver_config=lambda: {"autoFallbackEnabled": True, "globalFallbackModel": ""},
+            notify_telegram_alert=lambda key, text, cooldown_sec=1800: alerts.append(text),
+        ):
+            server.record_model_health_event("Gemini 4 Hydrogen (XHigh)", False, error="429 quota")
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("Model Cadangan (`luxvite-team`)", alerts[0])
+        self.assertIn("Auto-Pick model sehat", alerts[0])
+
+    def test_three_stage_fallback_main_then_configured_then_autopick(self):
+        tried = []
+        saved_cfg = {
+            "default_fallback_model": "luxvite-team",
+            "models": [
+                {"id": "luxvite-team", "endpoint": "http://localhost:20128/v1", "apiKey": ""},
+                {"id": "backup-flash", "endpoint": "http://localhost:20128/v1", "apiKey": "k"},
+            ],
+        }
+        ts_cfg = {"autoFallbackEnabled": True, "globalFallbackModel": ""}
+
+        def _fake_provider(cand, ep, key, *a, **k):
+            tried.append((cand, ep))
+            if cand == "backup-flash":
+                return "ok dari auto-pick", "API (backup-flash)"
+            raise RuntimeError(f"{cand} down")
+
+        with _Patch(
+            LLM_RETRY_PAUSE_SEC=0,
+            load_saved_config=lambda: saved_cfg,
+            load_token_saver_config=lambda: ts_cfg,
+            load_model_health_cache=lambda: {},
+            save_model_health_cache=lambda c: None,
+            notify_telegram_alert=lambda *a, **k: None,
+            _run_single_llm_provider=_fake_provider,
+            AGY_AUTH_SESSION={"verified": False},
+        ):
+            reply, engine = server.run_agent_llm_unified("Gemini 4 Hydrogen (XHigh)", "", "", "sys", [], "halo", agent_id=17)
+        self.assertEqual(reply, "ok dari auto-pick")
+        self.assertIn("Auto-Pick", engine)
+        self.assertEqual([c for c, _ in tried], [
+            "Gemini 4 Hydrogen (XHigh)", "luxvite-team",
+            "Gemini 4 Hydrogen (XHigh)", "luxvite-team",
+            "backup-flash",
+        ])
 
 
 if __name__ == "__main__":
