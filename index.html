@@ -1941,7 +1941,7 @@
             <button onclick="testSocial()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10.5px] font-semibold">⚡ Uji semua</button>
           </div>
           <div class="rounded-lg bg-[#1a1a26] border border-white/10 p-3 space-y-2">
-            <div class="text-[11px] font-semibold text-white">Meta · Instagram, Facebook Page, Threads (satu app developer)</div>
+            <div class="text-[11px] font-semibold text-white">Koneksi Platform · Meta (IG, FB, Threads) &amp; TikTok</div>
             <div id="social-platform-rows" class="space-y-1 text-[11px]"></div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
               <!-- Bagian 1: Instagram + Facebook Page (token pengguna Facebook) -->
@@ -1982,6 +1982,35 @@
                   <span id="social-threads-msg" class="text-[10.5px] text-slate-400"></span>
                 </div>
               </div>
+              <!-- Bagian 3: TikTok (OAuth v2 + Content Posting API FILE_UPLOAD) -->
+              <div class="lg:col-span-2 rounded-lg border border-cyan-500/25 bg-[#161620] p-2.5 space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="text-[11px] font-semibold text-cyan-200">3 · TikTok (Reels &amp; Video MP4 Arka · Auto-Refresh Token)</div>
+                  <span class="text-[10px] text-slate-400">Redirect URI: <code class="text-cyan-300 select-all">https://luxvite.ammang.my.id/oauth/tiktok/callback</code></span>
+                </div>
+                <p class="text-[10px] text-slate-400">Unggah video MP4 langsung dari server HQ (<code class="text-slate-300">FILE_UPLOAD</code>) tanpa perlu verifikasi domain media tambahan. Saat App masih mode Sandbox, mode <b>Otomatis</b> mengirim video ke Kotak Masuk aplikasi TikTok HP agar bisa diposting Publik 1 klik (dan otomatis beralih ke Direct Post Publik penuh setelah App lulus review TikTok).</p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                  <label class="block text-[10px] text-slate-400">Client Key <span class="text-slate-500">· developers.tiktok.com</span>
+                    <input id="social-tiktok-key" autocomplete="off" placeholder="sbaw..." class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                  </label>
+                  <label class="block text-[10px] text-slate-400">Client Secret <span class="text-slate-500">· Credentials → Client secret</span>
+                    <input id="social-tiktok-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                  </label>
+                  <label class="block text-[10px] text-slate-400">Mode Publikasi TikTok
+                    <select id="social-tiktok-mode" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                      <option value="auto">Otomatis (Publik bila Live · Inbox HP saat Sandbox)</option>
+                      <option value="direct">Direct Post (Langsung ke Profil · Private saat Sandbox)</option>
+                      <option value="inbox">Inbox Draft (Selalu kirim ke Kotak Masuk TikTok HP)</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <button onclick="connectTikTokOAuth()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-pink-500 hover:opacity-95 text-white text-[11px] font-bold">🎵 Sambungkan dengan TikTok</button>
+                  <button onclick="saveTikTokConnection()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-semibold">Simpan Kredensial</button>
+                  <button onclick="disconnectTikTok()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-[10.5px]">Putus</button>
+                  <span id="social-tiktok-msg" class="text-[10.5px] text-slate-400"></span>
+                </div>
+              </div>
             </div>
             <details class="text-[10.5px] text-slate-400">
               <summary class="cursor-pointer text-slate-300">Cara mendapatkan isiannya</summary>
@@ -2016,7 +2045,7 @@
             <div id="social-watchlist" class="mt-1 text-slate-300"></div>
           </div>
           <div class="pt-2 border-t border-white/10 space-y-1 text-[10.5px] text-slate-500">
-            <div>TikTok · YouTube · LinkedIn — <span class="text-slate-400">Segera</span></div>
+            <div>YouTube · LinkedIn — <span class="text-slate-400">Segera</span></div>
             <div>Lewat MCP (Postiz atau MCP per platform) — <span class="text-slate-400">Segera, setelah server homelab di-upgrade</span></div>
           </div>
         </div>
@@ -3262,6 +3291,7 @@
     let bldgMess = null;
     const MESS_DUVET_PALETTE = [0x8a9db3, 0xb7a183, 0x9cb197, 0xbf9891, 0xa49fc0, 0xcdb688];
     let _messOakMat = null, _messMattressMat = null, _messPillowMat = null, _messLampGlowMat = null;
+    let _officeZonesReady = false;
 
     function computeMessBedCoords(bedCapacity) {
       const cols = 6;
@@ -3841,9 +3871,16 @@
       messWallBoard.position.set(0, 2.3, -(layout.depth / 2) + 0.25);
       bldgMess.add(messWallBoard);
 
-      if (ROOM_VIEWS && ROOM_VIEWS.REST_MESS) {
-        ROOM_VIEWS.REST_MESS.radius = Math.max(22.0, layout.depth * 1.35);
-        ROOM_VIEWS.REST_MESS.title = `🛏️ Gedung D · Mess & Asrama Istirahat (${MESS_BEDS.length} Tempat Tidur · ${activeCnt} Staf)`;
+      if (ROOM_CENTERS && ROOM_CENTERS.REST_MESS) {
+        ROOM_CENTERS.REST_MESS.radius = Math.max(22.0, layout.depth * 1.35);
+        ROOM_CENTERS.REST_MESS.title = `🛏️ Gedung D · Mess & Asrama Istirahat (${MESS_BEDS.length} Tempat Tidur · ${activeCnt} Staf)`;
+      }
+      if (_officeZonesReady) {
+        const zm = officeZones.find(z => z.id === "zone-mess");
+        if (zm) {
+          zm.label = `🛏️ Gedung D · Mess (${MESS_BEDS.length} Kasur)`;
+          zm.pos.z = -(layout.depth / 2) + 1.5;
+        }
       }
 
       MESS_BEDS.forEach((b, idx) => {
@@ -6303,8 +6340,9 @@
       { id: "zone-ceo",      room: "CEO_OFFICE",  label: "👔 Gedung C · Paviliun CEO", pos: new THREE.Vector3(0.0, 3.0, -29.2) },
       { id: "zone-r5",       room: "ENGINEERING", label: "💻 Gedung B · D5 Engineering", pos: new THREE.Vector3(30.0, 2.8, -6.8) },
       { id: "zone-r6",       room: "FINANCE",     label: "💰 Gedung B · D6 Keuangan", pos: new THREE.Vector3(30.0, 2.8, 1.6) },
-      { id: "zone-mess",     room: "REST_MESS",   label: "🛏️ Gedung D · Mess (12 Kasur)", pos: new THREE.Vector3(-32.0, 3.0, -5.5) }
+      { id: "zone-mess",     room: "REST_MESS",   label: `🛏️ Gedung D · Mess (${MESS_BEDS.length} Kasur)`, pos: new THREE.Vector3(-32.0, 3.0, -5.5) }
     ];
+    _officeZonesReady = true;
 
     function toggleLabelDisplayMode() {
       labelDisplayMode = (labelDisplayMode === "HOVER") ? "ALL" : "HOVER";
@@ -14120,7 +14158,7 @@
       const s = SOCIAL_STATE || {};
       const rows = document.getElementById("social-platform-rows");
       if (rows) {
-        const names = { instagram: "Instagram", facebook: "Facebook Page", threads: "Threads" };
+        const names = { instagram: "Instagram", facebook: "Facebook Page", threads: "Threads", tiktok: "TikTok" };
         rows.innerHTML = Object.keys(names).map(k => {
           const p = (s.platforms || {})[k] || {};
           const used = (s.postsToday || {})[k] || 0;
@@ -14132,10 +14170,15 @@
         }).join("") + (s.hashtagWeeklyMax ? `<div class="text-[10.5px] text-slate-500">Kuota hashtag minggu ini: ${s.hashtagsThisWeek || 0}/${s.hashtagWeeklyMax}${s.lastPullDate ? ` · statistik terakhir ditarik ${escapeHtmlSafe(s.lastPullDate)}` : ""}</div>` : "");
       }
       const m = s.meta || {};
+      const tt = s.tiktok || {};
       const set = (id, v) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = v || ""; };
       set("social-app-id", m.appId);
       set("social-app-secret", m.appSecret);
       set("social-threads-secret", m.threadsAppSecret);
+      set("social-tiktok-key", tt.clientKey);
+      set("social-tiktok-secret", tt.clientSecret);
+      const ttMode = document.getElementById("social-tiktok-mode");
+      if (ttMode && document.activeElement !== ttMode) ttMode.value = tt.postMode || "auto";
       set("social-daily-limit", s.dailyLimit);
       const ms = document.getElementById("social-media-status");
       if (ms) ms.innerHTML = s.mediaBase
@@ -14246,6 +14289,42 @@
       if (j.ok && j.url) { location.href = j.url; return; }
       msg.className = "text-[10.5px] text-rose-300";
       msg.textContent = j.error || "Gagal membuka login Facebook.";
+    }
+    async function saveTikTokConnection() {
+      const msg = document.getElementById("social-tiktok-msg");
+      const val = (id) => (document.getElementById(id)?.value || "").trim();
+      msg.className = "text-[10.5px] text-slate-400";
+      msg.textContent = "Menyimpan kredensial TikTok...";
+      const j = await _socialPost("/api/social/tiktok/save", {
+        clientKey: val("social-tiktok-key"),
+        clientSecret: val("social-tiktok-secret"),
+        postMode: val("social-tiktok-mode") || "auto",
+      }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
+      msg.textContent = j.ok ? (j.message || "Tersimpan.") : (j.error || "Gagal menyimpan.");
+      if (j.social) _socialFill(j.social);
+    }
+    async function connectTikTokOAuth() {
+      const msg = document.getElementById("social-tiktok-msg");
+      const val = (id) => (document.getElementById(id)?.value || "").trim();
+      msg.className = "text-[10.5px] text-slate-400";
+      msg.textContent = "Membuka halaman otorisasi TikTok...";
+      const j = await _socialPost("/api/social/tiktok/oauth-start", {
+        clientKey: val("social-tiktok-key"),
+        clientSecret: val("social-tiktok-secret"),
+        postMode: val("social-tiktok-mode") || "auto",
+        returnTo: location.origin + location.pathname,
+      }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      if (j.ok && j.url) { location.href = j.url; return; }
+      msg.className = "text-[10.5px] text-rose-300";
+      msg.textContent = j.error || "Gagal membuka login TikTok.";
+    }
+    async function disconnectTikTok() {
+      const msg = document.getElementById("social-tiktok-msg");
+      const j = await _socialPost("/api/social/tiktok/disconnect", {}).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      msg.className = "text-[10.5px] " + (j.ok ? "text-amber-300" : "text-rose-300");
+      msg.textContent = j.ok ? (j.message || "Diputus.") : (j.error || "Gagal memutus.");
+      if (j.social) _socialFill(j.social);
     }
     async function testSocial() {
       const j = await _socialPost("/api/social/test", {}).catch(() => null);

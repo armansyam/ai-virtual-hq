@@ -10,10 +10,14 @@ import urllib.request
 
 GRAPH = "https://graph.facebook.com/v25.0"
 THREADS = "https://graph.threads.net/v1.0"
-PLATFORMS = ("instagram", "facebook", "threads")
+TIKTOK_API = "https://open.tiktokapis.com/v2"
+TIKTOK_AUTH_URL = "https://www.tiktok.com/v2/auth/authorize/"
+TIKTOK_SCOPES = ("user.info.basic", "video.publish", "video.upload")
+PLATFORMS = ("instagram", "facebook", "threads", "tiktok")
 HASHTAG_WEEKLY_MAX = 30
 DEFAULT_DAILY_LIMIT = 3
 SECRET_KEYS = ("appSecret", "pageToken", "threadsToken", "userToken", "threadsAppSecret")
+TIKTOK_SECRET_KEYS = ("clientSecret", "accessToken", "refreshToken")
 MASK = "••••"
 CONFIG_FILE = ""
 _sleep = time.sleep
@@ -31,7 +35,7 @@ def init(config_dir):
 
 
 def _default():
-    return {"meta": {}, "dailyLimit": DEFAULT_DAILY_LIMIT,
+    return {"meta": {}, "tiktok": {}, "dailyLimit": DEFAULT_DAILY_LIMIT,
             "firstPostApproved": {}, "postLog": [], "hashtagLog": [], "lastPullDate": "", "lastCompetitorWeek": ""}
 
 
@@ -61,6 +65,8 @@ def _mask(v):
 
 def platform_status(cfg):
     m = cfg.get("meta") or {}
+    tt = cfg.get("tiktok") or {}
+    tt_acct = f"@{tt['username']}" if tt.get("username") else (tt.get("displayName") or "")
     return {
         "instagram": {"connected": bool(m.get("igUserId") and m.get("pageToken")),
                       "account": f"@{m['igUsername']}" if m.get("igUsername") else "", "expiresAt": m.get("pageTokenExpiresAt") or 0},
@@ -68,6 +74,8 @@ def platform_status(cfg):
                      "expiresAt": m.get("pageTokenExpiresAt") or 0},
         "threads": {"connected": bool(m.get("threadsUserId") and m.get("threadsToken")),
                     "account": f"@{m['threadsUsername']}" if m.get("threadsUsername") else "", "expiresAt": m.get("threadsTokenExpiresAt") or 0},
+        "tiktok": {"connected": bool((tt.get("accessToken") or tt.get("refreshToken")) and tt.get("clientKey") and tt.get("clientSecret")),
+                   "account": tt_acct, "expiresAt": tt.get("tokenExpiresAt") or 0, "postMode": tt.get("postMode") or "auto"},
     }
 
 
@@ -76,10 +84,14 @@ def mask_config(cfg):
     for k in SECRET_KEYS:
         if k in meta:
             meta[k] = _mask(meta[k])
+    tiktok = dict(cfg.get("tiktok") or {})
+    for k in TIKTOK_SECRET_KEYS:
+        if k in tiktok:
+            tiktok[k] = _mask(tiktok[k])
     today = time.strftime("%Y-%m-%d")
     used = {p: sum(1 for r in cfg.get("postLog") or [] if r.get("platform") == p and str(r.get("date")) == today) for p in PLATFORMS}
     week_tags = {r.get("tag") for r in cfg.get("hashtagLog") or [] if time.time() - float(r.get("ts") or 0) < 7 * 86400}
-    return {"meta": meta, "platforms": platform_status(cfg),
+    return {"meta": meta, "tiktok": tiktok, "platforms": platform_status(cfg),
             "dailyLimit": int(cfg.get("dailyLimit") or DEFAULT_DAILY_LIMIT),
             "firstPostApproved": dict(cfg.get("firstPostApproved") or {}), "postsToday": used,
             "hashtagsThisWeek": len(week_tags), "hashtagWeeklyMax": HASHTAG_WEEKLY_MAX, "lastPullDate": cfg.get("lastPullDate") or ""}
@@ -104,6 +116,13 @@ def merge_settings(cfg, incoming):
         if isinstance(v, str) and v.startswith(MASK):
             continue
         out.setdefault("meta", {})[k] = str(v).strip()
+    for k, v in (inc.get("tiktok") or {}).items():
+        if isinstance(v, str) and v.startswith(MASK):
+            continue
+        val = str(v).strip()
+        if k == "postMode" and val not in ("auto", "direct", "inbox"):
+            continue
+        out.setdefault("tiktok", {})[k] = val
     if "dailyLimit" in inc:
         try:
             out["dailyLimit"] = max(0, min(25, int(inc.get("dailyLimit"))))
@@ -246,6 +265,7 @@ def meta_test():
                      lambda r: f"{r.get('name')} · {r.get('followers_count', 0)} pengikut"),
         "threads": (lambda: _g("GET", "me", {"fields": "id,username", "access_token": m["threadsToken"]}, base=THREADS),
                     lambda r: f"@{r.get('username')}"),
+        "tiktok": (lambda: _tiktok_test_probe(cfg), lambda r: r),
     }
     st = platform_status(cfg)
     for p, (call, fmt) in checks.items():
@@ -257,6 +277,187 @@ def meta_test():
         except GraphError as e:
             out[p] = {"ok": False, "error": friendly(e)}
     return out
+
+
+# ---------- TikTok OAuth v2 & Content Posting API ----------
+def tiktok_http_json(method, url, headers=None, form=None, json_body=None):
+    hdrs = {"User-Agent": "LuxviteVirtualHQ/1.2"}
+    if headers:
+        hdrs.update(headers)
+    data = None
+    if form is not None:
+        data = urllib.parse.urlencode({k: v for k, v in form.items() if v is not None}).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/x-www-form-urlencoded")
+    elif json_body is not None:
+        data = json.dumps(json_body, ensure_ascii=False).encode("utf-8")
+        hdrs.setdefault("Content-Type", "application/json; charset=UTF-8")
+    req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            payload = json.loads(resp.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as e:
+        raw_err = e.read().decode("utf-8", "ignore")
+        try:
+            parsed = json.loads(raw_err)
+        except ValueError:
+            parsed = {}
+        err_obj = parsed.get("error") if isinstance(parsed.get("error"), dict) else {}
+        msg = (err_obj.get("message") or parsed.get("error_description") or parsed.get("message")
+               or (parsed.get("error") if isinstance(parsed.get("error"), str) else "") or f"TikTok HTTP {e.code}")
+        code = err_obj.get("code") or (parsed.get("error") if isinstance(parsed.get("error"), str) else e.code)
+        raise GraphError(str(msg), code=code)
+    except urllib.error.URLError as e:
+        raise GraphError(f"Tidak bisa menghubungi TikTok: {e.reason}")
+    if isinstance(payload.get("error"), str) and payload.get("error") not in ("", "ok"):
+        raise GraphError(str(payload.get("error_description") or payload.get("error")), code=payload.get("error"))
+    err_dict = payload.get("error") if isinstance(payload.get("error"), dict) else {}
+    if err_dict and str(err_dict.get("code") or "ok").lower() not in ("ok", "0", "none", ""):
+        raise GraphError(str(err_dict.get("message") or err_dict.get("code")), code=err_dict.get("code"))
+    return payload
+
+
+def tiktok_put_chunk(upload_url, chunk_bytes, start_byte, total_bytes, content_type="video/mp4"):
+    end_byte = start_byte + len(chunk_bytes) - 1
+    hdrs = {
+        "User-Agent": "LuxviteVirtualHQ/1.2",
+        "Content-Type": content_type,
+        "Content-Length": str(len(chunk_bytes)),
+        "Content-Range": f"bytes {start_byte}-{end_byte}/{total_bytes}",
+    }
+    req = urllib.request.Request(upload_url, data=chunk_bytes, method="PUT", headers=hdrs)
+    try:
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            return resp.status
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "ignore")[:240]
+        raise GraphError(f"Gagal mengunggah video ke TikTok (HTTP {e.code}): {detail}", code=e.code)
+    except urllib.error.URLError as e:
+        raise GraphError(f"Koneksi unggah video TikTok terputus: {e.reason}")
+
+
+def tiktok_oauth_dialog_url(client_key, redirect_uri, state, scopes=TIKTOK_SCOPES):
+    params = {
+        "client_key": client_key,
+        "scope": ",".join(scopes),
+        "response_type": "code",
+        "redirect_uri": redirect_uri,
+        "state": state,
+    }
+    return TIKTOK_AUTH_URL + "?" + urllib.parse.urlencode(params)
+
+
+def tiktok_oauth_exchange_code(client_key, client_secret, redirect_uri, code):
+    res = tiktok_http_json("POST", f"{TIKTOK_API}/oauth/token/", form={
+        "client_key": client_key,
+        "client_secret": client_secret,
+        "code": code,
+        "grant_type": "authorization_code",
+        "redirect_uri": redirect_uri,
+    })
+    data = res.get("data") if isinstance(res.get("data"), dict) and "access_token" in res.get("data", {}) else res
+    if not data.get("access_token"):
+        raise GraphError("TikTok tidak mengembalikan access_token dari kode login.")
+    return data
+
+
+def tiktok_user_info(access_token):
+    hdr = {"Authorization": f"Bearer {access_token}"}
+    try:
+        res = tiktok_http_json("GET", f"{TIKTOK_API}/user/info/?fields=open_id,union_id,display_name,username", headers=hdr)
+    except GraphError:
+        res = tiktok_http_json("GET", f"{TIKTOK_API}/user/info/?fields=open_id,display_name", headers=hdr)
+    return (res.get("data") or {}).get("user") or {}
+
+
+def tiktok_creator_info(access_token):
+    hdr = {"Authorization": f"Bearer {access_token}"}
+    res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/creator_info/query/", headers=hdr, json_body={})
+    return res.get("data") or {}
+
+
+def tiktok_refresh_if_needed(cfg, force=False):
+    tt = cfg.get("tiktok") or {}
+    if not (tt.get("refreshToken") and tt.get("clientKey") and tt.get("clientSecret")):
+        return False
+    exp = float(tt.get("tokenExpiresAt") or 0)
+    if not force and tt.get("accessToken") and exp and (exp - time.time() > 1800):
+        return False
+    res = tiktok_http_json("POST", f"{TIKTOK_API}/oauth/token/", form={
+        "client_key": tt["clientKey"],
+        "client_secret": tt["clientSecret"],
+        "grant_type": "refresh_token",
+        "refresh_token": tt["refreshToken"],
+    })
+    data = res.get("data") if isinstance(res.get("data"), dict) and "access_token" in res.get("data", {}) else res
+    if not data.get("access_token"):
+        raise GraphError("Gagal memperbarui token TikTok (refresh_token ditolak).")
+    now = time.time()
+    tt["accessToken"] = data["access_token"]
+    if data.get("refresh_token"):
+        tt["refreshToken"] = data["refresh_token"]
+    tt["tokenExpiresAt"] = now + int(data.get("expires_in") or 86400)
+    if data.get("refresh_expires_in"):
+        tt["refreshExpiresAt"] = now + int(data.get("refresh_expires_in"))
+    if data.get("scope"):
+        tt["scope"] = str(data.get("scope"))
+    if data.get("open_id"):
+        tt["openId"] = str(data.get("open_id"))
+    save_config(cfg)
+    return True
+
+
+def tiktok_connect_from_token_data(client_key, client_secret, token_data, post_mode="auto"):
+    cfg = load_config()
+    tt = cfg.setdefault("tiktok", {})
+    tok = str(token_data.get("access_token") or "").strip()
+    now = time.time()
+    user = {}
+    try:
+        user = tiktok_user_info(tok)
+    except GraphError:
+        user = {}
+    creator = {}
+    try:
+        creator = tiktok_creator_info(tok)
+    except GraphError:
+        creator = {}
+    uname = str(user.get("username") or creator.get("creator_username") or tt.get("username") or "").strip().lstrip("@")
+    dname = str(user.get("display_name") or creator.get("creator_nickname") or tt.get("displayName") or "").strip()
+    mode = post_mode if post_mode in ("auto", "direct", "inbox") else (tt.get("postMode") or "auto")
+    tt.update({
+        "clientKey": client_key,
+        "clientSecret": client_secret,
+        "accessToken": tok,
+        "refreshToken": str(token_data.get("refresh_token") or tt.get("refreshToken") or ""),
+        "openId": str(token_data.get("open_id") or user.get("open_id") or tt.get("openId") or ""),
+        "scope": str(token_data.get("scope") or tt.get("scope") or ",".join(TIKTOK_SCOPES)),
+        "username": uname,
+        "displayName": dname,
+        "tokenExpiresAt": now + int(token_data.get("expires_in") or 86400),
+        "refreshExpiresAt": now + int(token_data.get("refresh_expires_in") or 31536000),
+        "postMode": mode,
+    })
+    save_config(cfg)
+    label = f"@{uname}" if uname else (dname or "akun TikTok")
+    return {"ok": True, "message": f"TikTok tersambung ke {label}."}
+
+
+def _tiktok_test_probe(cfg):
+    tiktok_refresh_if_needed(cfg)
+    tt = cfg.get("tiktok") or {}
+    tok = tt.get("accessToken") or ""
+    user = tiktok_user_info(tok)
+    creator = {}
+    try:
+        creator = tiktok_creator_info(tok)
+    except GraphError:
+        pass
+    uname = user.get("username") or creator.get("creator_username") or tt.get("username") or ""
+    dname = user.get("display_name") or creator.get("creator_nickname") or tt.get("displayName") or ""
+    privs = creator.get("privacy_level_options") or []
+    mode_note = "Direct Post Publik siap" if "PUBLIC_TO_EVERYONE" in privs else "Mode Sandbox (Inbox HP / Private)"
+    acct = f"@{uname}" if uname else (dname or "TikTok")
+    return f"{acct} · {mode_note}"
 
 
 # ---------- Publikasi ----------
@@ -273,13 +474,15 @@ def can_publish(cfg, platform, item):
         return False, f"Platform '{platform}' tidak dikenal. Pilih: {', '.join(PLATFORMS)}."
     if not platform_status(cfg)[platform]["connected"]:
         return False, f"{platform} belum tersambung di Pengaturan → Media Sosial."
-    if not str(cfg.get("mediaPublicBaseUrl") or "").startswith("https://"):
+    if platform != "tiktok" and not str(cfg.get("mediaPublicBaseUrl") or "").startswith("https://"):
         return False, ("Meta mengambil file dari URL publik media, dan HQ belum punya alamat publik "
                        "(aktif otomatis setelah HQ dipasang di homelab dengan HQ_PUBLIC_URL).")
     if str(item.get("status") or "") != "SIAP_POSTING":
         return False, "Konten belum berstatus Siap posting."
     if not str(item.get("qa") or "").upper().startswith("PASS"):
         return False, "Konten belum lulus pemeriksaan Senna."
+    if platform == "tiktok" and _media_kind(item) != "reel":
+        return False, "TikTok HQ memakai unggahan video MP4 (Reels/TikTok karya Arka)."
     if platform == "facebook" and _media_kind(item) == "reel":
         pass
     if platform == "threads" and _media_kind(item) == "reel":
@@ -316,8 +519,108 @@ def _wait_container(cid, token, base=GRAPH, tries=40):
     raise GraphError("Meta terlalu lama memproses video.")
 
 
-def publish(item, platform, media_base):
+def _tiktok_publish_video(cfg, item, local_media_resolver=None):
+    tiktok_refresh_if_needed(cfg)
+    tt = cfg.get("tiktok") or {}
+    tok = tt.get("accessToken") or ""
+    if not tok:
+        raise GraphError("Token TikTok kosong; sambungkan ulang TikTok di Pengaturan → Media Sosial.")
+    rel_video = str(item.get("video") or "").strip()
+    video_path = local_media_resolver(rel_video) if callable(local_media_resolver) else rel_video
+    if not video_path or not os.path.isfile(video_path):
+        raise GraphError(f"File video lokal TikTok tidak ditemukan: {rel_video}")
+    video_size = os.path.getsize(video_path)
+    if video_size <= 0:
+        raise GraphError("File video MP4 kosong (0 byte).")
+
+    max_single = 64 * 1024 * 1024
+    if video_size <= max_single:
+        chunk_size = video_size
+        total_chunks = 1
+    else:
+        chunk_size = 16 * 1024 * 1024
+        total_chunks = max(1, video_size // chunk_size)
+
+    source_info = {
+        "source": "FILE_UPLOAD",
+        "video_size": video_size,
+        "chunk_size": chunk_size,
+        "total_chunk_count": total_chunks,
+    }
+
+    hdr = {"Authorization": f"Bearer {tok}"}
+    creator = {}
+    try:
+        creator = tiktok_creator_info(tok)
+    except GraphError:
+        creator = {}
+    priv_opts = creator.get("privacy_level_options") or []
+    can_public = "PUBLIC_TO_EVERYONE" in priv_opts
+    mode = str(tt.get("postMode") or "auto").lower()
+    has_upload_scope = "video.upload" in str(tt.get("scope") or "video.upload")
+    use_inbox = (mode == "inbox") or (mode == "auto" and not can_public and has_upload_scope)
+
+    cap = str(item.get("caption") or item.get("title") or "").strip()[:2200]
+    if use_inbox:
+        init_res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/inbox/video/init/", headers=hdr, json_body={
+            "source_info": source_info,
+        })
+        delivery_mode = "inbox"
+    else:
+        privacy = "PUBLIC_TO_EVERYONE" if can_public else ("SELF_ONLY" if "SELF_ONLY" in priv_opts else (priv_opts[0] if priv_opts else "SELF_ONLY"))
+        init_res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/video/init/", headers=hdr, json_body={
+            "post_info": {
+                "title": cap,
+                "privacy_level": privacy,
+                "disable_duet": bool(creator.get("duet_disabled", False)),
+                "disable_comment": bool(creator.get("comment_disabled", False)),
+                "disable_stitch": bool(creator.get("stitch_disabled", False)),
+            },
+            "source_info": source_info,
+        })
+        delivery_mode = "direct_public" if privacy == "PUBLIC_TO_EVERYONE" else "direct_private"
+
+    init_data = init_res.get("data") or {}
+    publish_id = init_data.get("publish_id") or ""
+    upload_url = init_data.get("upload_url") or ""
+    if not (publish_id and upload_url):
+        raise GraphError("TikTok tidak mengembalikan publish_id / upload_url.")
+
+    with open(video_path, "rb") as vf:
+        offset = 0
+        for idx in range(total_chunks):
+            read_len = (video_size - offset) if (idx == total_chunks - 1) else chunk_size
+            buf = vf.read(read_len)
+            tiktok_put_chunk(upload_url, buf, offset, video_size, content_type="video/mp4")
+            offset += len(buf)
+
+    post_ids = []
+    for _ in range(30):
+        st_res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/status/fetch/", headers=hdr, json_body={"publish_id": publish_id})
+        st_data = st_res.get("data") or {}
+        status_code = str(st_data.get("status") or "").upper()
+        if status_code in ("PUBLISH_COMPLETE", "SEND_TO_USER_INBOX"):
+            post_ids = st_data.get("publicaly_available_post_id") or []
+            break
+        if status_code == "FAILED":
+            reason = st_data.get("fail_reason") or "ditolak TikTok"
+            raise GraphError(f"TikTok gagal memproses video ({reason}).")
+        _sleep(3)
+
+    uname = str(tt.get("username") or creator.get("creator_username") or "").strip().lstrip("@")
+    if post_ids and uname:
+        link = f"https://www.tiktok.com/@{uname}/video/{post_ids[0]}"
+    elif uname:
+        link = f"https://www.tiktok.com/@{uname}"
+    else:
+        link = "https://www.tiktok.com/"
+    return {"ok": True, "id": str(post_ids[0] if post_ids else publish_id), "permalink": link, "delivery": delivery_mode}
+
+
+def publish(item, platform, media_base, local_media_resolver=None):
     cfg = load_config()
+    if platform == "tiktok":
+        return _tiktok_publish_video(cfg, item, local_media_resolver=local_media_resolver)
     m = cfg.get("meta") or {}
     kind = _media_kind(item)
     cap = str(item.get("caption") or "")

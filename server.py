@@ -5982,7 +5982,9 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
     lines.append(social_live_status_line())
     _dept_cat = _room_key(room) if room else ""
     if _dept_cat in SOCIAL_RESEARCH_DEPTS:
-        _ig_on = hq_social.platform_status(hq_social.load_config())["instagram"]["connected"]
+        _soc_st = hq_social.platform_status(hq_social.load_config())
+        _ig_on = _soc_st["instagram"]["connected"]
+        _any_pub_on = any(_soc_st[p]["connected"] for p in _soc_st)
         lines.append(
             "\nALAT LIHAT VISUAL: kamu bisa MELIHAT gambar atau halaman web publik (postingan IG, demo undangan kompetitor, referensi desain): "
             "[[TOOL_CALL:{\"source\":\"view\",\"urls\":[\"https://...\"],\"purpose\":\"untuk apa\"}]] (maks. 6 URL). Hasilnya catatan visual "
@@ -6003,13 +6005,19 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
                    "komentar & mention [[TOOL_CALL:{\"source\":\"social\",\"action\":\"comments\"}]]. ")
             if _dept_cat == "SOCIAL":
                 soc += ("Terbitkan konten antrean yang sudah lulus pemeriksaan Senna: "
-                        "[[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id antrean\",\"platform\":\"instagram|facebook|threads\"}]] "
+                        "[[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id antrean\",\"platform\":\"instagram|facebook|threads|tiktok\"}]] "
                         "(posting pertama per platform diputuskan kepala departemen Social; ada batas harian).")
             lines.append(soc)
         else:
-            lines.append("\nMEDIA SOSIAL: akun Meta belum tersambung di Pengaturan, jadi statistik/kompetitor/posting belum tersedia; jangan mengarang angka. "
-                         "Contoh pemanggilan setelah tersambung: [[TOOL_CALL:{\"source\":\"social\",\"action\":\"competitor\",\"username\":\"nama\"}]]"
-                         + (" dan [[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id\",\"platform\":\"instagram\"}]]" if _dept_cat == "SOCIAL" else "") + ".")
+            pub_hint = (
+                " Untuk publikasi video/konten ke akun yang sudah tersambung (mis. TikTok), terbitkan antrean yang lulus QA Senna dengan: "
+                "[[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id antrean\",\"platform\":\"instagram|facebook|threads|tiktok\"}]] "
+                "(posting pertama per platform diputuskan kepala departemen Social; ada batas harian)."
+            ) if (_dept_cat == "SOCIAL" and _any_pub_on) else (
+                " dan [[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id\",\"platform\":\"instagram|tiktok\"}]]" if _dept_cat == "SOCIAL" else ""
+            )
+            lines.append("\nMEDIA SOSIAL: akun Instagram/Meta belum tersambung di Pengaturan, jadi statistik IG/kompetitor IG belum tersedia; jangan mengarang angka."
+                         + (pub_hint if (_dept_cat == "SOCIAL" and _any_pub_on) else (" Contoh pemanggilan setelah IG tersambung: [[TOOL_CALL:{\"source\":\"social\",\"action\":\"competitor\",\"username\":\"nama\"}]]" + pub_hint + ".")))
     lines.append(
         "\nALAT DISKUSI TIM (semua karyawan): kalian satu tim, bukan pekerja sendiri-sendiri. "
         "Bila pekerjaanmu terhalang karena sesuatu belum ada (tema, data, aset, fitur), jangan berhenti di 'tidak bisa': tanya rekan yang tahu, "
@@ -6485,9 +6493,9 @@ def social_live_status_line():
         st = hq_social.platform_status(hq_social.load_config())
     except Exception:
         return ""
-    names = {"instagram": "Instagram", "facebook": "Facebook Page", "threads": "Threads"}
+    names = {"instagram": "Instagram", "facebook": "Facebook Page", "threads": "Threads", "tiktok": "TikTok"}
     parts = [f"{names[p]}{(' ' + st[p]['account']) if st[p].get('account') else ''}: {'tersambung' if st[p]['connected'] else 'belum tersambung'}"
-             for p in ("instagram", "facebook", "threads")]
+             for p in ("instagram", "facebook", "threads", "tiktok")]
     line = "\nSTATUS MEDIA SOSIAL (live dari Pengaturan, mengalahkan catatan lama di memori): " + "; ".join(parts) + "."
     if any(st[p]["connected"] for p in st):
         line += (" Posting lewat alat publish oleh tim Social (konten Siap posting yang lulus QA Senna); posting pertama tiap platform "
@@ -6529,14 +6537,16 @@ def _after_meta_connect(res):
 
 # ---------- Tombol "Sambungkan dengan Facebook" (OAuth) ----------
 META_OAUTH_PATH = "/oauth/meta/callback"
+TIKTOK_OAUTH_PATH = "/oauth/tiktok/callback"
 META_OAUTH_TTL_SEC = 600
 _meta_oauth_states = {}  # state → {"exp", "returnTo"}; sekali pakai, hanya di memori
+_tiktok_oauth_states = {}  # state → {"exp", "returnTo", "redirectUri"}; sekali pakai, hanya di memori
 _meta_oauth_lock = threading.Lock()
 
 
 def _redact_log_line(text):
-    """Kode login dan state dari Facebook tidak ikut tercatat di log akses."""
-    if META_OAUTH_PATH not in text:
+    """Kode login dan state dari Facebook/TikTok tidak ikut tercatat di log akses."""
+    if META_OAUTH_PATH not in text and TIKTOK_OAUTH_PATH not in text:
         return text
     return re.sub(r"\b(code|state)=[^&\s\"]+", r"\1=[disembunyikan]", text)
 
@@ -6596,6 +6606,112 @@ def meta_oauth_callback(query):
     if res.get("ok"):
         return 200, _meta_oauth_page("Facebook tersambung", res.get("message") or "Tersambung.", ret)
     return 200, _meta_oauth_page("Sambungan gagal", res.get("error") or "Sambungan gagal.", ret)
+
+
+def tiktok_oauth_redirect_uri(return_to=""):
+    explicit = str(os.environ.get("HQ_TIKTOK_REDIRECT_URI") or "").strip()
+    if explicit.startswith("https://"):
+        return explicit
+    if str(return_to or "").startswith("https://"):
+        sp = urllib.parse.urlsplit(return_to)
+        if sp.netloc:
+            return f"https://{sp.netloc}{TIKTOK_OAUTH_PATH}"
+    dash = str(os.environ.get("HQ_PUBLIC_DASHBOARD_URL") or "").strip()
+    if dash.startswith("https://"):
+        return dash.rstrip("/") + TIKTOK_OAUTH_PATH
+    base = social_media_base()
+    if "media.ammang.my.id" in base:
+        return "https://luxvite.ammang.my.id" + TIKTOK_OAUTH_PATH
+    return (base.rstrip("/") + TIKTOK_OAUTH_PATH) if base else ""
+
+
+def social_tiktok_save(body):
+    body = body if isinstance(body, dict) else {}
+    cfg = hq_social.load_config()
+    cur = cfg.setdefault("tiktok", {})
+    ckey = str(body.get("clientKey") or cur.get("clientKey") or "").strip()
+    csec = str(body.get("clientSecret") or "").strip()
+    if not csec or csec.startswith(hq_social.MASK):
+        csec = cur.get("clientSecret") or ""
+    mode = str(body.get("postMode") or cur.get("postMode") or "auto").strip().lower()
+    if mode not in ("auto", "direct", "inbox"):
+        mode = "auto"
+    if not ckey or not csec:
+        return {"ok": False, "error": "Isi Client Key dan Client Secret TikTok Developer terlebih dahulu.", **social_status_payload()}
+    cur.update({"clientKey": ckey, "clientSecret": csec, "postMode": mode})
+    hq_social.save_config(cfg)
+    out = social_status_payload()
+    out.update({"ok": True, "message": "Kredensial TikTok tersimpan. Klik Sambungkan dengan TikTok untuk otorisasi akun."})
+    return out
+
+
+def tiktok_oauth_start(body):
+    body = body if isinstance(body, dict) else {}
+    cfg = hq_social.load_config()
+    tt = cfg.setdefault("tiktok", {})
+    ckey = str(body.get("clientKey") or tt.get("clientKey") or "").strip()
+    csec = str(body.get("clientSecret") or "").strip()
+    if not csec or csec.startswith(hq_social.MASK):
+        csec = tt.get("clientSecret") or ""
+    mode = str(body.get("postMode") or tt.get("postMode") or "auto").strip().lower()
+    if mode in ("auto", "direct", "inbox"):
+        tt["postMode"] = mode
+    if ckey:
+        tt["clientKey"] = ckey
+    if csec:
+        tt["clientSecret"] = csec
+    if ckey or csec:
+        hq_social.save_config(cfg)
+    if not (tt.get("clientKey") and tt.get("clientSecret")):
+        return {"ok": False, "error": "Isi Client Key dan Client Secret TikTok dulu, lalu klik Sambungkan dengan TikTok."}
+    ret = str(body.get("returnTo") or "").strip()
+    if not re.match(r"^https?://[^\s\"'<>]+$", ret):
+        ret = ""
+    redirect_uri = tiktok_oauth_redirect_uri(ret)
+    if not redirect_uri:
+        return {"ok": False, "error": "Buka HQ lewat domain HTTPS publik (mis. https://luxvite.ammang.my.id) agar TikTok bisa mengembalikan login ke HQ."}
+    state = secrets.token_urlsafe(24)
+    now = time.time()
+    with _meta_oauth_lock:
+        for k in [k for k, v in _tiktok_oauth_states.items() if v["exp"] < now]:
+            _tiktok_oauth_states.pop(k, None)
+        _tiktok_oauth_states[state] = {"exp": now + META_OAUTH_TTL_SEC, "returnTo": ret, "redirectUri": redirect_uri}
+    url = hq_social.tiktok_oauth_dialog_url(tt["clientKey"], redirect_uri, state)
+    return {"ok": True, "url": url, "redirectUri": redirect_uri}
+
+
+def tiktok_oauth_callback(query):
+    state = str(query.get("state") or "")
+    with _meta_oauth_lock:
+        st = _tiktok_oauth_states.pop(state, None) if state else None
+    if not st or st["exp"] < time.time():
+        return 400, _meta_oauth_page("Tautan login TikTok tidak berlaku", "Login ini kedaluwarsa atau tidak dibuat dari HQ. Ulangi dari tombol Sambungkan dengan TikTok di Pengaturan HQ.")
+    ret = st.get("returnTo") or ""
+    if query.get("error") or not query.get("code"):
+        err_desc = str(query.get("error_description") or query.get("error") or "Otorisasi TikTok dibatalkan.")
+        return 200, _meta_oauth_page("Login TikTok dibatalkan", err_desc, ret)
+    tt = hq_social.load_config().get("tiktok") or {}
+    try:
+        tok_data = hq_social.tiktok_oauth_exchange_code(
+            tt.get("clientKey"), tt.get("clientSecret"), st.get("redirectUri") or tiktok_oauth_redirect_uri(ret), str(query.get("code"))
+        )
+        res = hq_social.tiktok_connect_from_token_data(tt.get("clientKey"), tt.get("clientSecret"), tok_data, post_mode=tt.get("postMode") or "auto")
+    except Exception as e:
+        res = {"ok": False, "error": hq_social.friendly(e)}
+    if res.get("ok"):
+        return 200, _meta_oauth_page("TikTok tersambung", res.get("message") or "TikTok berhasil tersambung.", ret)
+    return 200, _meta_oauth_page("Sambungan TikTok gagal", res.get("error") or "Sambungan TikTok gagal.", ret)
+
+
+def social_tiktok_disconnect():
+    cfg = hq_social.load_config()
+    tt = cfg.setdefault("tiktok", {})
+    for k in ("accessToken", "refreshToken", "openId", "username", "displayName", "tokenExpiresAt", "refreshExpiresAt"):
+        tt.pop(k, None)
+    hq_social.save_config(cfg)
+    out = social_status_payload()
+    out.update({"ok": True, "message": "Sambungan akun TikTok diputus."})
+    return out
 
 
 def social_meta_save(body):
@@ -6667,11 +6783,27 @@ def _mark_queue_item(item, **fields):
         save_content_queue(cur)
 
 
+def _resolve_local_queue_media(rel):
+    rel_clean = str(rel or "").lstrip("/")
+    if not rel_clean.startswith("content-queue/"):
+        return ""
+    root_real = os.path.realpath(CONTENT_QUEUE_DIR)
+    target = os.path.realpath(os.path.join(DATA_DIR, rel_clean))
+    if os.path.commonpath([root_real, target]) != root_real or not os.path.isfile(target):
+        return ""
+    return target
+
+
 def run_scheduled_publishing(now=None, cfg=None):
     """Satu putaran: konten Siap posting yang jam tayangnya tiba diterbitkan (satu per putaran, batas harian tetap berlaku).
     Posting pertama di sebuah platform diusulkan dulu ke kepala departemen Social; konten basi atau berjudul TAHAN tidak disentuh."""
     now = time.time() if now is None else now
     cfg = hq_social.load_config() if cfg is None else cfg
+    try:
+        hq_social.tiktok_refresh_if_needed(cfg)
+    except Exception:
+        pass
+    st = hq_social.platform_status(cfg)
     q = load_content_queue()
     due = []
     for it in q:
@@ -6682,6 +6814,8 @@ def run_scheduled_publishing(now=None, cfg=None):
         due.append((ts, it))
     for _, it in sorted(due, key=lambda x: x[0]):
         plat = str(it.get("platform") or "instagram").lower()
+        if plat == "instagram" and hq_social._media_kind(it) == "reel" and not st["instagram"]["connected"] and st["tiktok"]["connected"]:
+            plat = "tiktok"
         if not (cfg.get("firstPostApproved") or {}).get(plat):
             if now - float(it.get("publishReviewAt") or 0) < PUBLISH_REVIEW_COOLDOWN_SEC:
                 continue
@@ -6721,7 +6855,12 @@ def execute_social_publish(queue_id, platform):
         if not ok:
             return {"ok": False, "error": why}
         try:
-            res = hq_social.publish(item, platform, lambda rel: media_public_url(base, rel))
+            if platform == "tiktok":
+                res = hq_social.publish(
+                    item, platform, lambda rel: media_public_url(base, rel), local_media_resolver=_resolve_local_queue_media
+                )
+            else:
+                res = hq_social.publish(item, platform, lambda rel: media_public_url(base, rel))
         except hq_social.GraphError as e:
             return {"ok": False, "error": hq_social.friendly(e)}
         item.update({"status": "POSTED", "permalink": res.get("permalink") or "", "postedAt": time.strftime("%Y-%m-%d %H:%M"),
@@ -9360,6 +9499,31 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             self._send_json(200, {"ok": True, "status": "healthy", "service": "ai-virtual-hq"})
             return
 
+        # 0b. Public Terms of Service & Privacy Policy pages (for TikTok / Meta OAuth App Review & verification)
+        if clean_path in ("/terms", "/privacy"):
+            is_terms = clean_path == "/terms"
+            title = "Terms of Service — Luxvite Studio" if is_terms else "Privacy Policy — Luxvite Studio"
+            heading = "Terms of Service (Ketentuan Layanan)" if is_terms else "Privacy Policy (Kebijakan Privasi)"
+            body_html = (
+                "<p>Luxvite Studio (<code>luxvite.id</code> / <code>luxvite.ammang.my.id</code>) operates an internal content management and publishing studio for Luxvite digital wedding &amp; event invitations.</p>"
+                "<p>By authorizing a connected social media account (such as TikTok, Instagram, Facebook, or Threads), the authorized creator grants Luxvite Studio permission to upload drafts, publish approved short-form videos or posts, and retrieve basic account profile information strictly on behalf of Luxvite's official brand channels.</p>"
+                "<p>Users may revoke access at any time from their social media account security settings or by contacting <a href='mailto:support@luxvite.id'>support@luxvite.id</a>.</p>"
+                if is_terms else
+                "<p>Luxvite Studio respects user privacy and processes connected social account tokens (OAuth access &amp; refresh tokens) and basic profile identifiers solely to authenticate, upload, and publish authorized brand media content.</p>"
+                "<p>Credentials and tokens are stored encrypted/masked on our private server, are never sold or shared with third parties, and are immediately deleted upon disconnection or request to <a href='mailto:support@luxvite.id'>support@luxvite.id</a>.</p>"
+            )
+            page = (
+                f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                f"<title>{title}</title><style>body{{font-family:system-ui,-apple-system,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;line-height:1.65;color:#1e293b}}h1{{font-size:1.6rem}}code{{background:#f1f5f9;padding:2px 6px;border-radius:4px}}</style></head>"
+                f"<body><h1>{heading}</h1><p><strong>Effective Date:</strong> December 2026 · <strong>Organization:</strong> Luxvite Studio</p>{body_html}</body></html>"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
+            return
+
         # 1. Public Auth Status Endpoint (always allowed)
         if clean_path == "/api/auth/me":
             creds = _load_admin_credentials()
@@ -9409,9 +9573,10 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
 
-        # 2c. Facebook mengembalikan tombol "Sambungkan dengan Facebook" ke sini (lewat alamat publik); dijaga state sekali pakai.
-        if clean_path == META_OAUTH_PATH:
-            status, page = meta_oauth_callback({k: (v[0] if v else "") for k, v in qs_map.items()})
+        # 2c. Facebook & TikTok mengembalikan tombol OAuth ke sini (lewat alamat publik); dijaga state sekali pakai.
+        if clean_path in (META_OAUTH_PATH, TIKTOK_OAUTH_PATH):
+            cb_fn = tiktok_oauth_callback if clean_path == TIKTOK_OAUTH_PATH else meta_oauth_callback
+            status, page = cb_fn({k: (v[0] if v else "") for k, v in qs_map.items()})
             raw = page.encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -10263,6 +10428,17 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
         if clean_path == "/api/social/meta/oauth-start":
             self._send_json(200, meta_oauth_start(body))
+            return
+        if clean_path == "/api/social/tiktok/save":
+            res = social_tiktok_save(body)
+            self._send_json(200 if res.get("ok") else 400, res)
+            return
+        if clean_path == "/api/social/tiktok/oauth-start":
+            res = tiktok_oauth_start(body)
+            self._send_json(200 if res.get("ok") else 400, res)
+            return
+        if clean_path == "/api/social/tiktok/disconnect":
+            self._send_json(200, social_tiktok_disconnect())
             return
         if clean_path == "/api/social/test":
             self._send_json(200, {"ok": True, "results": hq_social.meta_test(), **social_status_payload()})
@@ -13531,8 +13707,12 @@ def render_reel_package(req, room="SOCIAL", agent_name=""):
         shutil.rmtree(abs_dir, ignore_errors=True)
         return {"ok": False, "error": rejected}
     post_time = str(req.get("postTime") or "")[:60]
+    req_plat = str(req.get("platform") or "").strip().lower()
+    if req_plat not in ("instagram", "tiktok", "facebook"):
+        _st_now = hq_social.platform_status(hq_social.load_config())
+        req_plat = "tiktok" if (_st_now["tiktok"]["connected"] and not _st_now["instagram"]["connected"]) else "instagram"
     item = {
-        "id": f"reel_{stamp}_{slug[:20]}", "title": f"Reels {title}", "platform": "instagram", "format": "reel", "video": f"{rel_dir}/reel.mp4",
+        "id": f"reel_{stamp}_{slug[:20]}", "title": f"Reels {title}", "platform": req_plat, "format": "reel", "video": f"{rel_dir}/reel.mp4",
         "slides": [f"{rel_dir}/reel-cover.jpg"],
         "caption": str(req["caption"]).strip() + ("\n\n" + " ".join(_clean_hashtags(req.get("hashtags"))) if req.get("hashtags") else ""),
         "script": f"Musik: {song} (Pixabay, non-Content ID, lisensi di tools/reel-factory/music/LISENSI.txt). Durasi {round(info['seconds'])} detik. Saat unggah: crop Original, sampul dari frame judul.",

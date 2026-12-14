@@ -1069,5 +1069,106 @@ class TokenScopesShown(unittest.TestCase):
         finally:
             hq_social.load_config, hq_social._g = old_load, old_g
 
+
+class TikTokOAuthAndPublishing(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        hq_social.init(self.tmp)
+        hq_social.save_config(hq_social._default())
+
+    def test_tiktok_oauth_roundtrip_and_secret_masking(self):
+        st = server.tiktok_oauth_start({
+            "clientKey": "sbaw_test_key",
+            "clientSecret": "tt_super_secret_9988",
+            "postMode": "auto",
+            "returnTo": "https://luxvite.ammang.my.id/",
+        })
+        self.assertTrue(st["ok"], st)
+        self.assertEqual(st["redirectUri"], "https://luxvite.ammang.my.id/oauth/tiktok/callback")
+        self.assertIn("video.publish", st["url"])
+        state_val = st["url"].split("state=")[1].split("&")[0]
+
+        def fake_tt_http(method, url, headers=None, form=None, json_body=None):
+            if "/oauth/token/" in url:
+                self.assertEqual(form["grant_type"], "authorization_code")
+                return {"access_token": "act_tt_1111", "refresh_token": "rft_tt_2222", "open_id": "oid_1", "expires_in": 86400, "scope": "user.info.basic,video.publish,video.upload"}
+            if "/user/info/" in url:
+                return {"data": {"user": {"open_id": "oid_1", "username": "luxvite.id", "display_name": "Luxvite"}}}
+            if "/creator_info/query/" in url:
+                return {"data": {"privacy_level_options": ["SELF_ONLY"]}}
+            raise AssertionError(f"Unexpected URL: {url}")
+
+        old_http = hq_social.tiktok_http_json
+        hq_social.tiktok_http_json = fake_tt_http
+        try:
+            code, html_out = server.tiktok_oauth_callback({"state": state_val, "code": "auth_code_xyz"})
+        finally:
+            hq_social.tiktok_http_json = old_http
+        self.assertEqual(code, 200)
+        self.assertIn("@luxvite.id", html_out)
+        masked = hq_social.mask_config(hq_social.load_config())
+        self.assertTrue(masked["platforms"]["tiktok"]["connected"])
+        self.assertEqual(masked["platforms"]["tiktok"]["account"], "@luxvite.id")
+        for secret_field in ("clientSecret", "accessToken", "refreshToken"):
+            self.assertTrue(masked["tiktok"][secret_field].startswith(hq_social.MASK), secret_field)
+
+    def test_tiktok_publish_sandbox_auto_inbox_and_live_direct_public(self):
+        mp4 = os.path.join(self.tmp, "reel.mp4")
+        with open(mp4, "wb") as f:
+            f.write(b"0" * 4096)
+        cfg = hq_social._default()
+        cfg["tiktok"] = {
+            "clientKey": "sbaw1", "clientSecret": "sec1", "accessToken": "old_tok", "refreshToken": "ref_tok",
+            "username": "luxvite.id", "tokenExpiresAt": time.time() - 10, "scope": "user.info.basic,video.publish,video.upload", "postMode": "auto",
+        }
+        hq_social.save_config(cfg)
+        calls = []
+        chunks = []
+        priv_opts = ["SELF_ONLY"]
+        term_status = ["SEND_TO_USER_INBOX"]
+        pub_ids = []
+
+        def fake_http(method, url, headers=None, form=None, json_body=None):
+            calls.append((method, url, form, json_body))
+            if "/oauth/token/" in url:
+                return {"access_token": "fresh_tok", "refresh_token": "ref_tok2", "expires_in": 86400}
+            if "/creator_info/query/" in url:
+                return {"data": {"privacy_level_options": list(priv_opts)}}
+            if "/inbox/video/init/" in url or "/post/publish/video/init/" in url:
+                return {"data": {"publish_id": "pub_123", "upload_url": "https://open-upload.tiktokapis.com/v1"}}
+            if "/status/fetch/" in url:
+                return {"data": {"status": term_status[0], "publicaly_available_post_id": list(pub_ids)}}
+            raise AssertionError(url)
+
+        old_http, old_put, old_sleep = hq_social.tiktok_http_json, hq_social.tiktok_put_chunk, hq_social._sleep
+        hq_social.tiktok_http_json = fake_http
+        hq_social.tiktok_put_chunk = lambda u, b, s, t, content_type="video/mp4": chunks.append((u, len(b), s, t)) or 201
+        hq_social._sleep = lambda s: None
+        try:
+            item = {"status": "SIAP_POSTING", "qa": "PASS", "format": "reel", "video": "content-queue/r/reel.mp4", "caption": "Tema Sunda #luxvite"}
+            ok, why = hq_social.can_publish(hq_social.load_config(), "tiktok", item)
+            self.assertTrue(ok, why)
+            # 1) Mode Sandbox -> auto memilih Inbox Draft + me-refresh token kedaluwarsa otomatis
+            res1 = hq_social.publish(item, "tiktok", "", local_media_resolver=lambda rel: mp4)
+            self.assertTrue(res1["ok"])
+            self.assertEqual(res1["delivery"], "inbox")
+            self.assertTrue(any("/oauth/token/" in c[1] for c in calls))
+            self.assertTrue(any("/inbox/video/init/" in c[1] for c in calls))
+            self.assertEqual(chunks[0][1:], (4096, 0, 4096))
+
+            # 2) App Lulus Review Publik -> auto otomatis memakai Direct Post PUBLIC_TO_EVERYONE
+            calls.clear()
+            priv_opts[:] = ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]
+            term_status[:] = ["PUBLISH_COMPLETE"]
+            pub_ids[:] = ["7499887766"]
+            res2 = hq_social.publish(item, "tiktok", "", local_media_resolver=lambda rel: mp4)
+            self.assertEqual(res2["delivery"], "direct_public")
+            self.assertEqual(res2["permalink"], "https://www.tiktok.com/@luxvite.id/video/7499887766")
+            direct_call = next(c for c in calls if "/post/publish/video/init/" in c[1])
+            self.assertEqual(direct_call[3]["post_info"]["privacy_level"], "PUBLIC_TO_EVERYONE")
+        finally:
+            hq_social.tiktok_http_json, hq_social.tiktok_put_chunk, hq_social._sleep = old_http, old_put, old_sleep
+
+
 if __name__ == "__main__":
     unittest.main()
