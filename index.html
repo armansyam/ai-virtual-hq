@@ -3256,13 +3256,32 @@
       { key: "REST_MESS",   label: "🛏️ Gedung Mess",    accent: "amber" }
     ];
 
-    // Gedung D (Mess Barat Ramping: X -41..-23, Z -7..+7) — 12 Cozy Single Beds (2 Baris × 6 Kasur) untuk 11 Tim Inti + 1 Tamu
+    // Gedung D (Mess Barat Autoscaling: X -41..-23, Z ekspansi otomatis mengikuti jumlah karyawan aktif)
     const MESS_BEDS = [];
-    [-4.4, 4.4].forEach(bz => {
-      for (let col = 0; col < 6; col++) {
-        MESS_BEDS.push({ x: Number((-39.0 + col * 2.8).toFixed(2)), y: 0, z: bz });
+    const MESS_BED_MESHES = [];
+    let bldgMess = null;
+    const MESS_DUVET_PALETTE = [0x8a9db3, 0xb7a183, 0x9cb197, 0xbf9891, 0xa49fc0, 0xcdb688];
+    let _messOakMat = null, _messMattressMat = null, _messPillowMat = null, _messLampGlowMat = null;
+
+    function computeMessBedCoords(bedCapacity) {
+      const cols = 6;
+      const rows = Math.max(2, Math.ceil(bedCapacity / cols));
+      const rowStep = 4.4;
+      const halfSpan = ((rows - 1) * rowStep) / 2;
+      const coords = [];
+      for (let r = 0; r < rows; r++) {
+        let bz = Number((-halfSpan + r * rowStep).toFixed(2));
+        // Hindari lorong tengah Z=0 (tempat karpet & sofa lounge) bila jumlah baris ganjil
+        if (Math.abs(bz) < 1.6) {
+          bz = bz < 0 ? -2.2 : 2.2;
+        }
+        for (let col = 0; col < cols; col++) {
+          coords.push({ x: Number((-39.0 + col * 2.8).toFixed(2)), y: 0, z: bz });
+        }
       }
-    });
+      return { coords, rows, depth: Math.max(14.0, (rows - 1) * rowStep + 5.6) };
+    }
+    computeMessBedCoords(12).coords.forEach(c => MESS_BEDS.push(c));
 
     function getBoardroomSeat(idx) {
       if (idx === 10) {
@@ -3780,63 +3799,88 @@
     ceoWallBoard.position.set(0, 2.35, -6.25);
     bldgCeo.add(ceoWallBoard);
 
-    // ================= GEDUNG D (BARAT, X: -41..-23, Z: -7..+7): MESS & ASRAMA ISTIRAHAT (12 KASUR) =================
-    const bldgMess = buildCampusBuildingShell(-32.0, 0.0, 18.0, 14.0, 0x252131, 0x818cf8);
-    const messLoungeRug = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.03, 2.6), new THREE.MeshStandardMaterial({ color: 0xd6d0de, roughness: 0.95 }));
-    messLoungeRug.position.set(0, 0.02, 0.0);
-    bldgMess.add(messLoungeRug);
+    // ================= GEDUNG D (BARAT, X: -41..-23): MESS & ASRAMA ISTIRAHAT (AUTOSCALING MENGIKUTI JUMLAH STAF) =================
+    _messOakMat = new THREE.MeshStandardMaterial({ color: 0xb08860, roughness: 0.7 });
+    _messMattressMat = new THREE.MeshStandardMaterial({ color: 0xf5f3ef, roughness: 0.9 });
+    _messPillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    _messLampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe9b8 });
 
-    const messSofa = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.55, 1.0), new THREE.MeshStandardMaterial({ color: 0x7f8ea6, roughness: 0.85 }));
-    messSofa.position.set(0, 0.30, 0.0);
-    bldgMess.add(messSofa);
+    function rebuildMessDormitoryForCount(staffCount) {
+      const targetBeds = Math.max(12, Math.ceil((Math.max(11, Number(staffCount) || 11) + 1) / 6) * 6);
+      if (bldgMess && MESS_BED_MESHES.length === targetBeds) {
+        return;
+      }
+      if (bldgMess) {
+        try { scene.remove(bldgMess); } catch (e) {}
+        bldgMess = null;
+      }
+      while (MESS_BED_MESHES.length > 0) {
+        const bm = MESS_BED_MESHES.pop();
+        if (bm) { try { scene.remove(bm); } catch (e) {} }
+      }
+      const layout = computeMessBedCoords(targetBeds);
+      MESS_BEDS.length = 0;
+      layout.coords.forEach(c => MESS_BEDS.push(c));
 
-    const messWallTex = makeTextCanvasTexture("#1c1932", "#a5b4fc", [
-      { text: "🛏️ GEDUNG D · MESS & ASRAMA KARYAWAN", y: 78, font: "bold 32px serif", color: "#fde047" },
-      { text: "12 TEMPAT TIDUR · COZY DORMITORY & LOUNGE", y: 156, font: "bold 28px sans-serif", color: "#ffffff" },
-      { text: "11 Tim Inti + 1 Tamu memiliki kasur pribadi di sini", y: 230, font: "italic 23px serif", color: "#c7d2fe" }
-    ], 720, 300);
-    const messWallBoard = new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.0, 0.10), new THREE.MeshBasicMaterial({ map: messWallTex }));
-    messWallBoard.position.set(0, 2.3, -6.75);
-    bldgMess.add(messWallBoard);
+      bldgMess = buildCampusBuildingShell(-32.0, 0.0, 18.0, layout.depth, 0x252131, 0x818cf8);
+      const messLoungeRug = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.03, 2.4), new THREE.MeshStandardMaterial({ color: 0xd6d0de, roughness: 0.95 }));
+      messLoungeRug.position.set(0, 0.02, 0.0);
+      bldgMess.add(messLoungeRug);
 
-    const duvetPalette = [0x8a9db3, 0xb7a183, 0x9cb197, 0xbf9891, 0xa49fc0, 0xcdb688];
-    const oakMat = new THREE.MeshStandardMaterial({ color: 0xb08860, roughness: 0.7 });
-    const mattressMat = new THREE.MeshStandardMaterial({ color: 0xf5f3ef, roughness: 0.9 });
-    const pillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
-    const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xffe9b8 });
+      const messSofa = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.55, 0.95), new THREE.MeshStandardMaterial({ color: 0x7f8ea6, roughness: 0.85 }));
+      messSofa.position.set(0, 0.30, 0.0);
+      bldgMess.add(messSofa);
 
-    MESS_BEDS.forEach((b, idx) => {
-      const bg = new THREE.Group();
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.28, 2.45), oakMat);
-      frame.position.y = 0.20;
-      frame.castShadow = true;
-      frame.receiveShadow = true;
-      bg.add(frame);
-      const headb = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.88, 0.13), oakMat);
-      headb.position.set(0, 0.54, -1.18);
-      bg.add(headb);
-      const matt = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.20, 2.28), mattressMat);
-      matt.position.y = 0.40;
-      bg.add(matt);
-      const duvet = new THREE.Mesh(
-        new THREE.BoxGeometry(1.33, 0.08, 1.48),
-        new THREE.MeshStandardMaterial({ color: duvetPalette[idx % duvetPalette.length], roughness: 0.85 })
-      );
-      duvet.position.set(0, 0.52, 0.34);
-      bg.add(duvet);
-      const pil = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.15, 0.42), pillowMat);
-      pil.position.set(0, 0.54, -0.78);
-      bg.add(pil);
-      const stand = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.46, 0.40), oakMat);
-      stand.position.set(0.96, 0.23, -0.90);
-      bg.add(stand);
-      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 0.20, 12), lampGlowMat);
-      lamp.position.set(0.96, 0.58, -0.90);
-      bg.add(lamp);
+      const activeCnt = Math.max(11, Number(staffCount) || 11);
+      const messWallTex = makeTextCanvasTexture("#1c1932", "#a5b4fc", [
+        { text: "🛏️ GEDUNG D · MESS & ASRAMA KARYAWAN", y: 78, font: "bold 32px serif", color: "#fde047" },
+        { text: `${MESS_BEDS.length} TEMPAT TIDUR · AUTOSCALE DORMITORY`, y: 156, font: "bold 28px sans-serif", color: "#ffffff" },
+        { text: `${activeCnt} Karyawan Aktif memiliki kasur pribadi di sini`, y: 230, font: "italic 23px serif", color: "#c7d2fe" }
+      ], 720, 300);
+      const messWallBoard = new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.0, 0.10), new THREE.MeshBasicMaterial({ map: messWallTex }));
+      messWallBoard.position.set(0, 2.3, -(layout.depth / 2) + 0.25);
+      bldgMess.add(messWallBoard);
 
-      bg.position.set(b.x, 0, b.z);
-      scene.add(bg);
-    });
+      if (ROOM_VIEWS && ROOM_VIEWS.REST_MESS) {
+        ROOM_VIEWS.REST_MESS.radius = Math.max(22.0, layout.depth * 1.35);
+        ROOM_VIEWS.REST_MESS.title = `🛏️ Gedung D · Mess & Asrama Istirahat (${MESS_BEDS.length} Tempat Tidur · ${activeCnt} Staf)`;
+      }
+
+      MESS_BEDS.forEach((b, idx) => {
+        const bg = new THREE.Group();
+        const frame = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.28, 2.45), _messOakMat);
+        frame.position.y = 0.20;
+        frame.castShadow = true;
+        frame.receiveShadow = true;
+        bg.add(frame);
+        const headb = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.88, 0.13), _messOakMat);
+        headb.position.set(0, 0.54, -1.18);
+        bg.add(headb);
+        const matt = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.20, 2.28), _messMattressMat);
+        matt.position.y = 0.40;
+        bg.add(matt);
+        const duvet = new THREE.Mesh(
+          new THREE.BoxGeometry(1.33, 0.08, 1.48),
+          new THREE.MeshStandardMaterial({ color: MESS_DUVET_PALETTE[idx % MESS_DUVET_PALETTE.length], roughness: 0.85 })
+        );
+        duvet.position.set(0, 0.52, 0.34);
+        bg.add(duvet);
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.15, 0.42), _messPillowMat);
+        pil.position.set(0, 0.54, -0.78);
+        bg.add(pil);
+        const stand = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.46, 0.40), _messOakMat);
+        stand.position.set(0.96, 0.23, -0.90);
+        bg.add(stand);
+        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 0.20, 12), _messLampGlowMat);
+        lamp.position.set(0.96, 0.58, -0.90);
+        bg.add(lamp);
+
+        bg.position.set(b.x, 0, b.z);
+        scene.add(bg);
+        MESS_BED_MESHES.push(bg);
+      });
+    }
+    rebuildMessDormitoryForCount(agents.length);
 
     const plankLineMat = new THREE.MeshBasicMaterial({ color: 0x8a6f4d, transparent: true, opacity: 0.16 });
     for (let i = -12.5; i <= 12.5; i += 0.9) {
@@ -4246,6 +4290,17 @@
       chair: new THREE.MeshStandardMaterial({ color: 0x3a3f4a, roughness: 0.75 })
     };
 
+    const AGENT_DESK_MESHES = [];
+
+    function clearAllAgentDesks() {
+      while (AGENT_DESK_MESHES.length > 0) {
+        const dg = AGENT_DESK_MESHES.pop();
+        if (dg) {
+          try { if (dg.parent) dg.parent.remove(dg); else scene.remove(dg); } catch (e) {}
+        }
+      }
+    }
+
     function buildOrientedDesk(x, z, rotY, y = 0, targetParent = null) {
       const dg = new THREE.Group();
 
@@ -4320,9 +4375,11 @@
         dg.add(arm);
       }
 
-      dg.position.set(x, 0, z);
+      dg.position.set(x, y || 0, z);
       dg.rotation.y = rotY;
-      scene.add(dg);
+      (targetParent || scene).add(dg);
+      AGENT_DESK_MESHES.push(dg);
+      return dg;
     }
 
     const CHAR_SKIN_TONES = [0xf2d2b6, 0xe6bc98, 0xd4a27c, 0xc08a62, 0xf5dcc6, 0xa8724e];
@@ -6175,6 +6232,58 @@
       }
     }
 
+    async function postChatAsyncWithPolling(apiUrl, reqBody, onProgress) {
+      const startRes = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...reqBody, asyncJob: true })
+      });
+      const startData = await startRes.json();
+      if (!startData || !startData.asyncJob || !startData.jobId) {
+        return startData;
+      }
+      const jobId = startData.jobId;
+      let netFails = 0;
+      const deadline = Date.now() + 15 * 60 * 1000;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 1600));
+        try {
+          const pollRes = await fetch(`/api/chat-job?id=${encodeURIComponent(jobId)}`, { cache: "no-store" });
+          if (pollRes.status === 404) {
+            throw new Error("Sesi proses obrolan tidak ditemukan karena server baru saja reload. Silakan kirim ulang.");
+          }
+          const pollData = await pollRes.json();
+          netFails = 0;
+          if (pollData && pollData.status === "done" && pollData.payload) {
+            return pollData.payload;
+          }
+          if (typeof onProgress === "function") {
+            onProgress(pollData.liveStepStatus || "", pollData.elapsedSec || 0);
+          }
+        } catch (pollErr) {
+          if (String(pollErr && pollErr.message || "").includes("Sesi proses obrolan tidak ditemukan")) {
+            throw pollErr;
+          }
+          netFails += 1;
+          if (netFails >= 6) throw pollErr;
+        }
+      }
+      throw new Error("Waktu proses obrolan melebihi 15 menit.");
+    }
+
+    function updateChatPlaceholderProgress(historyKey, placeholderId, stepText, elapsedSec) {
+      const list = agentChatHistories[historyKey];
+      if (!Array.isArray(list)) return;
+      const item = list.find(x => x && x.id === placeholderId);
+      if (!item) return;
+      const secTag = elapsedSec >= 4 ? ` (${elapsedSec}d)` : "";
+      const nextText = stepText ? `${stepText}${secTag}` : `⏳ Sedang menyusun jawaban...${secTag}`;
+      if (item.text !== nextText) {
+        item.text = nextText;
+        renderChatIfActive(historyKey);
+      }
+    }
+
     function openAnalyticsModal() {
       const modal = document.getElementById("modal-analytics");
       modal.classList.remove("hidden");
@@ -6210,20 +6319,13 @@
     let OFFICE_OFF_MODE = localStorage.getItem("luxvite_office_off_mode") === "true";
 
     function getMessRestSlot(idx) {
+      if (idx >= MESS_BEDS.length) {
+        rebuildMessDormitoryForCount(idx + 1);
+      }
       if (idx < MESS_BEDS.length) {
         return { ...MESS_BEDS[idx], rotY: 0 };
       }
-      // Area lounge & kursi santai Gedung D (X: -39..-25, Z: -4.2..+4.2) untuk staf ke-13 dst agar rapi tidak menumpuk
-      const overflowIdx = idx - MESS_BEDS.length;
-      const cols = 6;
-      const col = overflowIdx % cols;
-      const row = Math.floor(overflowIdx / cols);
-      return {
-        x: -38.8 + col * 2.6,
-        y: 0,
-        z: -4.4 + row * 2.35,
-        rotY: (row % 2 === 0 ? 0 : Math.PI)
-      };
+      return { x: -39.0 + (idx % 6) * 2.8, y: 0, z: 0, rotY: 0 };
     }
 
     function updateOfficeOffUI() {
@@ -8041,10 +8143,9 @@
           .slice(-(winSize + 1))
           .map(x => ({ role: x.isCEO ? "user" : "assistant", content: x.text }));
 
-        const res = await fetch(apiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const data = await postChatAsyncWithPolling(
+          apiUrl,
+          {
             agentId: ag.id,
             agentName: ag.name,
             agentRole: ag.role,
@@ -8060,13 +8161,16 @@
             prompt: val,
             history: llmHistory,
             attachments: attachmentsToSend
-          })
-        });
-        const data = await res.json();
+          },
+          (stepTxt, elapsed) => updateChatPlaceholderProgress(historyKey, placeholderId, stepTxt, elapsed)
+        );
         removeChatPlaceholder(historyKey, placeholderId);
         ag.isBusyWorking = false;
 
         if (data.ok) {
+          if (data.roster && Array.isArray(data.roster.agents) && data.roster.agents.length !== agents.length) {
+            applyRosterFromServer(data.roster);
+          }
           ag.lastError = "";
           if (Array.isArray(data.directives)) activeCeoDirectives = data.directives;
           if (Array.isArray(data.taskboard)) TASKBOARD_ITEMS = data.taskboard;
@@ -11896,21 +12000,41 @@
     function _computeRosterDeskCoord(room, idxInRoom) {
       const rc = ROOM_CENTERS[room] || ROOM_CENTERS.ADMIN;
       const roomSlots = {
-        SOCIAL:      [ {x:-13.5,z:6.5,rotY:0},{x:-10.2,z:6.5,rotY:0},{x:-6.8,z:6.5,rotY:0},{x:-13.5,z:9.8,rotY:Math.PI},{x:-10.2,z:9.8,rotY:Math.PI},{x:-6.8,z:9.8,rotY:Math.PI} ],
-        THEMES:      [ {x:-13.5,z:-7.8,rotY:0},{x:-10.2,z:-7.8,rotY:0},{x:-6.8,z:-7.8,rotY:0},{x:-13.5,z:-4.2,rotY:Math.PI},{x:-10.2,z:-4.2,rotY:Math.PI},{x:-6.8,z:-4.2,rotY:Math.PI} ],
-        GROWTH:      [ {x:7.0,z:-8.0,rotY:0},{x:10.5,z:-8.0,rotY:0},{x:13.8,z:-8.0,rotY:0},{x:7.0,z:-4.4,rotY:Math.PI},{x:10.5,z:-4.4,rotY:Math.PI},{x:13.8,z:-4.4,rotY:Math.PI} ],
-        ADMIN:       [ {x:8.5,z:5.6,rotY:0},{x:11.6,z:5.6,rotY:0},{x:14.2,z:5.6,rotY:0},{x:8.5,z:8.8,rotY:Math.PI},{x:11.6,z:8.8,rotY:Math.PI} ],
-        ENGINEERING: [ {x:29.5,z:-8.2,rotY:0},{x:33.5,z:-8.2,rotY:0},{x:37.5,z:-8.2,rotY:0},{x:29.5,z:-4.5,rotY:Math.PI},{x:33.5,z:-4.5,rotY:Math.PI},{x:37.5,z:-4.5,rotY:Math.PI} ],
-        FINANCE:     [ {x:29.5,z:4.8,rotY:0},{x:33.5,z:4.8,rotY:0},{x:37.5,z:4.8,rotY:0},{x:31.5,z:8.4,rotY:Math.PI},{x:35.5,z:8.4,rotY:Math.PI} ],
+        SOCIAL:      [ {x:-14.6,z:6.3,rotY:0},{x:-11.6,z:6.3,rotY:0},{x:-8.6,z:6.3,rotY:0},{x:-5.6,z:6.3,rotY:0},
+                       {x:-14.6,z:9.8,rotY:Math.PI},{x:-11.6,z:9.8,rotY:Math.PI},{x:-8.6,z:9.8,rotY:Math.PI},{x:-5.6,z:9.8,rotY:Math.PI},
+                       {x:-14.6,z:11.8,rotY:0},{x:-11.6,z:11.8,rotY:0},{x:-8.6,z:11.8,rotY:0},{x:-5.6,z:11.8,rotY:0} ],
+        THEMES:      [ {x:-14.6,z:-8.2,rotY:0},{x:-11.6,z:-8.2,rotY:0},{x:-8.6,z:-8.2,rotY:0},{x:-5.6,z:-8.2,rotY:0},
+                       {x:-14.6,z:-4.6,rotY:Math.PI},{x:-11.6,z:-4.6,rotY:Math.PI},{x:-8.6,z:-4.6,rotY:Math.PI},{x:-5.6,z:-4.6,rotY:Math.PI},
+                       {x:-14.6,z:-10.6,rotY:0},{x:-11.6,z:-10.6,rotY:0},{x:-8.6,z:-10.6,rotY:0},{x:-5.6,z:-10.6,rotY:0} ],
+        GROWTH:      [ {x:6.2,z:-8.2,rotY:0},{x:9.2,z:-8.2,rotY:0},{x:12.2,z:-8.2,rotY:0},{x:15.2,z:-8.2,rotY:0},
+                       {x:6.2,z:-4.6,rotY:Math.PI},{x:9.2,z:-4.6,rotY:Math.PI},{x:12.2,z:-4.6,rotY:Math.PI},{x:15.2,z:-4.6,rotY:Math.PI},
+                       {x:6.2,z:-10.6,rotY:0},{x:9.2,z:-10.6,rotY:0},{x:12.2,z:-10.6,rotY:0},{x:15.2,z:-10.6,rotY:0} ],
+        ADMIN:       [ {x:6.8,z:5.6,rotY:0},{x:9.8,z:5.6,rotY:0},{x:12.8,z:5.6,rotY:0},{x:15.6,z:5.6,rotY:0},
+                       {x:6.8,z:9.0,rotY:Math.PI},{x:9.8,z:9.0,rotY:Math.PI},{x:12.8,z:9.0,rotY:Math.PI},{x:15.6,z:9.0,rotY:Math.PI},
+                       {x:6.8,z:11.4,rotY:0},{x:9.8,z:11.4,rotY:0},{x:12.8,z:11.4,rotY:0},{x:15.6,z:11.4,rotY:0} ],
+        ENGINEERING: [ {x:27.5,z:-8.2,rotY:0},{x:31.0,z:-8.2,rotY:0},{x:34.5,z:-8.2,rotY:0},{x:38.0,z:-8.2,rotY:0},
+                       {x:27.5,z:-4.5,rotY:Math.PI},{x:31.0,z:-4.5,rotY:Math.PI},{x:34.5,z:-4.5,rotY:Math.PI},{x:38.0,z:-4.5,rotY:Math.PI},
+                       {x:27.5,z:-10.8,rotY:0},{x:31.0,z:-10.8,rotY:0},{x:34.5,z:-10.8,rotY:0},{x:38.0,z:-10.8,rotY:0} ],
+        FINANCE:     [ {x:27.5,z:4.8,rotY:0},{x:31.0,z:4.8,rotY:0},{x:34.5,z:4.8,rotY:0},{x:38.0,z:4.8,rotY:0},
+                       {x:27.5,z:8.4,rotY:Math.PI},{x:31.0,z:8.4,rotY:Math.PI},{x:34.5,z:8.4,rotY:Math.PI},{x:38.0,z:8.4,rotY:Math.PI},
+                       {x:27.5,z:11.0,rotY:0},{x:31.0,z:11.0,rotY:0},{x:34.5,z:11.0,rotY:0},{x:38.0,z:11.0,rotY:0} ],
       };
       const slots = roomSlots[room];
       if (slots && slots.length) {
-        const s = slots[idxInRoom % slots.length];
-        const jitter = idxInRoom >= slots.length ? ((idxInRoom - slots.length + 1) * 1.3) : 0;
-        return { x: s.x + jitter, y: 0, z: s.z, rotY: s.rotY };
+        if (idxInRoom < slots.length) {
+          const s = slots[idxInRoom];
+          return { x: s.x, y: 0, z: s.z, rotY: s.rotY };
+        }
+        const extra = idxInRoom - slots.length;
+        const col = extra % 4;
+        const extraRow = Math.floor(extra / 4) + 1;
+        const base = slots[col];
+        const zDir = base.z >= 0 ? 1 : -1;
+        return { x: base.x, y: 0, z: base.z + zDir * (extraRow * 2.6), rotY: extraRow % 2 === 0 ? 0 : Math.PI };
       }
-      const off = (idxInRoom % 4) * 2.2 - 2.2;
-      return { x: (rc.x || 0) + off, y: 0, z: (rc.z || 0) + 1.5, rotY: Math.PI };
+      const off = (idxInRoom % 4) * 2.5 - 3.75;
+      const rOff = Math.floor(idxInRoom / 4) * 2.8;
+      return { x: (rc.x || 0) + off, y: 0, z: (rc.z || 0) + 1.5 + rOff, rotY: Math.PI };
     }
 
     function applyRosterFromServer(roster) {
@@ -11957,16 +12081,33 @@
         return;
       }
 
-      // Remove previous 3D agent character meshes cleanly
+      // Remove previous 3D agent character meshes & rebuild autoscaled 3D desks, chairs, and Gedung D Mess beds cleanly!
+      const prevStates = {};
+      agents.forEach(a => { prevStates[String(a.id)] = a.workState; });
       while (agentMeshes.length > 0) {
         const m = agentMeshes.pop();
         if (m && m.group) {
           try { scene.remove(m.group); } catch (e) {}
         }
       }
+      clearAllAgentDesks();
       agents.length = 0;
-      nextAgents.forEach(a => agents.push(a));
-      agents.forEach(a => buildChibiCharacter(a));
+      nextAgents.forEach(a => {
+        a.workState = prevStates[String(a.id)] || (OFFICE_OFF_MODE ? "RESTING" : "WORKING");
+        agents.push(a);
+      });
+      rebuildMessDormitoryForCount(agents.length);
+      agents.forEach((a, idx) => {
+        if (a.hasDesk) {
+          buildOrientedDesk(a.homePos.x, a.homePos.z, a.homePos.rotY, a.homePos.y || 0);
+        }
+        if (a.workState === "RESTING" || OFFICE_OFF_MODE) {
+          const bedSlot = getMessRestSlot(idx);
+          a.pos = { ...bedSlot };
+          a.targetPos = { ...bedSlot };
+        }
+        buildChibiCharacter(a);
+      });
       rebuildFloatingDOM();
       renderRoomTabsAndFloorBar();
       renderSidebarAndTable();

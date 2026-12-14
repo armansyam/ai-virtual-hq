@@ -13,9 +13,9 @@ import server  # noqa: E402
 
 
 def raw_email(frm="Rina <rina@contoh.com>", to="support@luxvite.id", subject="Undangan saya belum bisa dibuka",
-              body="Halo, undangan saya error.\n\nOn Mon, Tim wrote:\n> lama", **headers):
+              body="Halo, undangan saya error.\n\nOn Mon, Tim wrote:\n> lama", message_id="<abc123@contoh.com>", **headers):
     m = EmailMessage()
-    m["From"], m["To"], m["Subject"], m["Message-ID"] = frm, to, subject, "<abc123@contoh.com>"
+    m["From"], m["To"], m["Subject"], m["Message-ID"] = frm, to, subject, message_id
     for k, v in headers.items():
         m[k.replace("_", "-")] = v
     m.set_content(body)
@@ -173,13 +173,52 @@ class EmailFlow(unittest.TestCase):
         self.assertEqual(len(out), 1)
         msg = self.sent[0]
         self.assertEqual(msg["To"], "rina@contoh.com")
-        self.assertEqual(msg["From"], "Luxvite Support <support@luxvite.id>")
+        self.assertEqual(msg["From"], "Luxvite Support <kotak@gmail.com>")
+        self.assertEqual(msg["Reply-To"], "kotak@gmail.com")
         self.assertEqual(msg["In-Reply-To"], "<abc123@contoh.com>")
+        self.assertIn("support@luxvite.id", msg.get_body().get_content())
+        self.assertEqual(self.state["inbox"][eid]["sentMessageId"], "<sent1@luxvite.id>")
         self.assertEqual(self.queue[0]["status"], "TERKIRIM")
         self.assertEqual(self.state["inbox"][eid]["status"], "replied")
         # dikirim sekali saja
         with self.patches():
             self.assertEqual(server.send_passed_email_drafts([res["dir"]]), [])
+
+    def test_followup_reply_to_gmail_detected_while_stranger_gmail_ignored(self):
+        # 1) Email baru mandiri yang langsung dikirim ke kotak@gmail.com (tanpa lewat support@luxvite.id) WAJIB diabaikan & tetap unread
+        n, seen = self.poll([raw_email(frm="Budi <budi@contoh.com>", to="kotak@gmail.com", subject="Tanya paket", message_id="<budi1@contoh.com>")])
+        self.assertEqual(n, 0)
+        self.assertEqual(seen, [])
+
+        # 2) Klien Rina mengirim email pertama lewat pintu resmi support@luxvite.id, lalu Putri membalas via kotak@gmail.com
+        self.poll([raw_email()])
+        eid = self.tb[0]["emailId"]
+        res = self.draft(eid)
+        orig = hq_email.send_reply
+        hq_email.send_reply = lambda user, pw, msg: self.sent.append(msg) or "<sent1@gmail.com>"
+        try:
+            with self.patches():
+                server.send_passed_email_drafts([res["dir"]])
+        finally:
+            hq_email.send_reply = orig
+
+        # 3) Klien Rina menekan tombol Reply (otomatis ke kotak@gmail.com tanpa ada support@luxvite.id di header) -> terdeteksi kontinuitas thread!
+        n2, seen2 = self.poll([
+            raw_email(
+                frm="Rina <rina@contoh.com>",
+                to="Luxvite Support <kotak@gmail.com>",
+                subject="Re: Undangan saya belum bisa dibuka",
+                body="Terima kasih Kak, sekarang bagaimana cara ganti foto sampul?",
+                message_id="<rina-reply-2@contoh.com>",
+                In_Reply_To="<sent1@gmail.com>",
+                References="<abc123@contoh.com> <sent1@gmail.com>",
+            )
+        ])
+        self.assertEqual(n2, 1)
+        self.assertEqual(seen2, ["0"])
+        self.assertEqual(len(self.tb), 2)
+        self.assertEqual(self.tb[1]["dept"], "ADMIN")
+        self.assertEqual(self.tb[1]["status"], "TODO")
 
     def test_daily_limit_stops_sending(self):
         self.poll([raw_email()])

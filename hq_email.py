@@ -75,9 +75,11 @@ def parse_message(raw):
     msg = email.message_from_bytes(raw)
     name, addr = parseaddr(_dh(msg.get("From")))
     mid = _clean_hdr(msg.get("Message-ID"))
+    irt = _clean_hdr(msg.get("In-Reply-To"))
     return {
         "id": hashlib.sha1((mid or raw[:400].decode("latin-1", "replace")).encode("utf-8", "replace")).hexdigest()[:12],
         "messageId": mid,
+        "inReplyTo": irt,
         "references": _clean_hdr(msg.get("References")),
         "fromName": _clean_hdr(name),
         "fromAddr": _clean_hdr(addr).lower(),
@@ -99,6 +101,38 @@ def addressed_to(parsed, address):
     return str(address or "").strip().lower() in (parsed.get("recipients") or [])
 
 
+_MSGID_TOKEN_RE = re.compile(r"<[^>\s]+>")
+_RE_PREFIX_RE = re.compile(r"^(?:(?:re|balas|bls|aw|sv)\s*:\s*)+", re.I)
+
+
+def _norm_subject(subj):
+    return re.sub(r"\s+", " ", _RE_PREFIX_RE.sub("", str(subj or "").strip())).strip().lower()
+
+
+def extract_msg_ids(*values):
+    out = set()
+    for val in values:
+        for tok in _MSGID_TOKEN_RE.findall(str(val or "")):
+            out.add(tok.strip())
+    return out
+
+
+def is_cs_followup(parsed, known_msg_ids=(), active_threads=()):
+    """True bila email yang masuk langsung ke kotak Gmail (tanpa melewati support@luxvite.id lagi) adalah balasan lanjutan
+    dari percakapan CS yang sudah ada — dibuktikan lewat kecocokan In-Reply-To / References dengan Message-ID tiket CS,
+    atau balasan 'Re:' dari pengirim & subjek tiket CS yang sama."""
+    refs = extract_msg_ids(parsed.get("inReplyTo"), parsed.get("references"))
+    if refs and known_msg_ids and (refs & set(known_msg_ids)):
+        return True
+    subj = str(parsed.get("subject") or "").strip()
+    sender = str(parsed.get("fromAddr") or "").strip().lower()
+    if sender and _RE_PREFIX_RE.match(subj) and active_threads:
+        norm = _norm_subject(subj)
+        if norm and (sender, norm) in set(active_threads):
+            return True
+    return False
+
+
 def is_automated(parsed, own_addresses=()):
     """Email otomatis (balasan otomatis, buletin, notifikasi, pantulan) dan email dari alamat kita sendiri tidak dibalas."""
     addr = parsed.get("fromAddr") or ""
@@ -115,14 +149,16 @@ def _imap(user, password):
     return conn
 
 
-def fetch_unseen(user, password, support_address, limit=10):
-    """Email belum dibaca yang ditujukan ke alamat support. Tidak menandai terbaca: itu dilakukan mark_seen setelah tersimpan."""
+def fetch_unseen(user, password, support_address, limit=15):
+    """Email belum dibaca yang ditujukan ke alamat support ATAU masuk ke kotak Gmail (untuk dicek apakah balasan thread CS).
+    Tidak menandai terbaca: mark_seen hanya dipanggil untuk email yang sah milik CS."""
     conn = _imap(user, password)
     try:
         conn.select("INBOX")
-        typ, data = conn.uid("SEARCH", "X-GM-RAW", f'"to:{support_address} is:unread"')
+        q_raw = f'"(to:{support_address} OR to:{user}) is:unread"' if user and user.lower() != str(support_address or "").lower() else f'"to:{support_address} is:unread"'
+        typ, data = conn.uid("SEARCH", "X-GM-RAW", q_raw)
         if typ != "OK":
-            typ, data = conn.uid("SEARCH", None, "UNSEEN", "TO", support_address)
+            typ, data = conn.uid("SEARCH", None, "UNSEEN")
         uids = (data[0] or b"").split()[-limit:] if typ == "OK" and data else []
         out = []
         for uid in uids:
@@ -152,13 +188,26 @@ def mark_seen(user, password, uids):
             pass
 
 
-def build_reply(from_addr, from_name, to_addr, subject, body, in_reply_to, references):
+def append_support_footer(body, support_address="", from_name="Luxvite Support"):
+    text = str(body or "").rstrip()
+    sup = _clean_hdr(support_address)
+    if not sup:
+        return text
+    tail = text[-220:].lower()
+    if f"\n--\n" in text[-260:] and sup.lower() in tail:
+        return text
+    label = _clean_hdr(from_name) or "Luxvite Support"
+    return f"{text}\n\n--\n{label}\nEmail resmi layanan pelanggan: {sup}"
+
+
+def build_reply(from_addr, from_name, to_addr, subject, body, in_reply_to, references, support_footer_addr=""):
     c_from_addr = _clean_hdr(from_addr)
     c_from_name = _clean_hdr(from_name)
     c_to_addr = _clean_hdr(to_addr)
     c_subject = _clean_hdr(subject) or "(tanpa subjek)"
     c_irt = _clean_hdr(in_reply_to)
     c_refs = _clean_hdr(references)
+    final_body = append_support_footer(body, support_footer_addr, c_from_name or "Luxvite Support") if support_footer_addr else str(body or "")
     m = EmailMessage()
     m["From"] = f"{c_from_name} <{c_from_addr}>" if c_from_name else c_from_addr
     m["To"] = c_to_addr
@@ -169,7 +218,7 @@ def build_reply(from_addr, from_name, to_addr, subject, body, in_reply_to, refer
         m["References"] = _clean_hdr(f"{c_refs} {c_irt}")
     m["Date"] = formatdate(localtime=True)
     m["Message-ID"] = make_msgid(domain=(c_from_addr.split("@")[-1] or "localhost"))
-    m.set_content(body)
+    m.set_content(final_body)
     return m
 
 

@@ -1925,6 +1925,23 @@ class Pm2AtelierAndSelfHeal(unittest.TestCase):
         self.assertEqual(patches[0]["liveStepStatus"], "")
         self.assertEqual(patches[0]["replaceAgentWorkStates"]["13"], "RESTING")
 
+    def test_async_chat_job_and_3d_office_autoscaling_hooks(self):
+        jid = server._start_async_chat_job(lambda: {"reply": "Siap CEO, laporan selesai.", "roster": []})
+        deadline = time.time() + 3.0
+        job = server.get_async_chat_job(jid)
+        while job and job.get("status") == "running" and time.time() < deadline:
+            time.sleep(0.02)
+            job = server.get_async_chat_job(jid)
+        self.assertIsNotNone(job)
+        self.assertEqual(job["status"], "done")
+        self.assertEqual(job["payload"]["reply"], "Siap CEO, laporan selesai.")
+
+        html_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "index.html")
+        with open(html_path, encoding="utf-8") as f:
+            ui_src = f.read()
+        for hook in ("postChatAsyncWithPolling", "rebuildMessDormitoryForCount", "clearAllAgentDesks", "computeMessBedCoords"):
+            self.assertIn(hook, ui_src)
+
 
 if __name__ == "__main__":
     unittest.main()

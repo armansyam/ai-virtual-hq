@@ -9428,6 +9428,23 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 self._send_unauthorized()
                 return
 
+        if clean_path == "/api/chat-job":
+            jid = (qs_map.get("id") or [""])[0].strip()
+            job = get_async_chat_job(jid)
+            if not job:
+                self._send_json(404, {"ok": False, "error": "Sesi obrolan tidak ditemukan."})
+                return
+            if job.get("status") == "done":
+                self._send_json(200, {"ok": True, "status": "done", "payload": job.get("payload")})
+            else:
+                self._send_json(200, {
+                    "ok": True,
+                    "status": "running",
+                    "elapsedSec": int(max(0.0, time.time() - float(job.get("startedAt") or time.time()))),
+                    "liveStepStatus": str(load_world_state().get("liveStepStatus") or ""),
+                })
+            return
+
         if clean_path == "/api/system/self-diagnose":
             do_heal = (qs_map.get("heal") or ["1"])[0].strip().lower() not in ("0", "false", "no")
             self._send_json(200, run_hq_self_diagnose(auto_heal=do_heal))
@@ -9460,7 +9477,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 "token_budget": check_daily_token_budget(),
             }
             resp["chatEpoch"] = load_chat_day()["epoch"]
-            resp["teamSig"] = ",".join(str(m["id"]) for m in hq_team.TEAM)  # berubah saat staf direkrut/diberhentikan
+            resp["teamSig"] = "|".join(f"{m['id']}:{m.get('room','')}:{m.get('role','')}" for m in hq_team.TEAM)  # berubah saat staf direkrut/jobdesk diubah/diberhentikan
             if include_chat or int(world.get("chatVersion") or 1) > client_chat_ver:
                 resp["histories"] = load_chat_histories()
                 resp["directives"] = load_ceo_directives()
@@ -10212,6 +10229,23 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             kind = kind if kind in ("bulanan", "mingguan", "darurat") else "bulanan"
             threading.Thread(target=run_target_meeting, args=(kind, "dipanggil CEO"), daemon=True).start()
             self._send_json(200, {"ok": True, "started": kind})
+            return
+
+        if clean_path == "/api/chat-job":
+            jid = (qs_map.get("id") or [""])[0].strip()
+            job = get_async_chat_job(jid)
+            if not job:
+                self._send_json(404, {"ok": False, "error": "Sesi obrolan tidak ditemukan."})
+                return
+            if job.get("status") == "done":
+                self._send_json(200, {"ok": True, "status": "done", "payload": job.get("payload")})
+            else:
+                self._send_json(200, {
+                    "ok": True,
+                    "status": "running",
+                    "elapsedSec": int(max(0.0, time.time() - float(job.get("startedAt") or time.time()))),
+                    "liveStepStatus": str(load_world_state().get("liveStepStatus") or ""),
+                })
             return
 
         if clean_path == "/api/system/self-diagnose":
@@ -10999,51 +11033,58 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                     })
                 return turns, bubbles
 
-            set_agents_busy(busy_ids, True)
-            try:
+            def _run_townhall_work():
+                set_agents_busy(busy_ids, True)
                 try:
-                    capture_ceo_standing_rule(prompt, room=target_room)
-                except Exception:
-                    pass
-                live_ctx, executed_tools = build_dynamic_mcp_context_with_trace(prompt, room=target_room)
-                lead_meta_pre = speaker_meta.get(first_key) or {"agentId": 10, "sender": "Raka · GM / COO"}
-                lead_name_pre = lead_meta_pre["sender"].split("·")[0].strip()
-                reply_raw, used_engine = run_agent_with_tool_loop(
-                    model_id, endpoint, api_key, sys_prompt, history, prompt,
-                    attachments=attachments, live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=target_room,
-                    agent_id=lead_meta_pre.get("agentId", 10), agent_name=lead_name_pre, ceo_direct=True
-                )
-                lead_meta = speaker_meta.get(first_key) or {"agentId": 10, "sender": "Raka · GM / COO"}
-                lead_name = lead_meta["sender"].split("·")[0].strip()
-                lead_role = lead_meta["sender"].split("·")[-1].strip() if "·" in lead_meta["sender"] else "Manajer"
-                reply, auto_exec, coord_ev = extract_and_execute_approved_from_reply(
-                    reply_raw, prompt, history, room=target_room,
-                    agent_id=lead_meta["agentId"], agent_name=lead_name, agent_role=lead_role, used_engine=used_engine
-                )
-                turns, speaker_bubbles = parse_turns(reply)
-                resp_payload = {
-                    "ok": True,
-                    "live": True,
-                    "engine": used_engine,
-                    "reply": reply,
-                    "turns": turns,
-                    "speakerBubbles": speaker_bubbles,
-                    "toolCalls": executed_tools,
-                    "autoExecution": auto_exec,
-                    "coordination": coord_ev,
-                    "world": load_world_state(),
-                }
-                if auto_exec:
-                    resp_payload["taskboard"] = load_taskboard()
-                    resp_payload["deliverables"] = load_agent_deliverables()
-                    resp_payload["directives"] = load_ceo_directives()
-                self._send_json(200, resp_payload)
+                    try:
+                        capture_ceo_standing_rule(prompt, room=target_room)
+                    except Exception:
+                        pass
+                    live_ctx, executed_tools = build_dynamic_mcp_context_with_trace(prompt, room=target_room)
+                    lead_meta_pre = speaker_meta.get(first_key) or {"agentId": 10, "sender": "Raka · GM / COO"}
+                    lead_name_pre = lead_meta_pre["sender"].split("·")[0].strip()
+                    reply_raw, used_engine = run_agent_with_tool_loop(
+                        model_id, endpoint, api_key, sys_prompt, history, prompt,
+                        attachments=attachments, live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=target_room,
+                        agent_id=lead_meta_pre.get("agentId", 10), agent_name=lead_name_pre, ceo_direct=True
+                    )
+                    lead_meta = speaker_meta.get(first_key) or {"agentId": 10, "sender": "Raka · GM / COO"}
+                    lead_name = lead_meta["sender"].split("·")[0].strip()
+                    lead_role = lead_meta["sender"].split("·")[-1].strip() if "·" in lead_meta["sender"] else "Manajer"
+                    reply, auto_exec, coord_ev = extract_and_execute_approved_from_reply(
+                        reply_raw, prompt, history, room=target_room,
+                        agent_id=lead_meta["agentId"], agent_name=lead_name, agent_role=lead_role, used_engine=used_engine
+                    )
+                    turns, speaker_bubbles = parse_turns(reply)
+                    resp_payload = {
+                        "ok": True,
+                        "live": True,
+                        "engine": used_engine,
+                        "reply": reply,
+                        "turns": turns,
+                        "speakerBubbles": speaker_bubbles,
+                        "toolCalls": executed_tools,
+                        "autoExecution": auto_exec,
+                        "coordination": coord_ev,
+                        "world": load_world_state(),
+                        "roster": load_roster(),
+                    }
+                    if auto_exec:
+                        resp_payload["taskboard"] = load_taskboard()
+                        resp_payload["deliverables"] = load_agent_deliverables()
+                        resp_payload["directives"] = load_ceo_directives()
+                    return resp_payload
+                except Exception as err:
+                    return {"ok": False, "modelError": True, "error": CHAT_MODEL_DOWN_TEXT, "detail": str(err), "model_health": load_model_health_cache()}
+                finally:
+                    set_agents_busy(busy_ids, False)
+
+            if bool(body.get("asyncJob")):
+                jid = _start_async_chat_job(_run_townhall_work)
+                self._send_json(200, {"ok": True, "asyncJob": True, "jobId": jid})
                 return
-            except Exception as err:
-                self._send_json(200, {"ok": False, "modelError": True, "error": CHAT_MODEL_DOWN_TEXT, "detail": str(err), "model_health": load_model_health_cache()})
-                return
-            finally:
-                set_agents_busy(busy_ids, False)
+            self._send_json(200, _run_townhall_work())
+            return
 
         if self.path.startswith("/api/run-agent"):
             agent_id = body.get("agentId")
@@ -11075,47 +11116,94 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 f"[[EXECUTE_APPROVED:{{\"title\":\"Judul singkat keputusan/tugas\",\"dept\":\"{room}\",\"decision\":\"1-2 kalimat keputusan final yang dikunci ke Memory Obsidian\",\"relatedDepts\":[],\"deliverableMd\":\"# Dokumen Hasil Eksekusi Lengkap...\\n(Tulis hasil kerja lengkap dalam Markdown)\"}}]]"
             )
 
-            set_agents_busy([agent_id] if agent_id is not None else [10], True)
-            try:
+            def _run_single_agent_work():
+                set_agents_busy([agent_id] if agent_id is not None else [10], True)
                 try:
-                    capture_ceo_standing_rule(prompt, room=room)
-                except Exception:
-                    pass
-                live_ctx, executed_tools = build_dynamic_mcp_context_with_trace(prompt, room=room, agent_id=agent_id)
-                reply_raw, used_engine = run_agent_with_tool_loop(
-                    model_id, endpoint, api_key, sys_prompt, history, prompt,
-                    attachments=attachments, live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=room,
-                    agent_id=agent_id, agent_name=agent_name, ceo_direct=True
-                )
-                reply, auto_exec, coord_ev = extract_and_execute_approved_from_reply(
-                    reply_raw, prompt, history, room=room,
-                    agent_id=agent_id if agent_id is not None else 10,
-                    agent_name=agent_name, agent_role=agent_role, used_engine=used_engine
-                )
-                resp_payload = {
-                    "ok": True,
-                    "live": True,
-                    "engine": used_engine,
-                    "reply": reply,
-                    "suggestedRoom": room,
-                    "toolCalls": executed_tools,
-                    "autoExecution": auto_exec,
-                    "coordination": coord_ev,
-                    "world": load_world_state(),
-                }
-                if auto_exec:
-                    resp_payload["taskboard"] = load_taskboard()
-                    resp_payload["deliverables"] = load_agent_deliverables()
-                    resp_payload["directives"] = load_ceo_directives()
-                self._send_json(200, resp_payload)
+                    try:
+                        capture_ceo_standing_rule(prompt, room=room)
+                    except Exception:
+                        pass
+                    live_ctx, executed_tools = build_dynamic_mcp_context_with_trace(prompt, room=room, agent_id=agent_id)
+                    reply_raw, used_engine = run_agent_with_tool_loop(
+                        model_id, endpoint, api_key, sys_prompt, history, prompt,
+                        attachments=attachments, live_mcp_ctx=live_ctx, executed_tools=executed_tools, room=room,
+                        agent_id=agent_id, agent_name=agent_name, ceo_direct=True
+                    )
+                    reply, auto_exec, coord_ev = extract_and_execute_approved_from_reply(
+                        reply_raw, prompt, history, room=room,
+                        agent_id=agent_id if agent_id is not None else 10,
+                        agent_name=agent_name, agent_role=agent_role, used_engine=used_engine
+                    )
+                    resp_payload = {
+                        "ok": True,
+                        "live": True,
+                        "engine": used_engine,
+                        "reply": reply,
+                        "suggestedRoom": room,
+                        "toolCalls": executed_tools,
+                        "autoExecution": auto_exec,
+                        "coordination": coord_ev,
+                        "world": load_world_state(),
+                        "roster": load_roster(),
+                    }
+                    if auto_exec:
+                        resp_payload["taskboard"] = load_taskboard()
+                        resp_payload["deliverables"] = load_agent_deliverables()
+                        resp_payload["directives"] = load_ceo_directives()
+                    return resp_payload
+                except Exception as err:
+                    return {"ok": False, "modelError": True, "error": CHAT_MODEL_DOWN_TEXT, "detail": str(err), "model_health": load_model_health_cache()}
+                finally:
+                    set_agents_busy([agent_id] if agent_id is not None else [10], False)
+
+            if bool(body.get("asyncJob")):
+                jid = _start_async_chat_job(_run_single_agent_work)
+                self._send_json(200, {"ok": True, "asyncJob": True, "jobId": jid})
                 return
-            except Exception as err:
-                self._send_json(200, {"ok": False, "modelError": True, "error": CHAT_MODEL_DOWN_TEXT, "detail": str(err), "model_health": load_model_health_cache()})
-                return
-            finally:
-                set_agents_busy([agent_id] if agent_id is not None else [10], False)
+            self._send_json(200, _run_single_agent_work())
+            return
 
         self._send_json(404, {"ok": False, "error": "Endpoint tidak ditemukan"})
+
+
+_CHAT_JOBS = {}
+_CHAT_JOBS_LOCK = threading.Lock()
+CHAT_JOB_TTL_SEC = 1800
+
+
+def _prune_async_chat_jobs_unlocked(now_ts):
+    expired = [k for k, v in _CHAT_JOBS.items() if v.get("status") == "done" and (now_ts - float(v.get("finishedAt") or v.get("startedAt") or 0)) > CHAT_JOB_TTL_SEC]
+    for k in expired:
+        _CHAT_JOBS.pop(k, None)
+
+
+def _start_async_chat_job(worker_fn):
+    now_ts = time.time()
+    jid = f"cjob_{int(now_ts * 1000)}_{secrets.token_hex(4)}"
+    with _CHAT_JOBS_LOCK:
+        _prune_async_chat_jobs_unlocked(now_ts)
+        _CHAT_JOBS[jid] = {"status": "running", "startedAt": now_ts, "finishedAt": 0.0, "payload": None}
+
+    def _bg():
+        try:
+            res = worker_fn()
+        except Exception as err:
+            res = {"ok": False, "modelError": True, "error": CHAT_MODEL_DOWN_TEXT, "detail": str(err)}
+        with _CHAT_JOBS_LOCK:
+            if jid in _CHAT_JOBS:
+                _CHAT_JOBS[jid].update(status="done", finishedAt=time.time(), payload=res)
+
+    threading.Thread(target=_bg, daemon=True).start()
+    return jid
+
+
+def get_async_chat_job(job_id):
+    if not job_id:
+        return None
+    with _CHAT_JOBS_LOCK:
+        _prune_async_chat_jobs_unlocked(time.time())
+        item = _CHAT_JOBS.get(job_id)
+        return dict(item) if item else None
 
 
 def _is_read_only_mcp_tool(tool_name):
@@ -13590,18 +13678,34 @@ def poll_support_inbox(force=False):
         save_email_cs_config(cfg)
         return 0
     inbox = cfg.setdefault("inbox", {})
+    known_msg_ids = set()
+    active_threads = set()
+    for prev_em in inbox.values():
+        if not isinstance(prev_em, dict):
+            continue
+        known_msg_ids |= hq_email.extract_msg_ids(prev_em.get("messageId"), prev_em.get("sentMessageId"), prev_em.get("references"))
+        p_sender = str(prev_em.get("fromAddr") or "").strip().lower()
+        p_norm = hq_email._norm_subject(prev_em.get("subject"))
+        if p_sender and p_norm:
+            active_threads.add((p_sender, p_norm))
+    for sl in (cfg.get("sentLog") or []):
+        if isinstance(sl, dict):
+            known_msg_ids |= hq_email.extract_msg_ids(sl.get("sentMessageId"))
     own = {cfg["supportAddress"].lower(), cfg["gmailUser"].lower()}
     head = (DEPT_SQUADS.get("ADMIN") or {}).get("manager") or {"id": 8, "name": "Putri"}
     new_tasks, seen = [], []
     for uid, p in fetched:
-        if not hq_email.addressed_to(p, cfg["supportAddress"]):
-            continue  # bukan email ke alamat support: tidak disentuh, tidak ditandai terbaca
+        is_direct_support = hq_email.addressed_to(p, cfg["supportAddress"])
+        is_thread_reply = (not is_direct_support) and hq_email.is_cs_followup(p, known_msg_ids, active_threads)
+        if not is_direct_support and not is_thread_reply:
+            continue  # email baru yang tidak melalui support@luxvite.id & bukan kelanjutan thread CS: tidak disentuh, tidak ditandai terbaca
         seen.append(uid)
         if p["id"] in inbox or hq_email.is_automated(p, own):
             continue
-        em = {k: p.get(k) for k in ("messageId", "references", "fromName", "fromAddr", "subject", "body", "date")}
-        em.update(status="new", receivedAt=_now_str("%Y-%m-%d %H:%M:%S"))
+        em = {k: p.get(k) for k in ("messageId", "inReplyTo", "references", "fromName", "fromAddr", "subject", "body", "date")}
+        em.update(status="new", isFollowup=bool(is_thread_reply), receivedAt=_now_str("%Y-%m-%d %H:%M:%S"))
         inbox[p["id"]] = em
+        known_msg_ids |= hq_email.extract_msg_ids(p.get("messageId"), p.get("references"))
         new_tasks.append({
             "id": f"task_email_{p['id']}", "title": f"Balas email: {str(p.get('subject') or '')[:70]}", "dept": "ADMIN",
             "picId": _cs_pic_id(), "status": "TODO", "taskType": "email_cs", "priority": "HIGH", "emailId": p["id"],
@@ -13675,18 +13779,23 @@ def send_passed_email_drafts(refs):
         if sent_today >= _email_daily_limit(cfg):
             notes.append(f"[EMAIL TERTAHAN] Batas {_email_daily_limit(cfg)} balasan/hari tercapai; '{it.get('title')}' dikirim setelah batas direset.")
             break
-        msg = hq_email.build_reply(cfg["supportAddress"], cfg.get("fromName") or "Luxvite Support", em["fromAddr"], em.get("subject") or "",
-                                   it.get("body") or "", em.get("messageId") or "", em.get("references") or "")
+        # Kirim memakai alamat SMTP Gmail asli (anti-spam: SPF/DKIM/DMARC Google 100% lulus, tanpa spoofing domain),
+        # sedangkan alamat resmi support@luxvite.id dilampirkan rapi di tanda tangan akhir email.
+        sender_addr = (cfg.get("gmailUser") or cfg["supportAddress"]).strip()
+        footer_addr = cfg["supportAddress"] if sender_addr.lower() != cfg["supportAddress"].lower() else ""
+        msg = hq_email.build_reply(sender_addr, cfg.get("fromName") or "Luxvite Support", em["fromAddr"], em.get("subject") or "",
+                                   it.get("body") or "", em.get("messageId") or "", em.get("references") or "",
+                                   support_footer_addr=footer_addr)
         try:
-            hq_email.send_reply(cfg["gmailUser"], cfg["appPassword"], msg)
+            sent_mid = hq_email.send_reply(cfg["gmailUser"], cfg["appPassword"], msg)
         except Exception as e:
             _mark_queue_item(it, status="GAGAL_KIRIM", sendError=str(e)[:300])
             notes.append(f"[EMAIL GAGAL] '{it.get('title')}' tidak terkirim: {str(e)[:160]}")
             continue
         now_s = _now_str("%Y-%m-%d %H:%M:%S")
         _mark_queue_item(it, status="TERKIRIM", sentAt=now_s)
-        em.update(status="replied", repliedAt=now_s)
-        cfg.setdefault("sentLog", []).insert(0, {"date": today, "ts": time.time(), "emailId": it.get("emailId"), "subject": em.get("subject")})
+        em.update(status="replied", repliedAt=now_s, sentMessageId=str(sent_mid or ""))
+        cfg.setdefault("sentLog", []).insert(0, {"date": today, "ts": time.time(), "emailId": it.get("emailId"), "subject": em.get("subject"), "sentMessageId": str(sent_mid or "")})
         cfg["sentLog"] = cfg["sentLog"][:500]
         sent_today += 1
         sent.append(it.get("id"))
