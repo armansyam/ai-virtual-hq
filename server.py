@@ -6564,15 +6564,18 @@ def social_live_status_line():
         cq_items = [x for x in load_content_queue() if isinstance(x, dict)]
         siap_post = [x for x in cq_items if str(x.get("status") or "").upper() == "SIAP_POSTING"]
         siap_pakai = sum(1 for x in cq_items if str(x.get("status") or "").upper() == "SIAP_DIPAKAI")
-        terkirim = sum(1 for x in cq_items if str(x.get("status") or "").upper() == "TERKIRIM")
+        posted_cnt = sum(1 for x in cq_items if str(x.get("status") or "").upper() == "POSTED")
+        today_s = time.strftime("%Y-%m-%d")
+        d_limit = int(cfg.get("dailyLimit") or 3)
+        tt_used = sum(1 for r in (cfg.get("postLog") or []) if r.get("platform") == "tiktok" and str(r.get("date")) == today_s)
         if siap_post:
             preview = "; ".join(
                 f"{x.get('id')} [{x.get('format','post')}] \"{str(x.get('title') or '')[:45]}\""
                 for x in siap_post[:8]
             )
-            line += f"\nANTREAN KONTEN LIVE (content-queue): SIAP_POSTING={len(siap_post)} ({preview}), SIAP_DIPAKAI={siap_pakai}, TERKIRIM={terkirim}. Untuk daftar lengkap panggil {{\"source\":\"social\",\"action\":\"queue\",\"status\":\"SIAP_POSTING\"}}."
+            line += f"\nANTREAN KONTEN LIVE (content-queue): SIAP_POSTING={len(siap_post)} ({preview}), SIAP_DIPAKAI={siap_pakai}, POSTED={posted_cnt} (kuota TikTok hari ini: {tt_used}/{d_limit}). Untuk daftar lengkap panggil {{\"source\":\"social\",\"action\":\"queue\",\"status\":\"SIAP_POSTING\"}}."
         else:
-            line += f"\nANTREAN KONTEN LIVE (content-queue): SIAP_POSTING=0, SIAP_DIPAKAI={siap_pakai}, TERKIRIM={terkirim}."
+            line += f"\nANTREAN KONTEN LIVE (content-queue): SIAP_POSTING=0, SIAP_DIPAKAI={siap_pakai}, POSTED={posted_cnt} (kuota TikTok hari ini: {tt_used}/{d_limit})."
     except Exception:
         pass
     return line
