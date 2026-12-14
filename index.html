@@ -6378,7 +6378,12 @@
       };
       listEl.innerHTML = accounts.map((acc, idx) => {
         const u = acc.usage || {};
-        const hasUsage = (u.gemini5hPct !== undefined || u.claude5hPct !== undefined);
+        const hasUsage = (
+          u.gemini5hPct !== undefined ||
+          u.geminiWeekPct !== undefined ||
+          u.claude5hPct !== undefined ||
+          u.claudeWeekPct !== undefined
+        );
         const usageHtml = acc.signedIn
           ? (hasUsage
               ? `<div class="flex flex-wrap items-center gap-2 text-[9.5px] font-mono mt-1">
