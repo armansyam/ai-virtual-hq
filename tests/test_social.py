@@ -1330,6 +1330,12 @@ class HomelabOpsAndPublishFixes(unittest.TestCase):
             out = server.maybe_dismiss_idle_townhall(stale_world, idle_sec=10)
         self.assertTrue(out["inTownHallMeeting"])
 
+    def test_ceo_natural_language_dismiss_detection(self):
+        for phrase in ("rapat selesai ya", "silahkan balik kerja", "Kembali bekerja semua", "bubar rapat", "lanjut kerja", "kembali ke meja"):
+            self.assertTrue(server._detect_ceo_dismiss_intent(phrase), phrase)
+        for non_phrase in ("Raka ada aktivitas apa malam ini?", "coba cek antrean TikTok", "buat jadwal konten 7 hari"):
+            self.assertFalse(server._detect_ceo_dismiss_intent(non_phrase), non_phrase)
+
 
 if __name__ == "__main__":
     unittest.main()

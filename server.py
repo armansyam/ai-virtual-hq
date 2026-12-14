@@ -8072,6 +8072,58 @@ def townhall_meeting_active(world=None):
     return not set_at or (time.time() - float(set_at)) < TOWNHALL_STALE_SEC
 
 
+_CEO_DISMISS_RE = re.compile(
+    r"\b("
+    r"rapat\s+selesai|meeting\s+selesai|selesai\s+rapat|bubar\w*\s+rapat|tutup\s+rapat|akhiri\s+rapat"
+    r"|balik\s+(?:lagi\s+)?kerja|kembali\s+(?:lagi\s+)?be?kerja|lanjut\w*\s+kerja"
+    r"|silah?kan\s+(?:balik|kembali|lanjut\w*)\s+(?:be?kerja|ke\s+meja|kerja)"
+    r"|balik\s+ke\s+meja|kembali\s+ke\s+meja|pulang\s+ke\s+meja"
+    r"|dismiss\s+all|back\s+to\s+work|end\s+meeting"
+    r")\b",
+    re.I,
+)
+
+
+def _detect_ceo_dismiss_intent(text):
+    """Deteksi perintah bahasa alami CEO untuk membubarkan rapat / menyuruh staf kembali bekerja."""
+    s = str(text or "").strip()
+    if not s:
+        return False
+    if _CEO_DISMISS_RE.search(s):
+        return True
+    low = re.sub(r"[^a-z0-9\s]", " ", s.lower()).strip()
+    low = re.sub(r"\s+", " ", low)
+    return low in ("bubar", "bubarkan", "bubar semua", "rapat bubar", "balik kerja", "kembali kerja", "lanjut kerja")
+
+
+def _apply_ceo_dismiss_to_work(agent_id=None, prompt_text=""):
+    """Otomatis akhiri rapat / kembalikan staf dari ruang CEO ke meja kerja masing-masing."""
+    w = load_world_state()
+    low = str(prompt_text or "").lower()
+    dismiss_all = (agent_id is None) or bool(w.get("inTownHallMeeting")) or any(k in low for k in ("rapat", "meeting", "semua", "tim", "bubar"))
+    patch = {"officeOff": False}
+    if dismiss_all:
+        patch.update({
+            "inTownHallMeeting": False,
+            "activeMeetingPresetId": None,
+            "summonedInCeoOfficeIds": [],
+            "summonedWithCeoId": None,
+            "replaceAgentWorkStates": {str(m["id"]): "WORKING" for m in hq_team.TEAM},
+            "lastToast": "✅ Arahan CEO: rapat selesai — seluruh tim kembali bekerja di meja masing-masing!",
+        })
+    else:
+        cur = [int(x) for x in (w.get("summonedInCeoOfficeIds") or []) if str(x).isdigit()]
+        aid_i = int(agent_id)
+        rem = [x for x in cur if x != aid_i]
+        patch.update({
+            "summonedInCeoOfficeIds": rem,
+            "summonedWithCeoId": rem[0] if rem else None,
+            "agentWorkStates": {str(aid_i): "WORKING"},
+            "lastToast": "✅ Arahan CEO: staf kembali bekerja ke mejanya.",
+        })
+    return update_world_state(patch, bump_chat=True)
+
+
 def maybe_dismiss_idle_townhall(world=None, idle_sec=TOWNHALL_IDLE_DISMISS_SEC):
     """Bubarkan rapat manual di 3D secara otomatis hanya bila benar-benar idle (default 60 menit) dan tidak ada obrolan berjalan."""
     w = world if isinstance(world, dict) else load_world_state()
@@ -11437,6 +11489,8 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                         agent_id=lead_meta["agentId"], agent_name=lead_name, agent_role=lead_role, used_engine=used_engine
                     )
                     turns, speaker_bubbles = parse_turns(reply)
+                    if _detect_ceo_dismiss_intent(prompt):
+                        _apply_ceo_dismiss_to_work(agent_id=None, prompt_text=prompt)
                     resp_payload = {
                         "ok": True,
                         "live": True,
@@ -11515,6 +11569,8 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                         agent_id=agent_id if agent_id is not None else 10,
                         agent_name=agent_name, agent_role=agent_role, used_engine=used_engine
                     )
+                    if _detect_ceo_dismiss_intent(prompt):
+                        _apply_ceo_dismiss_to_work(agent_id=agent_id, prompt_text=prompt)
                     resp_payload = {
                         "ok": True,
                         "live": True,
@@ -19354,6 +19410,8 @@ def _reply_telegram_chat_as_gm(user_text):
     cfg = load_telegram_config()
     tok = str(cfg.get("botToken") or "").strip()
     cid = str(cfg.get("chatId") or "").strip()
+    if _detect_ceo_dismiss_intent(txt):
+        _apply_ceo_dismiss_to_work(agent_id=None, prompt_text=txt)
     if tok and cid:
         _telegram_api_call(tok, "sendChatAction", {"chat_id": cid, "action": "typing"}, timeout=6)
 
