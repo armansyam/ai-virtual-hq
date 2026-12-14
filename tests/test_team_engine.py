@@ -2193,6 +2193,35 @@ class TelegramAndChatFormattingTests(unittest.TestCase):
             self.assertEqual(data["count"], 1)
             self.assertEqual(data["items"][0]["id"], "post_1")
 
+    def test_create_social_week_plan_retries_invalid_json_and_accepts_array(self):
+        import datetime as _dt
+        d1 = (_dt.date.today() + _dt.timedelta(days=1)).isoformat()
+        calls = []
+
+        def _fake_llm(*a, **k):
+            calls.append(1)
+            if len(calls) == 1:
+                return "Berikut rencana 7 hari versi teks biasa tanpa JSON.", "FAKE"
+            return f'[{{"date":"{d1}","format":"carousel","angle":"Sudut khusus","metric":"pendaftar","postTime":"19:00"}}]', "FAKE"
+
+        with _Patch(
+            load_content_queue=lambda: [],
+            call_remote_mcp_tool=lambda *a, **k: {"ok": True, "result": {"themes": []}},
+            _resolve_agent_model_creds=lambda aid: ("m", "", ""),
+            build_business_targets_block=lambda: "",
+            output_feedback_block=lambda *a: "",
+            run_agent_llm_unified=_fake_llm,
+            dept_quota_status=lambda d: {"target": 7, "passed": 0},
+            load_taskboard=lambda: [],
+            save_taskboard=lambda tb: None,
+            bump_world_chat_version=lambda **k: None,
+            resume_in_progress_tasks=lambda: None,
+        ):
+            res = server.create_social_week_plan()
+        self.assertTrue(res.get("ok"), res)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(res.get("tasks") or []), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

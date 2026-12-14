@@ -18434,8 +18434,33 @@ def create_social_week_plan(start_date=None):
         f"Tanggal yang sudah punya paket siap posting (lewati bila ada): {', '.join(sorted(d for d in queue_dates if d)) or '-'}.\n"
         f"{output_feedback_block('SOCIAL')}"
     )
+    def _parse_week_plan_json(raw_txt):
+        obj = _extract_json_block(raw_txt)
+        if isinstance(obj, dict) and isinstance(obj.get("days"), list) and obj["days"]:
+            return obj
+        # Coba ekstrak bila model mengembalikan array JSON langsung [...] atau objek di dalam teks
+        s = str(raw_txt or "").strip()
+        m_arr = re.search(r"(\[\s*\{[\s\S]*?\}\s*\])", s)
+        if m_arr:
+            try:
+                arr = json.loads(m_arr.group(1))
+                if isinstance(arr, list) and arr:
+                    return {"summary": "Rencana konten 7 hari @luxvite.id", "days": arr}
+            except Exception:
+                pass
+        return None
+
     raw, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], prompt, live_mcp_ctx="", agent_id=int(mgr["id"]), room="SOCIAL", agent_name=f"{mgr['name']} (Rencana 7 Hari)")
-    plan = _extract_json_block(raw)
+    plan = _parse_week_plan_json(raw)
+    if not plan:
+        retry_prompt = (
+            f"{prompt}\n\n"
+            "PERINGATAN FORMAT: Jawabanmu sebelumnya bukan JSON valid. "
+            'Balas HANYA tepat 1 objek JSON valid tanpa teks pembuka/penutup: '
+            '{"summary":"...","days":[{"date":"YYYY-MM-DD","format":"carousel|reel|alur","theme":"...","angle":"...","metric":"pendaftar|order|mitra","postTime":"19:00"}]}'
+        )
+        raw2, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], retry_prompt, live_mcp_ctx="", agent_id=int(mgr["id"]), room="SOCIAL", agent_name=f"{mgr['name']} (Rencana 7 Hari)")
+        plan = _parse_week_plan_json(raw2)
     if not isinstance(plan, dict) or not isinstance(plan.get("days"), list) or not plan["days"]:
         return {"ok": False, "error": "Rencana 7 hari dari manajer Social tidak terbaca sebagai JSON."}
     valid_dates = {d.isoformat(): d for d in days}
