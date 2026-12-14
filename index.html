@@ -32,7 +32,9 @@
       color: #f4f4f6;
       overflow: hidden;
       height: 100vh;
+      height: 100dvh;
       width: 100vw;
+      touch-action: manipulation;
     }
     .font-serif-lux { font-family: 'Cormorant Garamond', Georgia, serif; }
 
@@ -294,26 +296,67 @@
       transform: translateX(-50%) rotate(45deg);
     }
 
-    /* Phones: the sidebar floats over the scene instead of squeezing it. */
+    /* Phones & small screens: floating scrollable drawer sidebar + zero-cutoff modals & popups */
     @media (max-width: 767px) {
       html body #sidebar:not(.hidden) {
         position: fixed;
         top: 0;
         bottom: 0;
         left: 0;
-        width: min(86vw, 300px);
-        z-index: 45;
-        box-shadow: 0 0 0 100vmax rgba(8, 9, 11, 0.45), 24px 0 60px -20px rgba(0, 0, 0, 0.75);
+        height: 100dvh;
+        max-height: 100dvh;
+        width: min(84vw, 296px);
+        z-index: 46;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        box-shadow: 24px 0 60px -20px rgba(0, 0, 0, 0.85);
+      }
+      /* Prevent any modal from clipping vertically or horizontally on mobile browsers */
+      html body [id^="modal-"]:not(#modal-progress) {
+        padding: max(8px, env(safe-area-inset-top, 8px)) 8px max(8px, env(safe-area-inset-bottom, 8px)) 8px !important;
+      }
+      html body [id^="modal-"]:not(#modal-progress) > div {
+        max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        border-radius: 16px;
+      }
+      /* Fix #modal-progress (chat & meeting drawer) left-edge -12px cutoff on phones */
+      html body #modal-progress {
+        left: 8px !important;
+        right: 8px !important;
+        top: calc(48px + env(safe-area-inset-top, 0px)) !important;
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+        width: auto !important;
+        max-width: none !important;
+        z-index: 48;
+      }
+      /* Fix 3D character tap popup (#agent-context-popup) clipping off top/sides on phones */
+      html body #agent-context-popup {
+        position: fixed !important;
+        left: 10px !important;
+        right: 10px !important;
+        top: auto !important;
+        bottom: calc(54px + env(safe-area-inset-bottom, 0px)) !important;
+        transform: none !important;
+        min-width: 0 !important;
+        width: auto !important;
+        max-height: 68dvh;
+        overflow-y: auto;
+        z-index: 47 !important;
       }
     }
   </style>
 </head>
-<body class="flex h-screen w-screen overflow-hidden">
+<body class="flex h-screen h-[100dvh] w-screen overflow-hidden">
+
+  <!-- Mobile Backdrop for Floating Sidebar Drawer -->
+  <div id="sidebar-mobile-backdrop" onclick="toggleSidebar(false)" class="hidden fixed inset-0 bg-black/60 backdrop-blur-[2px] z-[45] md:hidden"></div>
 
   <!-- ================= LEFT DARK SIDEBAR (Hidden by default until Admin Login) ================= -->
-  <aside id="sidebar" class="hidden w-[242px] bg-[#13131a] border-r border-white/10 flex flex-col justify-between shrink-0 z-30 transition-all duration-200">
-    <div class="p-3 space-y-2.5">
-      <!-- Brand Header + Hide Panel Button -->
+  <aside id="sidebar" class="hidden w-[242px] h-full max-h-[100dvh] bg-[#13131a] border-r border-white/10 flex flex-col shrink-0 z-30 transition-all duration-200">
+    <!-- Sticky Sidebar Brand Header -->
+    <div class="p-3 pb-2 border-b border-white/5 shrink-0">
       <div class="flex items-center justify-between gap-2 px-1">
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-8 h-8 rounded-lg bg-[#1d1d26] border border-white/10 flex items-center justify-center overflow-hidden shrink-0">
@@ -328,7 +371,10 @@
           «
         </button>
       </div>
+    </div>
 
+    <!-- Unified Scrollable Sidebar Middle (Quick Actions + Nav + Staff Directory — Smoothly Scrollable on Any Mobile Height) -->
+    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 py-2.5 space-y-2.5">
       <!-- Primary Action Buttons (Dynamic Meeting Presets + Quick Actions) -->
       <div class="space-y-1.5">
         <div class="flex items-center justify-between px-0.5">
@@ -402,19 +448,19 @@
           <span>Tambah Gedung</span>
         </a>
       </nav>
-    </div>
 
-    <!-- Staff Directory List -->
-    <div class="flex-1 flex flex-col min-h-0 px-3 pt-2 border-t border-white/5">
-      <div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-500 uppercase mb-1.5 px-1">
-        <span id="sidebar-room-filter-label">SEMUA RUANGAN (11)</span>
-        <button onclick="openHireModal()" class="text-slate-400 hover:text-white lowercase font-normal cursor-pointer">+ rekrut</button>
+      <!-- Staff Directory List (Inside unified scrollable sidebar body so all items & staff remain reachable on mobile) -->
+      <div class="pt-2 border-t border-white/5">
+        <div class="flex items-center justify-between text-[10px] font-semibold tracking-wider text-slate-500 uppercase mb-1.5 px-1">
+          <span id="sidebar-room-filter-label">SEMUA RUANGAN (11)</span>
+          <button onclick="openHireModal()" class="text-slate-400 hover:text-white lowercase font-normal cursor-pointer">+ rekrut</button>
+        </div>
+        <div id="sidebar-agents-list" class="space-y-1"></div>
       </div>
-      <div id="sidebar-agents-list" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
     </div>
 
-    <!-- Bottom Sidebar Footer -->
-    <div class="p-3 border-t border-white/10 bg-[#101016] space-y-1.5 text-xs">
+    <!-- Sticky Bottom Sidebar Footer -->
+    <div class="p-3 border-t border-white/10 bg-[#101016] space-y-1.5 text-xs shrink-0">
       <div class="flex items-center justify-between gap-1.5">
         <span id="sidebar-live-indicator" class="flex items-center gap-1.5 text-[10.5px] text-slate-400 font-medium truncate">
           <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span> Memeriksa model...
@@ -441,12 +487,12 @@
   <!-- ================= MAIN 3D VIEWPORT AREA ================= -->
   <main class="flex-1 relative h-full w-full bg-[#11121a] overflow-hidden">
 
-    <!-- Minimalist Responsive Top Glass Header Bar (Zero Overlap on Narrow Screens) -->
-    <div class="absolute top-2.5 left-2.5 right-2.5 z-30 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+    <!-- Minimalist Responsive Top Glass Header Bar (Single-Row Safe on Mobile Phones) -->
+    <div class="absolute top-2 left-2 right-2 sm:top-2.5 sm:left-2.5 sm:right-2.5 z-30 flex items-center justify-between gap-1.5 pointer-events-none">
       <!-- Left: Compact Sidebar Toggle & Brand Pill (All menus live cleanly in Left Sidebar) -->
-      <div id="admin-top-left-bar" class="hidden flex items-center gap-2 h-8 px-2.5 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-xs pointer-events-auto whitespace-nowrap">
-        <button id="btn-top-toggle-sidebar" onclick="toggleSidebar()" class="px-1 py-0.5 rounded-md text-slate-300 hover:text-white hover:bg-white/10 text-[11px] font-medium cursor-pointer flex items-center gap-1 shrink-0" title="Tampilkan / Sembunyikan Panel Kiri">
-          <span>☰</span><span id="btn-top-sidebar-label" class="hidden">Panel</span>
+      <div id="admin-top-left-bar" class="hidden flex items-center gap-1.5 sm:gap-2 h-8 px-2 sm:px-2.5 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-xs pointer-events-auto whitespace-nowrap shrink-0">
+        <button id="btn-top-toggle-sidebar" onclick="toggleSidebar()" class="px-1 py-0.5 rounded-md text-slate-200 hover:text-white hover:bg-white/10 text-[11px] font-semibold cursor-pointer flex items-center gap-1 shrink-0" title="Tampilkan / Sembunyikan Menu Kiri">
+          <span>☰</span><span class="inline sm:hidden">Menu</span><span id="btn-top-sidebar-label" class="hidden sm:inline">Panel</span>
         </button>
         <span class="h-3.5 w-[1px] bg-white/10 hidden sm:inline"></span>
         <img src="./brand/logo.webp" alt="HQ" class="w-4 h-4 object-contain hidden sm:inline shrink-0" onerror="this.style.display='none'" />
@@ -467,17 +513,17 @@
       </div>
 
       <!-- Right: Live Server Office Clock + Single Compact Location Selector (Uniform h-8 Height) -->
-      <div class="flex items-center gap-1.5 pointer-events-auto ml-auto shrink-0">
-        <button id="hq-office-clock-pill" onclick="openOfficeSchedulePanel()" class="flex items-center gap-1.5 h-8 px-2.5 rounded-xl bg-[#13131a]/88 hover:bg-[#1a1a26] backdrop-blur-md border border-white/10 shadow-lg text-[11px] cursor-pointer transition whitespace-nowrap" title="Jam Zona Waktu Server & Jadwal Kerja Kantor (Klik untuk atur)">
+      <div class="flex items-center gap-1 sm:gap-1.5 pointer-events-auto ml-auto min-w-0">
+        <button id="hq-office-clock-pill" onclick="openOfficeSchedulePanel()" class="flex items-center gap-1 sm:gap-1.5 h-8 px-2 sm:px-2.5 rounded-xl bg-[#13131a]/88 hover:bg-[#1a1a26] backdrop-blur-md border border-white/10 shadow-lg text-[10.5px] sm:text-[11px] cursor-pointer transition whitespace-nowrap shrink-0" title="Jam Zona Waktu Server & Jadwal Kerja Kantor (Klik untuk atur)">
           <span id="hq-clock-dot" class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
           <span id="hq-clock-time" class="font-mono font-bold text-white tracking-tight tabular-nums">--:--:--</span>
-          <span id="hq-clock-tz" class="text-[10px] font-mono text-slate-400">WITA</span>
+          <span id="hq-clock-tz" class="text-[9.5px] sm:text-[10px] font-mono text-slate-400 hidden xs:inline sm:inline">WITA</span>
           <span id="hq-clock-phase-badge" class="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[9.5px] font-bold leading-none hidden sm:inline">BUKA</span>
         </button>
-        <div class="flex items-center gap-1.5 h-8 px-2 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-[11px]">
+        <div class="flex items-center gap-1 sm:gap-1.5 h-8 px-1.5 sm:px-2 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-[11px] min-w-0">
           <span class="text-slate-400 text-[10px] hidden md:inline">Lokasi:</span>
-          <select id="room-select-dropdown" onchange="selectRoom(this.value)" class="bg-[#1c1c26] text-slate-100 border border-white/10 rounded-md px-2 py-0.5 text-[11px] font-medium focus:outline-none focus:border-amber-400/50 cursor-pointer max-w-[145px] sm:max-w-[190px] truncate"></select>
-          <button id="btn-top-add-building" onclick="openExpandHqModal()" class="hidden px-1.5 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] cursor-pointer shrink-0" title="Tambah Gedung Baru">+ <span class="hidden sm:inline">Gedung</span></button>
+          <select id="room-select-dropdown" onchange="selectRoom(this.value)" class="bg-[#1c1c26] text-slate-100 border border-white/10 rounded-md px-1.5 sm:px-2 py-0.5 text-[10.5px] sm:text-[11px] font-medium focus:outline-none focus:border-amber-400/50 cursor-pointer max-w-[112px] sm:max-w-[190px] truncate"></select>
+          <button id="btn-top-add-building" onclick="openExpandHqModal()" class="hidden px-1.5 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] cursor-pointer shrink-0 hidden sm:inline-flex" title="Tambah Gedung Baru">+ <span class="hidden sm:inline">Gedung</span></button>
           <div id="floor-switcher-bar" class="hidden"></div>
           <div id="room-tabs-bar" class="hidden"></div>
         </div>
@@ -527,14 +573,14 @@
     <div id="label-layer" class="label-layer"></div>
 
     <!-- Table View Overlay -->
-    <div id="table-view-overlay" class="absolute inset-0 bg-[#12121a]/95 backdrop-blur-md z-20 hidden flex-col p-8 overflow-y-auto">
-      <div class="max-w-5xl w-full mx-auto space-y-4 mt-12">
-        <div class="flex items-center justify-between">
+    <div id="table-view-overlay" class="absolute inset-0 bg-[#12121a]/95 backdrop-blur-md z-20 hidden flex-col p-3 sm:p-8 overflow-y-auto">
+      <div class="max-w-5xl w-full mx-auto space-y-4 mt-10 sm:mt-12 pb-14">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 id="hq-table-title" class="text-xl font-bold text-white">Daftar 11 Karyawan AI (Kompleks 4 Gedung · 6 Departemen)</h2>
+            <h2 id="hq-table-title" class="text-base sm:text-xl font-bold text-white">Daftar 11 Karyawan AI (Kompleks 4 Gedung · 6 Departemen)</h2>
             <p id="hq-table-subtitle" class="text-xs text-slate-400">Universal 3D AI Virtual HQ · Terhubung ke Multi-Provider LLM &amp; Multi-Remote MCP</p>
           </div>
-          <button onclick="switchView('3d')" class="px-4 py-2 rounded-lg bg-[#C9A227] text-slate-950 text-xs font-bold cursor-pointer">
+          <button onclick="switchView('3d')" class="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-lg bg-[#C9A227] text-slate-950 text-xs font-bold cursor-pointer shrink-0">
             Kembali ke Kampus 3D
           </button>
         </div>
@@ -543,50 +589,52 @@
     </div>
 
     <!-- Floating CEO Office Guest Control Bar (Visible whenever 1+ staff are summoned into CEO's Office) -->
-    <div id="ceo-office-guests-bar" class="hidden absolute bottom-14 left-4 z-30 px-3.5 py-2 rounded-xl bg-[#161622]/95 backdrop-blur-md border border-[#C9A227]/60 shadow-2xl text-xs flex items-center gap-2.5">
-      <span class="text-amber-300 font-bold">👔 Di Paviliun CEO:</span>
-      <span id="ceo-office-guests-names" class="text-white font-medium"></span>
-      <button onclick="dismissAllCeoOfficeGuests()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer">
-        ↩️ Selesai (Kembalikan Semua)
+    <div id="ceo-office-guests-bar" class="hidden absolute bottom-14 left-2 right-2 sm:right-auto sm:left-4 z-30 px-3 py-2 rounded-xl bg-[#161622]/95 backdrop-blur-md border border-[#C9A227]/60 shadow-2xl text-xs flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-amber-300 font-bold shrink-0">👔 Di Paviliun CEO:</span>
+        <span id="ceo-office-guests-names" class="text-white font-medium truncate"></span>
+      </div>
+      <button onclick="dismissAllCeoOfficeGuests()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] cursor-pointer shrink-0">
+        ↩️ Selesai
       </button>
     </div>
 
     <!-- Clean Minimal Bottom Control Dock + Live Step Activity Pill -->
-    <div class="absolute bottom-2.5 left-2.5 right-2.5 z-30 flex flex-col items-center justify-center gap-1.5 pointer-events-none">
-      <div id="live-step-status-pill" class="hidden px-3 py-1 rounded-full bg-[#13131a]/88 backdrop-blur-md border border-emerald-500/30 shadow-lg text-[10.5px] text-emerald-200 flex items-center gap-2 max-w-[90vw] sm:max-w-lg">
+    <div class="absolute bottom-2 left-2 right-2 sm:bottom-2.5 sm:left-2.5 sm:right-2.5 z-30 flex flex-col items-center justify-center gap-1.5 pointer-events-none">
+      <div id="live-step-status-pill" class="hidden px-3 py-1 rounded-full bg-[#13131a]/88 backdrop-blur-md border border-emerald-500/30 shadow-lg text-[10.5px] text-emerald-200 flex items-center gap-2 max-w-[92vw] sm:max-w-lg">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
         <span id="interaction-feed-text" class="truncate font-medium"></span>
       </div>
       <div class="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-xs pointer-events-auto max-w-full overflow-x-auto no-scrollbar whitespace-nowrap">
-        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0">Mode</span>
-        <div class="flex items-center bg-black/35 rounded-lg p-0.5">
-          <button id="mode-watcher" onclick="setControlMode('watcher')" title="Hanya melihat kantor bekerja; tidak bisa memberi perintah ke karakter" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">Lihat saja</button>
+        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0 hidden sm:inline">Mode</span>
+        <div class="flex items-center bg-black/35 rounded-lg p-0.5 shrink-0">
+          <button id="mode-watcher" onclick="setControlMode('watcher')" title="Hanya melihat kantor bekerja; tidak bisa memberi perintah ke karakter" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">Lihat</button>
           <button id="mode-ceo" onclick="setControlMode('ceo')" title="Bisa klik karakter untuk memberi tugas, memanggil, atau mengobrol" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">Kendali</button>
         </div>
-        <div class="h-3.5 w-[1px] bg-white/10"></div>
-        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0">Seret mouse</span>
-        <div class="flex items-center bg-black/35 rounded-lg p-0.5" title="Geser = menggeser kamera; Putar = memutar sudut pandang">
+        <div class="h-3.5 w-[1px] bg-white/10 shrink-0"></div>
+        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0 hidden sm:inline">Seret mouse</span>
+        <div class="flex items-center bg-black/35 rounded-lg p-0.5 shrink-0" title="Geser = menggeser kamera; Putar = memutar sudut pandang">
           <button id="drag-pan" onclick="setDragMode('pan')" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">Geser</button>
           <button id="drag-orbit" onclick="setDragMode('orbit')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">Putar</button>
         </div>
-        <div class="h-3.5 w-[1px] bg-white/10"></div>
-        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0">Sudut</span>
-        <div class="flex items-center bg-black/35 rounded-lg p-0.5" title="2.5D = tampak atas miring tetap; 3D = bebas diputar">
+        <div class="h-3.5 w-[1px] bg-white/10 shrink-0"></div>
+        <span class="text-[9px] uppercase tracking-wider text-slate-500 pl-1 pr-0.5 shrink-0 hidden sm:inline">Sudut</span>
+        <div class="flex items-center bg-black/35 rounded-lg p-0.5 shrink-0" title="2.5D = tampak atas miring tetap; 3D = bebas diputar">
           <button id="cam-25d" onclick="setCameraMode('2.5D')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">2.5D</button>
           <button id="cam-3d" onclick="setCameraMode('3D')" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">3D</button>
         </div>
-        <div class="h-3.5 w-[1px] bg-white/10"></div>
-        <button id="btn-label-mode" onclick="toggleLabelDisplayMode()" class="px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] transition cursor-pointer" title="Ubah tampilan label nama karakter">
+        <div class="h-3.5 w-[1px] bg-white/10 shrink-0"></div>
+        <button id="btn-label-mode" onclick="toggleLabelDisplayMode()" class="px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] transition cursor-pointer shrink-0" title="Ubah tampilan label nama karakter">
           Label: Hover
         </button>
-        <div id="dock-admin-divider" class="h-3.5 w-[1px] bg-white/10"></div>
-        <button id="btn-idle-rest" onclick="sendIdleStaffToRest()" class="px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] transition cursor-pointer" title="Kirim staf yang tidak sedang bekerja ke Mess">
-          Istirahatkan yang menganggur
+        <div id="dock-admin-divider" class="h-3.5 w-[1px] bg-white/10 shrink-0"></div>
+        <button id="btn-idle-rest" onclick="sendIdleStaffToRest()" class="px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] transition cursor-pointer shrink-0" title="Kirim staf yang tidak sedang bekerja ke Mess">
+          Istirahatkan idle
         </button>
-        <button id="btn-office-rest-all" onclick="sendAllStaffToRest()" class="px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10.5px] font-medium transition cursor-pointer" title="Istirahatkan seluruh karyawan AI">
-          Istirahatkan semua
+        <button id="btn-office-rest-all" onclick="sendAllStaffToRest()" class="px-2 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 text-[10.5px] font-medium transition cursor-pointer shrink-0" title="Istirahatkan seluruh karyawan AI">
+          Istirahat semua
         </button>
-        <button id="btn-office-wake-all" onclick="wakeAllStaffToWork()" class="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[10.5px] font-medium transition cursor-pointer" title="Bangunkan semua karyawan AI (sama dengan Lembur saat kantor tutup)">
+        <button id="btn-office-wake-all" onclick="wakeAllStaffToWork()" class="px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-[10.5px] font-medium transition cursor-pointer shrink-0" title="Bangunkan semua karyawan AI (sama dengan Lembur saat kantor tutup)">
           Bangunkan semua
         </button>
       </div>
@@ -911,8 +959,8 @@
         <button onclick="closeModals()" class="text-slate-400 hover:text-white text-sm cursor-pointer px-1">✕</button>
       </div>
 
-      <!-- Department Filter Tabs -->
-      <div id="res-dept-tabs" class="px-5 py-2.5 bg-[#12121a] border-b border-white/10 flex flex-wrap items-center gap-1.5 text-[11px]">
+      <!-- Department Filter Tabs (Single-row swipeable on mobile) -->
+      <div id="res-dept-tabs" class="px-3.5 sm:px-5 py-2 bg-[#12121a] border-b border-white/10 flex flex-nowrap sm:flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
         <button onclick="selectResultDepartment('ALL')" id="res-tab-ALL" class="px-3 py-1.5 rounded-lg bg-[#6d3fc0] text-white font-bold cursor-pointer">🏢 Semua Departemen (Penuh)</button>
         <button onclick="selectResultDepartment('DEPT1_SOCIAL')" id="res-tab-DEPT1_SOCIAL" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📱 Dept 1 · Social (7)</button>
         <button onclick="selectResultDepartment('DEPT2_THEMES')" id="res-tab-DEPT2_THEMES" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🎨 Dept 2 · Themes (7)</button>
@@ -1110,12 +1158,12 @@
         <button onclick="closeModals()" class="text-slate-400 hover:text-white text-sm cursor-pointer px-1">✕</button>
       </div>
 
-      <div class="px-5 py-2.5 bg-[#12121a] border-b border-white/10 flex flex-wrap items-center gap-2 text-[11px]">
-        <button onclick="switchLogTab('TASKBOARD')" id="log-tab-TASKBOARD" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold cursor-pointer">✅ Papan Tugas</button>
-        <button onclick="switchLogTab('INTERDEPT')" id="log-tab-INTERDEPT" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔄 Antar-Departemen</button>
-        <button onclick="switchLogTab('DIRECTIVES')" id="log-tab-DIRECTIVES" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📌 Keputusan CEO</button>
-        <button onclick="switchLogTab('RECENT_CHATS')" id="log-tab-RECENT_CHATS" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">💬 Obrolan CEO</button>
-        <button onclick="resumeInProgressTasksUI()" class="ml-auto px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold cursor-pointer" title="Jalankan seluruh task IN_PROGRESS secara paralel bersama tim squad masing-masing departemen">🚀 Jalankan Semua Task (Paralel)</button>
+      <div class="px-3.5 sm:px-5 py-2 bg-[#12121a] border-b border-white/10 flex flex-nowrap sm:flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
+        <button onclick="switchLogTab('TASKBOARD')" id="log-tab-TASKBOARD" class="px-3 py-1.5 rounded-lg bg-sky-600 text-white font-bold cursor-pointer shrink-0">✅ Papan Tugas</button>
+        <button onclick="switchLogTab('INTERDEPT')" id="log-tab-INTERDEPT" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🔄 Antar-Departemen</button>
+        <button onclick="switchLogTab('DIRECTIVES')" id="log-tab-DIRECTIVES" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">📌 Keputusan CEO</button>
+        <button onclick="switchLogTab('RECENT_CHATS')" id="log-tab-RECENT_CHATS" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">💬 Obrolan CEO</button>
+        <button onclick="resumeInProgressTasksUI()" class="sm:ml-auto px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-bold cursor-pointer shrink-0" title="Jalankan seluruh task IN_PROGRESS secara paralel bersama tim squad masing-masing departemen">🚀 Jalankan Semua Task</button>
       </div>
 
       <div id="interdept-log-body" class="flex-1 overflow-y-auto p-5 space-y-3 text-xs"></div>
@@ -1129,7 +1177,7 @@
 
   <!-- ================= MODAL 7: EKSPANSI DINAMIS — TAMBAH GEDUNG DEPARTEMEN BARU ================= -->
   <div id="modal-expand-hq" class="fixed inset-0 bg-black/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
-    <div class="w-full max-w-md rounded-2xl bg-[#191923] border border-amber-500/40 shadow-2xl p-5 space-y-4">
+    <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#191923] border border-amber-500/40 shadow-2xl p-4 sm:p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-white/10 pb-3">
         <div>
           <h3 class="font-bold text-sm text-white">🏗️ Ekspansi Kompleks Kampus — Bangun Gedung Departemen Baru</h3>
@@ -1172,7 +1220,7 @@
 
   <!-- ================= MODAL 3: REKRUT KARYAWAN AI BARU ================= -->
   <div id="modal-hire" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
-    <div class="w-full max-w-md rounded-2xl bg-[#191923] border border-white/15 shadow-2xl p-5 space-y-4">
+    <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-[#191923] border border-white/15 shadow-2xl p-4 sm:p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-white/10 pb-3">
         <h3 class="font-bold text-sm text-white">+ Rekrut Karyawan AI Baru (Otomatis Bangun Meja 3D)</h3>
         <button onclick="closeModals()" class="text-slate-400 hover:text-white text-sm cursor-pointer">✕</button>
@@ -1256,20 +1304,20 @@
         <button onclick="closeModals()" class="text-slate-400 hover:text-white text-sm cursor-pointer">✕</button>
       </div>
 
-      <div class="px-5 py-2.5 bg-[#12121a] border-b border-white/10 flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Dasar</span>
-        <button id="set-tab-SETUP" onclick="switchSettingsTab('SETUP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🏢 Profil &amp; Awal</button>
-        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Model &amp; alat</span>
-        <button id="set-tab-API" onclick="switchSettingsTab('API')" class="px-3 py-1.5 rounded-lg bg-[#6d3fc0] text-white font-bold cursor-pointer">🔑 Model &amp; API Key</button>
-        <button id="set-tab-MCP" onclick="switchSettingsTab('MCP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔌 MCP</button>
-        <button id="set-tab-CONNECTORS" onclick="switchSettingsTab('CONNECTORS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🔗 Konektor</button>
-        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Akun bisnis</span>
-        <button id="set-tab-SOCIAL" onclick="switchSettingsTab('SOCIAL')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📣 Media Sosial</button>
-        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Biaya</span>
-        <button id="set-tab-USAGE" onclick="switchSettingsTab('USAGE')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">📊 Pemakaian</button>
-        <button id="set-tab-TOKENSAVER" onclick="switchSettingsTab('TOKENSAVER')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">⚡ Token Saver</button>
-        <span class="ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Tim</span>
-        <button id="set-tab-SKILLS" onclick="switchSettingsTab('SKILLS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer">🧠 Skills</button>
+      <div class="px-3.5 sm:px-5 py-2 bg-[#12121a] border-b border-white/10 flex flex-nowrap sm:flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
+        <span class="hidden sm:inline ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Dasar</span>
+        <button id="set-tab-SETUP" onclick="switchSettingsTab('SETUP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🏢 Profil &amp; Awal</button>
+        <span class="hidden sm:inline ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Model &amp; alat</span>
+        <button id="set-tab-API" onclick="switchSettingsTab('API')" class="px-3 py-1.5 rounded-lg bg-[#6d3fc0] text-white font-bold cursor-pointer shrink-0">🔑 Model &amp; API Key</button>
+        <button id="set-tab-MCP" onclick="switchSettingsTab('MCP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🔌 MCP</button>
+        <button id="set-tab-CONNECTORS" onclick="switchSettingsTab('CONNECTORS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🔗 Konektor</button>
+        <span class="hidden sm:inline ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Akun bisnis</span>
+        <button id="set-tab-SOCIAL" onclick="switchSettingsTab('SOCIAL')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">📣 Media Sosial</button>
+        <span class="hidden sm:inline ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Biaya</span>
+        <button id="set-tab-USAGE" onclick="switchSettingsTab('USAGE')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">📊 Pemakaian</button>
+        <button id="set-tab-TOKENSAVER" onclick="switchSettingsTab('TOKENSAVER')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">⚡ Token Saver</button>
+        <span class="hidden sm:inline ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Tim</span>
+        <button id="set-tab-SKILLS" onclick="switchSettingsTab('SKILLS')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🧠 Skills</button>
       </div>
 
       <!-- TAB 0: SETUP 1 PINTU (PROFIL BISNIS UNIVERSAL — ZERO HARDCODE) -->
@@ -1563,74 +1611,81 @@
         </div>
 
         <!-- Kartu Penempatan Memory Vault (Kerangka Markdown Obsidian & Hemat Token) -->
-        <div class="rounded-xl bg-[#13131b] border border-emerald-500/35 p-4 space-y-3">
+        <div class="rounded-xl bg-[#13131b] border border-emerald-500/35 p-4 space-y-2.5">
           <div class="flex flex-wrap items-start justify-between gap-2">
-            <div>
+            <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-white text-xs">🧠 Penempatan Memory Vault (Kerangka Markdown Obsidian &amp; Hemat Token)</span>
+                <span class="font-semibold text-white text-xs">🧠 Memory Vault Obsidian (.md)</span>
                 <span id="memory-vault-count-badge" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">8 Catatan .md</span>
               </div>
-              <p class="text-[10.5px] text-slate-400 mt-0.5">
-                Tentukan folder penyimpanan catatan Markdown (<code>00-INDEX.md</code>, <code>DEPT-*.md</code>, &amp; <code>[[wikilink]]</code>). Anda bisa membuka folder ini langsung sebagai Vault di aplikasi <b>Obsidian</b> untuk melihat Graph View &amp; progres koneksi antar-departemen.
+              <p id="memory-vault-summary-line" class="text-[10.5px] text-slate-400 mt-0.5 truncate">
+                Vault aktif · Klik <b>Kelola Vault</b> untuk ubah folder atau edit catatan <code>.md</code>.
               </p>
             </div>
-            <a id="setup-open-obsidian-btn" href="obsidian://open" class="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600/50 border border-purple-400/40 text-purple-200 text-[10.5px] font-semibold shrink-0">
-              🟣 Buka Vault di Obsidian
-            </a>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
-            <div class="md:col-span-7">
-              <label class="block text-[10px] text-emerald-300 font-semibold mb-1">Path Folder Memory Vault Obsidian (.md)</label>
-              <div class="flex items-center gap-1.5">
-                <input autocomplete="off" id="memory-vault-path-input" type="text" placeholder="/Users/.../memory" class="flex-1 px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-[11px]" />
-                <button type="button" onclick="pickMemoryVaultFolderNative()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer shrink-0">
-                  📂 Pilih Folder...
-                </button>
-              </div>
-            </div>
-            <div class="md:col-span-3">
-              <label class="block text-[10px] text-slate-300 mb-1">Batas Sliding Window Chat</label>
-              <select id="memory-sliding-window-select" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]">
-                <option value="4">4 Chat Terakhir (Super Hemat ~90%)</option>
-                <option value="6" selected>6 Chat Terakhir (Ideal · Rekomendasi)</option>
-                <option value="8">8 Chat Terakhir (Seimbang)</option>
-                <option value="12">12 Chat Terakhir (Diskusi Panjang)</option>
-              </select>
-            </div>
-            <div class="md:col-span-2">
-              <button type="button" onclick="saveMemoryVaultConfigUI()" class="w-full px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">
-                Simpan Vault
+            <div class="flex items-center gap-1.5 shrink-0">
+              <a id="setup-open-obsidian-btn" href="obsidian://open" class="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600/50 border border-purple-400/40 text-purple-200 text-[10.5px] font-semibold">
+                🟣 Obsidian
+              </a>
+              <button id="btn-toggle-vault-form" type="button" onclick="toggleSettingsCollapsible('memory-vault-body-wrap', this, 'Kelola Vault', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer">
+                Kelola Vault
               </button>
             </div>
           </div>
 
-          <!-- Daftar File Markdown & Wikilinks di dalam Vault -->
-          <div class="space-y-1.5 pt-1">
-            <div class="flex items-center justify-between text-[10.5px]">
-              <span class="text-slate-400">Daftar Catatan Markdown Aktif &amp; Jaringan <code>[[Wikilink]]</code> (Klik catatan untuk lihat/edit):</span>
-              <button type="button" onclick="refreshMemoryVaultSettingsUI()" class="text-sky-300 hover:underline cursor-pointer text-[10px]">🔄 Segarkan</button>
+          <div id="memory-vault-body-wrap" class="hidden pt-2.5 border-t border-white/10 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+              <div class="md:col-span-7">
+                <label class="block text-[10px] text-emerald-300 font-semibold mb-1">Path Folder Memory Vault Obsidian (.md)</label>
+                <div class="flex items-center gap-1.5">
+                  <input autocomplete="off" id="memory-vault-path-input" type="text" placeholder="/Users/.../memory" class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-[11px]" />
+                  <button type="button" onclick="pickMemoryVaultFolderNative()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer shrink-0">
+                    📂 Pilih
+                  </button>
+                </div>
+              </div>
+              <div class="md:col-span-3">
+                <label class="block text-[10px] text-slate-300 mb-1">Batas Sliding Window Chat</label>
+                <select id="memory-sliding-window-select" class="w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]">
+                  <option value="4">4 Chat Terakhir (Super Hemat ~90%)</option>
+                  <option value="6" selected>6 Chat Terakhir (Ideal · Rekomendasi)</option>
+                  <option value="8">8 Chat Terakhir (Seimbang)</option>
+                  <option value="12">12 Chat Terakhir (Diskusi Panjang)</option>
+                </select>
+              </div>
+              <div class="md:col-span-2">
+                <button type="button" onclick="saveMemoryVaultConfigUI()" class="w-full px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">
+                  Simpan Vault
+                </button>
+              </div>
             </div>
-            <div id="setup-memory-notes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto"></div>
-          </div>
 
-          <!-- Inline Preview / Editor di Setup 1 Pintu -->
-          <div id="setup-memory-note-editor-wrap" class="hidden pt-2 border-t border-white/10 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span id="setup-memory-editor-title" class="font-mono font-bold text-amber-300 text-[11px]">00-INDEX.md</span>
-                <div id="setup-memory-editor-wikilinks" class="flex flex-wrap items-center gap-1"></div>
+            <!-- Daftar File Markdown & Wikilinks di dalam Vault -->
+            <div class="space-y-1.5 pt-1">
+              <div class="flex items-center justify-between text-[10.5px]">
+                <span class="text-slate-400">Daftar Catatan Markdown Aktif &amp; Jaringan <code>[[Wikilink]]</code> (Klik untuk edit):</span>
+                <button type="button" onclick="refreshMemoryVaultSettingsUI()" class="text-sky-300 hover:underline cursor-pointer text-[10px]">🔄 Segarkan</button>
               </div>
-              <div class="flex items-center gap-1.5">
-                <button type="button" onclick="saveSetupMemoryNoteUI()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[10.5px] cursor-pointer">
-                  💾 Simpan Perubahan .md
-                </button>
-                <button type="button" onclick="document.getElementById('setup-memory-note-editor-wrap').classList.add('hidden')" class="px-2 py-1 rounded-lg bg-white/10 text-slate-300 text-[10.5px] cursor-pointer">
-                  Tutup
-                </button>
-              </div>
+              <div id="setup-memory-notes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto"></div>
             </div>
-            <textarea autocomplete="off" id="setup-memory-editor-textarea" rows="8" class="w-full p-3 rounded-lg bg-[#0c0c14] border border-white/15 font-mono text-[10.5px] text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-400"></textarea>
+
+            <!-- Inline Preview / Editor di Setup 1 Pintu -->
+            <div id="setup-memory-note-editor-wrap" class="hidden pt-2 border-t border-white/10 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span id="setup-memory-editor-title" class="font-mono font-bold text-amber-300 text-[11px]">00-INDEX.md</span>
+                  <div id="setup-memory-editor-wikilinks" class="flex flex-wrap items-center gap-1"></div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="saveSetupMemoryNoteUI()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[10.5px] cursor-pointer">
+                    💾 Simpan .md
+                  </button>
+                  <button type="button" onclick="document.getElementById('setup-memory-note-editor-wrap').classList.add('hidden')" class="px-2 py-1 rounded-lg bg-white/10 text-slate-300 text-[10.5px] cursor-pointer">
+                    Tutup
+                  </button>
+                </div>
+              </div>
+              <textarea autocomplete="off" id="setup-memory-editor-textarea" rows="8" class="w-full p-3 rounded-lg bg-[#0c0c14] border border-white/15 font-mono text-[10.5px] text-slate-200 leading-relaxed focus:outline-none focus:border-emerald-400"></textarea>
+            </div>
           </div>
         </div>
 
@@ -1833,9 +1888,9 @@
               <button id="btn-autofetch" onclick="autoFetchModelsFromEndpoint()" class="px-4 py-2 rounded-lg bg-[#6d3fc0] hover:bg-[#7d4bd6] text-white font-semibold text-xs cursor-pointer flex items-center gap-1.5 shadow-lg shadow-purple-900/30">
                 <span>🔍</span> <span id="autofetch-label">Hubungkan &amp; Tampilkan Semua Model Otomatis</span>
               </button>
-              <div class="flex items-center gap-2">
-                <input autocomplete="off" id="custom-model-id" type="text" placeholder="Atau ketik 1 ID model manual..." class="px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-xs w-52" />
-                <button onclick="addCustomModel(false)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs cursor-pointer">
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                <input autocomplete="off" id="custom-model-id" type="text" placeholder="Atau ketik 1 ID model manual..." class="px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/10 text-white text-xs flex-1 sm:w-52 min-w-0" />
+                <button onclick="addCustomModel(false)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs cursor-pointer shrink-0">
                   + Tambah Manual
                 </button>
               </div>
@@ -1892,9 +1947,9 @@
         <div class="rounded-xl bg-[#13131b] border border-white/10 p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-bold text-slate-200 uppercase tracking-wider text-[11px]">3. Atur Model &amp; API Key per Karyawan AI</span>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <select id="bulk-model-select" class="px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-amber-500/40 text-amber-300 font-mono text-[11px] min-w-[230px] max-w-[300px] cursor-pointer"></select>
-              <button onclick="applyModelToAllAgents()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer">
+            <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+              <select id="bulk-model-select" class="px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-amber-500/40 text-amber-300 font-mono text-[11px] flex-1 sm:min-w-[210px] sm:max-w-[300px] min-w-0 cursor-pointer"></select>
+              <button onclick="applyModelToAllAgents()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-[11px] cursor-pointer shrink-0">
                 ⚡ Terapkan ke Semua Staf
               </button>
             </div>
@@ -1902,29 +1957,31 @@
           <div id="settings-agents-list" class="space-y-2 max-h-64 overflow-y-auto pr-1"></div>
         </div>
 
-        <div id="vision-settings-card" class="rounded-xl bg-[#13131b] border border-sky-500/30 p-4 space-y-3">
+        <div id="vision-settings-card" class="rounded-xl bg-[#13131b] border border-sky-500/30 p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div class="min-w-0">
               <span class="font-bold text-sky-200 uppercase tracking-wider text-[11px]">4. Atur Model Vision</span>
-              <p class="text-[10.5px] text-slate-400 mt-0.5">Dipakai otomatis setiap staf perlu MELIHAT gambar: riset referensi & demo kompetitor, QC tema Bima, kritik carousel/Reels, dan gambar lampiran CEO. Model teks staf tidak berubah.</p>
+              <p class="text-[10.5px] text-slate-400 mt-0.5">Model pembaca gambar untuk riset kompetitor, QC tema, dan lampiran CEO. <span id="vision-last" class="text-sky-300"></span></p>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
               <button onclick="testVision()" id="btn-vision-test" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-500/40 text-[10.5px] font-bold cursor-pointer">🧪 Uji Vision</button>
-              <button onclick="saveVisionOrder()" class="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[10.5px] cursor-pointer">💾 Simpan Urutan</button>
+              <button id="btn-toggle-vision-form" type="button" onclick="toggleSettingsCollapsible('vision-body-wrap', this, 'Atur Urutan', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer">Atur Urutan</button>
             </div>
           </div>
-          <div id="vision-doors" class="grid grid-cols-1 md:grid-cols-3 gap-2"><span class="text-[10.5px] text-slate-500">Memuat model dari tiap pintu (Antigravity, Claude Code, endpoint)...</span></div>
-          <div class="rounded-lg bg-[#0e0e14] border border-white/10 p-3 space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[10.5px] font-semibold text-slate-200">Urutan Anda (klik model di atas untuk menambah)</span>
-              <button onclick="clearVisionOrder()" class="text-[10px] text-slate-400 hover:text-white cursor-pointer">Kosongkan = otomatis</button>
+          <span id="vision-msg" class="block text-[10.5px] text-slate-400"></span>
+          <div id="vision-body-wrap" class="hidden pt-2.5 border-t border-white/10 space-y-2.5">
+            <div id="vision-doors" class="grid grid-cols-1 md:grid-cols-3 gap-2"><span class="text-[10.5px] text-slate-500">Memuat model dari tiap pintu (Antigravity, Claude Code, endpoint)...</span></div>
+            <div class="rounded-lg bg-[#0e0e14] border border-white/10 p-3 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10.5px] font-semibold text-slate-200">Urutan Anda (klik model di atas untuk menambah)</span>
+                <div class="flex items-center gap-2">
+                  <button onclick="clearVisionOrder()" class="text-[10px] text-slate-400 hover:text-white cursor-pointer">Kosongkan = otomatis</button>
+                  <button onclick="saveVisionOrder()" class="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-[10px] cursor-pointer">💾 Simpan Urutan</button>
+                </div>
+              </div>
+              <ol id="vision-order" class="space-y-1 text-[11px]"></ol>
+              <div id="vision-auto-note" class="text-[10px] text-slate-500"></div>
             </div>
-            <ol id="vision-order" class="space-y-1 text-[11px]"></ol>
-            <div id="vision-auto-note" class="text-[10px] text-slate-500"></div>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
-            <span id="vision-last" class="text-slate-400"></span>
-            <span id="vision-msg" class="text-slate-400"></span>
           </div>
         </div>
       </div>
@@ -1944,72 +2001,92 @@
             <div class="text-[11px] font-semibold text-white">Koneksi Platform · Meta (IG, FB, Threads) &amp; TikTok</div>
             <div id="social-platform-rows" class="space-y-1 text-[11px]"></div>
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
-              <!-- Bagian 1: Instagram + Facebook Page (token pengguna Facebook) -->
-              <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-1.5">
-                <div class="text-[11px] font-semibold text-white">1 · Instagram &amp; Facebook Page</div>
-                <p class="text-[10px] text-slate-500">Sudah tersambung? Biarkan. Untuk menyambung ulang cukup klik tombol ini, lalu setujui di Facebook.</p>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button onclick="connectFacebookOAuth()" class="px-3 py-1.5 rounded-lg bg-[#1877f2] hover:bg-[#2d88ff] text-white text-[11px] font-semibold">Sambungkan dengan Facebook</button>
-                  <span id="social-oauth-msg" class="text-[10.5px] text-slate-400"></span>
+              <!-- Bagian 1: Instagram + Facebook Page (Auto-Collapse saat terisi) -->
+              <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="text-[11px] font-semibold text-white">1 · Instagram &amp; Facebook Page</div>
+                    <div id="social-meta-summary" class="text-[10px] text-slate-400">Klik Sambungkan dengan Facebook atau Ubah Kredensial.</div>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button onclick="connectFacebookOAuth()" class="px-2.5 py-1 rounded-lg bg-[#1877f2] hover:bg-[#2d88ff] text-white text-[10.5px] font-semibold">Login FB</button>
+                    <button id="btn-toggle-social-meta" type="button" onclick="toggleSettingsCollapsible('social-meta-form-wrap', this, 'Ubah', 'Tutup')" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[10.5px]">Ubah</button>
+                  </div>
                 </div>
-                <p class="text-[10px] text-slate-500 pt-1">Cara lama (tempel token dari Graph API Explorer):</p>
-                <label class="block text-[10px] text-slate-400">App ID
-                  <input id="social-app-id" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                </label>
-                <label class="block text-[10px] text-slate-400">App Secret <span class="text-slate-500">· Pengaturan aplikasi → Dasar → Kunci Rahasia Aplikasi</span>
-                  <input id="social-app-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                </label>
-                <label class="block text-[10px] text-slate-400">Token Facebook <span class="text-slate-500">· Graph API Explorer mode graph.facebook.com, diawali EAA</span>
-                  <input id="social-user-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                </label>
-                <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                  <button onclick="saveMetaConnection('meta')" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Sambungkan Instagram &amp; Facebook</button>
-                  <span id="social-meta-msg" class="text-[10.5px] text-slate-400"></span>
-                </div>
-              </div>
-              <!-- Bagian 2: Threads (rahasia dan token sendiri) -->
-              <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-1.5">
-                <div class="text-[11px] font-semibold text-white">2 · Threads</div>
-                <p class="text-[10px] text-slate-500">Threads punya rahasia sendiri, berbeda dari App Secret di bagian 1.</p>
-                <label class="block text-[10px] text-slate-400">Rahasia aplikasi Threads <span class="text-slate-500">· Pengaturan aplikasi → Dasar → Rahasia aplikasi Threads</span>
-                  <input id="social-threads-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                </label>
-                <label class="block text-[10px] text-slate-400">Token Threads <span class="text-slate-500">· Graph API Explorer mode graph.threads.net, diawali TH</span>
-                  <input id="social-threads-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                </label>
-                <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                  <button onclick="saveMetaConnection('threads')" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Sambungkan Threads</button>
-                  <span id="social-threads-msg" class="text-[10.5px] text-slate-400"></span>
+                <span id="social-oauth-msg" class="block text-[10.5px] text-slate-400 empty:hidden"></span>
+                <div id="social-meta-form-wrap" class="hidden pt-2 border-t border-white/10 space-y-1.5">
+                  <label class="block text-[10px] text-slate-400">App ID
+                    <input id="social-app-id" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                  </label>
+                  <label class="block text-[10px] text-slate-400">App Secret <span class="text-slate-500">· Kunci Rahasia Aplikasi</span>
+                    <input id="social-app-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                  </label>
+                  <label class="block text-[10px] text-slate-400">Token Facebook (Opsional · Graph API Explorer)
+                    <input id="social-user-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                  </label>
+                  <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button onclick="saveMetaConnection('meta')" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Simpan &amp; Sambungkan</button>
+                    <span id="social-meta-msg" class="text-[10.5px] text-slate-400"></span>
+                  </div>
                 </div>
               </div>
-              <!-- Bagian 3: TikTok (OAuth v2 + Content Posting API FILE_UPLOAD) -->
+              <!-- Bagian 2: Threads (Auto-Collapse saat terisi) -->
+              <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="text-[11px] font-semibold text-white">2 · Threads</div>
+                    <div id="social-threads-summary" class="text-[10px] text-slate-400">Rahasia &amp; token khusus aplikasi Threads.</div>
+                  </div>
+                  <button id="btn-toggle-social-threads" type="button" onclick="toggleSettingsCollapsible('social-threads-form-wrap', this, 'Ubah', 'Tutup')" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[10.5px]">Ubah</button>
+                </div>
+                <div id="social-threads-form-wrap" class="hidden pt-2 border-t border-white/10 space-y-1.5">
+                  <label class="block text-[10px] text-slate-400">Rahasia aplikasi Threads
+                    <input id="social-threads-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                  </label>
+                  <label class="block text-[10px] text-slate-400">Token Threads <span class="text-slate-500">· diawali TH</span>
+                    <input id="social-threads-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                  </label>
+                  <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button onclick="saveMetaConnection('threads')" class="px-3 py-1.5 rounded-lg bg-pink-600 hover:bg-pink-500 text-white text-[11px] font-semibold">Sambungkan Threads</button>
+                    <span id="social-threads-msg" class="text-[10.5px] text-slate-400"></span>
+                  </div>
+                </div>
+              </div>
+              <!-- Bagian 3: TikTok (Auto-Collapse saat tersambung, tombol Direct Post Studio tetap cepat diakses) -->
               <div class="lg:col-span-2 rounded-lg border border-cyan-500/25 bg-[#161620] p-2.5 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="text-[11px] font-semibold text-cyan-200">3 · TikTok (Login Kit &amp; Content Posting API · Direct Post Studio)</div>
-                  <span class="text-[10px] text-slate-400">Redirect URI: <code id="social-tiktok-redirect-hint" class="text-cyan-300 select-all">https://studio.luxvite.id/oauth/tiktok/callback</code></span>
+                  <div class="min-w-0">
+                    <div class="text-[11px] font-semibold text-cyan-200">3 · TikTok (Login Kit &amp; Content Posting API)</div>
+                    <div id="social-tiktok-summary" class="text-[10px] text-slate-400 truncate">Unggah MP4 otomatis &amp; Direct Post Studio.</div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button onclick="openTikTokStudioComposer()" class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 text-[10.5px] font-semibold">🎬 Direct Post Studio</button>
+                    <button id="btn-toggle-social-tiktok" type="button" onclick="toggleSettingsCollapsible('social-tiktok-form-wrap', this, 'Ubah Kredensial', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[10.5px]">Ubah Kredensial</button>
+                  </div>
                 </div>
-                <p class="text-[10px] text-slate-400">Unggah video MP4 langsung dari server (<code class="text-slate-300">FILE_UPLOAD</code>) dengan perpanjangan token otomatis. Gunakan <b>TikTok Direct Post Studio</b> di bawah untuk meninjau pratinjau video, memilih privasi, interaksi, dan menerbitkan langsung ke TikTok atau ke Kotak Masuk aplikasi TikTok.</p>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
-                  <label class="block text-[10px] text-slate-400">Client Key <span class="text-slate-500">· developers.tiktok.com</span>
-                    <input id="social-tiktok-key" autocomplete="off" placeholder="awko... / sbaw..." class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                  </label>
-                  <label class="block text-[10px] text-slate-400">Client Secret <span class="text-slate-500">· Credentials → Client secret</span>
-                    <input id="social-tiktok-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                  </label>
-                  <label class="block text-[10px] text-slate-400">Mode Jadwal Otomatis Tim
-                    <select id="social-tiktok-mode" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-                      <option value="auto">Otomatis (Publik bila Live · Inbox HP saat Sandbox)</option>
-                      <option value="direct">Direct Post (Langsung ke Profil)</option>
-                      <option value="inbox">Inbox Draft (Kirim ke Kotak Masuk TikTok HP)</option>
-                    </select>
-                  </label>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 pt-1">
-                  <button onclick="connectTikTokOAuth()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-pink-500 hover:opacity-95 text-white text-[11px] font-bold">🎵 Sambungkan dengan TikTok</button>
-                  <button onclick="openTikTokStudioComposer()" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 text-[11px] font-semibold">🎬 TikTok Direct Post Studio</button>
-                  <button onclick="saveTikTokConnection()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-semibold">Simpan Kredensial</button>
-                  <button onclick="disconnectTikTok()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-[10.5px]">Putus</button>
-                  <span id="social-tiktok-msg" class="text-[10.5px] text-slate-400"></span>
+                <div id="social-tiktok-form-wrap" class="hidden pt-2 border-t border-white/10 space-y-2">
+                  <div class="text-[10px] text-slate-400 break-all">Redirect URI: <code id="social-tiktok-redirect-hint" class="text-cyan-300 select-all">https://studio.luxvite.id/oauth/tiktok/callback</code></div>
+                  <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    <label class="block text-[10px] text-slate-400">Client Key <span class="text-slate-500">· developers.tiktok.com</span>
+                      <input id="social-tiktok-key" autocomplete="off" placeholder="awko... / sbaw..." class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                    </label>
+                    <label class="block text-[10px] text-slate-400">Client Secret <span class="text-slate-500">· Credentials → Client secret</span>
+                      <input id="social-tiktok-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                    </label>
+                    <label class="block text-[10px] text-slate-400">Mode Jadwal Otomatis Tim
+                      <select id="social-tiktok-mode" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                        <option value="auto">Otomatis (Publik bila Live · Inbox HP saat Sandbox)</option>
+                        <option value="direct">Direct Post (Langsung ke Profil)</option>
+                        <option value="inbox">Inbox Draft (Kirim ke Kotak Masuk TikTok HP)</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <button onclick="connectTikTokOAuth()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-pink-500 hover:opacity-95 text-white text-[11px] font-bold">🎵 Sambungkan dengan TikTok</button>
+                    <button onclick="saveTikTokConnection()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-semibold">Simpan Kredensial</button>
+                    <button onclick="disconnectTikTok()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-[10.5px]">Putus</button>
+                    <span id="social-tiktok-msg" class="text-[10.5px] text-slate-400"></span>
+                  </div>
                 </div>
 
                 <!-- TikTok Direct Post Studio Composer (100% TikTok Content Sharing UX Guidelines Compliant) -->
@@ -2133,49 +2210,51 @@
           </div>
         </div>
 
-        <!-- EMAIL CS (gratis): Cloudflare meneruskan alamat support ke Gmail; HQ membaca & membalas lewat App Password -->
-        <div id="email-cs-card" class="rounded-xl bg-[#13131b] border border-sky-500/35 p-4 space-y-3">
+        <!-- EMAIL CS (gratis): Auto-Collapse saat Gmail sudah dikonfigurasi -->
+        <div id="email-cs-card" class="rounded-xl bg-[#13131b] border border-sky-500/35 p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
+            <div class="min-w-0">
               <span class="font-bold text-sky-300 uppercase tracking-wider text-[11px]">Customer Service · Email &amp; DM</span>
-              <p class="text-[10.5px] text-slate-400">Email ke alamat support dan DM Instagram/Facebook menjadi tugas Putri. Balasan diperiksa Raka, lalu terkirim otomatis.</p>
+              <p class="text-[10.5px] text-slate-400">Email ke alamat support dan DM Instagram/Facebook menjadi tugas Putri (diperiksa QA Raka).</p>
             </div>
-            <button onclick="testEmailCs()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10.5px] font-semibold">⚡ Uji sambungan</button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="testEmailCs()" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/40 text-[10.5px] font-semibold">⚡ Uji</button>
+              <button id="btn-toggle-email-cs" type="button" onclick="toggleSettingsCollapsible('email-cs-form-wrap', this, 'Ubah Email', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium">Ubah Email</button>
+            </div>
           </div>
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-2">
-            <label class="block text-[10px] text-slate-400">Alamat Gmail penerima
-              <input id="email-cs-user" type="email" autocomplete="off" placeholder="nama@gmail.com" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-            </label>
-            <label class="block text-[10px] text-slate-400">App Password Google <span class="text-slate-500">· 16 huruf</span>
-              <input id="email-cs-pass" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-            </label>
-            <label class="block text-[10px] text-slate-400">Alamat support (pengirim balasan)
-              <input id="email-cs-support" type="email" autocomplete="off" placeholder="support@domainanda" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-            </label>
+          <div id="email-cs-status" class="text-[10.5px] text-slate-300"></div>
+          <span id="email-cs-msg" class="block text-[10.5px] text-slate-400 empty:hidden"></span>
+          <div id="email-cs-form-wrap" class="hidden pt-2.5 border-t border-white/10 space-y-2.5">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-2">
+              <label class="block text-[10px] text-slate-400">Alamat Gmail penerima
+                <input id="email-cs-user" type="email" autocomplete="off" placeholder="nama@gmail.com" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              </label>
+              <label class="block text-[10px] text-slate-400">App Password Google <span class="text-slate-500">· 16 huruf</span>
+                <input id="email-cs-pass" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              </label>
+              <label class="block text-[10px] text-slate-400">Alamat support (footer resmi)
+                <input id="email-cs-support" type="email" autocomplete="off" placeholder="support@domainanda" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="flex items-center gap-1.5 text-[11px] text-slate-300"><input id="email-cs-enabled" type="checkbox" class="accent-sky-500"> Aktif</label>
+              <label class="text-[10.5px] text-slate-400">Batas balasan/hari
+                <input id="email-cs-limit" type="number" min="0" max="200" class="ml-1 w-20 px-2 py-1 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+              </label>
+              <button onclick="saveEmailCs()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold">Simpan &amp; Tutup</button>
+            </div>
+            <details class="text-[10.5px] text-slate-400">
+              <summary class="cursor-pointer text-slate-300">Cara menyiapkan (sekali saja)</summary>
+              <ol class="list-decimal pl-5 pt-1 space-y-0.5">
+                <li>Akun Google penerima: aktifkan <b>Verifikasi 2 Langkah</b>, lalu buka <b>Sandi aplikasi</b> (App Password) dan buat satu untuk HQ. Tempel 16 hurufnya di atas.</li>
+                <li>Penerusan email domain (mis. Cloudflare Email Routing) mengarahkan <code>support@domain</code> ke kotak Gmail di atas.</li>
+              </ol>
+            </details>
           </div>
-          <div class="flex flex-wrap items-center gap-3">
-            <label class="flex items-center gap-1.5 text-[11px] text-slate-300"><input id="email-cs-enabled" type="checkbox" class="accent-sky-500"> Aktif</label>
-            <label class="text-[10.5px] text-slate-400">Batas balasan/hari
-              <input id="email-cs-limit" type="number" min="0" max="200" class="ml-1 w-20 px-2 py-1 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
-            </label>
-            <button onclick="saveEmailCs()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold">Simpan</button>
-            <span id="email-cs-msg" class="text-[10.5px] text-slate-400"></span>
-          </div>
-          <div id="email-cs-status" class="text-[10.5px] text-slate-400"></div>
           <div class="rounded-lg border border-white/10 bg-[#161620] p-2.5 space-y-1">
             <label class="flex items-center gap-1.5 text-[11px] text-slate-200"><input id="dm-cs-enabled" type="checkbox" class="accent-sky-500" onchange="saveDmCs()"> Balas DM Instagram &amp; Facebook</label>
             <div id="dm-cs-status" class="text-[10.5px] text-slate-400"></div>
-            <div class="text-[10px] text-slate-500">Memakai sambungan Meta di atas. Token perlu izin <code>instagram_manage_messages</code> dan <code>pages_messaging</code>. Meta hanya mengizinkan balasan dalam 24 jam sejak pesan terakhir pelanggan.</div>
           </div>
-          <details class="text-[10.5px] text-slate-400">
-            <summary class="cursor-pointer text-slate-300">Cara menyiapkan (sekali saja)</summary>
-            <ol class="list-decimal pl-5 pt-1 space-y-0.5">
-              <li>Akun Google penerima: aktifkan <b>Verifikasi 2 Langkah</b>, lalu buka <b>Sandi aplikasi</b> (App Password) dan buat satu untuk HQ. Tempel 16 hurufnya di atas.</li>
-              <li>Gmail → Setelan → Akun → <b>Kirim email sebagai</b> → tambahkan alamat support, server SMTP <code>smtp.gmail.com</code> port 587, nama pengguna = alamat Gmail, sandi = App Password. Kode verifikasi masuk lewat penerusan Cloudflare.</li>
-              <li>Disarankan: di DNS Cloudflare tambahkan <code>include:_spf.google.com</code> pada data SPF domain Anda.</li>
-            </ol>
-            <div class="pt-1">App Password tidak pernah ditampilkan lagi setelah disimpan. HQ hanya membalas email yang masuk ke alamat support; email otomatis dan buletin dilewati.</div>
-          </details>
         </div>
       </div>
 
@@ -2565,87 +2644,77 @@
 
       <!-- TAB 4: KONEKTOR & INTEGRASI -->
       <div id="settings-panel-CONNECTORS" class="hidden p-5 overflow-y-auto space-y-4 text-xs">
-        <!-- Card A: Telegram CEO Bot (24/7 Homelab Reports, Alerts & Interactive ACC) -->
-        <div class="rounded-xl bg-[#13131b] border border-sky-500/35 p-4 space-y-3">
+        <!-- Card A: Telegram CEO Bot (Auto-Collapse) -->
+        <div class="rounded-xl bg-[#13131b] border border-sky-500/35 p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span class="font-bold text-sky-300 uppercase text-[11px]">📲 Telegram Bot CEO (Laporan Harian, Alert &amp; ACC dari HP)</span>
-              <p class="text-[10.5px] text-slate-400">Terima ringkasan tutup kantor, alert model AI, klik tombol ACC langsung, atau kirim perintah <code>/status</code> <code>/report</code> <code>/wake</code> <code>/rest</code> <code>/task DEPT ...</code>.</p>
+            <div class="min-w-0">
+              <span class="font-bold text-sky-300 uppercase text-[11px]">📲 Telegram Bot CEO (Laporan, Alert &amp; ACC dari HP)</span>
+              <div id="tg-status-msg" class="text-[10.5px] text-slate-400 font-mono mt-0.5">Belum terhubung.</div>
             </div>
-            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-              <input id="tg-enabled" type="checkbox" class="w-4 h-4 accent-sky-500 cursor-pointer" />
-              <span class="font-bold text-xs text-white">Aktifkan</span>
-            </label>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-            <div class="md:col-span-5">
-              <label class="block text-[10.5px] text-slate-400 mb-1">Telegram Bot Token (@BotFather)</label>
-              <input id="tg-bot-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="123456:ABC-DEF..." class="hq-secret w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
-            </div>
-            <div class="md:col-span-4">
-              <label class="block text-[10.5px] text-slate-400 mb-1">Chat ID CEO (@userinfobot)</label>
-              <input autocomplete="off" id="tg-chat-id" type="text" placeholder="Contoh: 987654321" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
-            </div>
-            <div class="md:col-span-3">
-              <label class="block text-[10.5px] text-slate-400 mb-1">Jam Laporan Harian</label>
-              <input id="tg-daily-time" type="time" value="18:00" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-toggle-tg-form" type="button" onclick="toggleSettingsCollapsible('tg-form-wrap', this, 'Kelola Telegram', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer">Kelola Telegram</button>
             </div>
           </div>
-          <div class="flex flex-wrap items-center gap-4 text-[11px] text-slate-300">
-            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-notify-approvals" type="checkbox" checked class="accent-sky-500" /> Ping ACC CEO + Tombol</label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-notify-daily" type="checkbox" checked class="accent-sky-500" /> Laporan Harian Otomatis</label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-notify-alerts" type="checkbox" checked class="accent-sky-500" /> Alert Model AI Down</label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-polling-enabled" type="checkbox" checked class="accent-sky-500" /> Terima Perintah Balik (2-Arah)</label>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span id="tg-status-msg" class="text-[10.5px] text-slate-400 font-mono">Belum terhubung.</span>
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" onclick="saveTelegramConfigUI()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan</button>
+          <div id="tg-form-wrap" class="hidden pt-2.5 border-t border-white/10 space-y-3">
+            <p class="text-[10.5px] text-slate-400">Terima ringkasan tutup kantor, alert model AI, klik tombol ACC langsung, atau kirim perintah <code>/status</code> <code>/report</code> <code>/wake</code> <code>/rest</code>.</p>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <div class="md:col-span-5">
+                <label class="block text-[10.5px] text-slate-400 mb-1">Telegram Bot Token (@BotFather)</label>
+                <input id="tg-bot-token" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="123456:ABC-DEF..." class="hq-secret w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              </div>
+              <div class="md:col-span-4">
+                <label class="block text-[10.5px] text-slate-400 mb-1">Chat ID CEO (@userinfobot)</label>
+                <input autocomplete="off" id="tg-chat-id" type="text" placeholder="Contoh: 987654321" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              </div>
+              <div class="md:col-span-3">
+                <label class="block text-[10.5px] text-slate-400 mb-1">Jam Laporan Harian</label>
+                <input id="tg-daily-time" type="time" value="18:00" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-4 text-[11px] text-slate-300">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-enabled" type="checkbox" class="accent-sky-500" /> <b>Aktifkan Bot</b></label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-notify-approvals" type="checkbox" checked class="accent-sky-500" /> Ping ACC CEO</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-notify-daily" type="checkbox" checked class="accent-sky-500" /> Laporan Harian</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-notify-alerts" type="checkbox" checked class="accent-sky-500" /> Alert Model Down</label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="tg-polling-enabled" type="checkbox" checked class="accent-sky-500" /> Perintah 2-Arah</label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" onclick="saveTelegramConfigUI()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan &amp; Tutup</button>
               <button type="button" onclick="testTelegramUI()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-semibold text-[11px] cursor-pointer">🧪 Tes Kirim</button>
-              <button type="button" onclick="sendTelegramDailyReportUI()" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">📊 Kirim Laporan Sekarang</button>
+              <button type="button" onclick="sendTelegramDailyReportUI()" class="px-3 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">📊 Kirim Laporan</button>
             </div>
           </div>
         </div>
 
-        <!-- Card B: Non-Tech Execution Bridge (Outgoing Webhook + CSV Content Calendar Export) -->
-        <div class="rounded-xl bg-[#13131b] border border-purple-500/35 p-4 space-y-3">
+        <!-- Card B: Non-Tech Execution Bridge (Auto-Collapse) -->
+        <div class="rounded-xl bg-[#13131b] border border-purple-500/35 p-4 space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span class="font-bold text-purple-300 uppercase text-[11px]">🚀 Kirim hasil kerja ke aplikasi lain (otomasi)</span>
-              <p class="text-[10.5px] text-slate-400">Setiap hasil kerja yang <b>lulus QA</b> otomatis dikirim ke alamat webhook Anda, sehingga bisa disambung ke n8n, Make, Zapier, atau Google Sheets (misalnya: simpan ke Sheets, kirim notifikasi, atau jadwalkan posting). Tanpa webhook, hasil tetap tersimpan di HQ dan bisa diekspor ke CSV.</p>
-              <ol class="mt-1.5 text-[10.5px] text-slate-400 list-decimal pl-4 space-y-0.5">
-                <li>Buat alur baru di n8n/Make/Zapier dengan pemicu <b>Webhook</b>, lalu salin alamatnya.</li>
-                <li>Tempel di kolom di bawah, centang <b>Aktifkan Webhook</b>, klik <b>Simpan</b>.</li>
-                <li>Klik <b>Tes Webhook</b>. Bila status berubah menjadi "HTTP 200", sambungan berhasil.</li>
-              </ol>
-              <details class="mt-1.5 text-[10.5px] text-slate-400">
-                <summary class="cursor-pointer text-purple-300">Data yang dikirim (JSON)</summary>
-                <pre class="mt-1 p-2 rounded-lg bg-black/30 border border-white/10 font-mono text-[10px] text-slate-300 overflow-x-auto">{ "event": "deliverable.completed", "dept": "SOCIAL", "title": "...", "staff": "Cleo",
-  "summary": "...", "artifactFile": "reports/....md", "markdown": "isi hasil (maks. 12.000 karakter)", "taskId": "...", "timestamp": "..." }</pre>
-              </details>
+            <div class="min-w-0">
+              <span class="font-bold text-purple-300 uppercase text-[11px]">🚀 Webhook Otomasi &amp; Export CSV</span>
+              <div id="wh-status-msg" class="text-[10.5px] text-slate-400 font-mono mt-0.5">Belum ada pengiriman webhook.</div>
             </div>
-            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
-              <input id="wh-enabled" type="checkbox" class="w-4 h-4 accent-purple-500 cursor-pointer" />
-              <span class="font-bold text-xs text-white">Aktifkan Webhook</span>
-            </label>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
-            <div class="md:col-span-8">
-              <label class="block text-[10.5px] text-slate-400 mb-1">Alamat webhook (dari n8n / Make / Zapier / Apps Script)</label>
-              <input id="wh-url" type="url" placeholder="https://n8n.homelab.local/webhook/luxvite-deliverables" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
-            </div>
-            <div class="md:col-span-4">
-              <label class="block text-[10.5px] text-slate-400 mb-1">Kata sandi pengaman (opsional, dikirim di header X-HQ-Webhook-Secret)</label>
-              <input id="wh-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="opsional..." class="hq-secret w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <a href="/api/export/content-calendar.csv?dept=CONTENT" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/35 text-amber-200 font-semibold text-[10.5px]">📤 CSV Konten</a>
+              <a href="/api/export/content-calendar.csv?dept=ALL" class="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-slate-200 font-semibold text-[10.5px]">📥 CSV Semua</a>
+              <button id="btn-toggle-wh-form" type="button" onclick="toggleSettingsCollapsible('wh-form-wrap', this, 'Kelola Webhook', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer">Kelola Webhook</button>
             </div>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span id="wh-status-msg" class="text-[10.5px] text-slate-400 font-mono">Belum ada pengiriman webhook.</span>
-            <div class="flex flex-wrap items-center gap-2">
-              <button type="button" onclick="saveAutomationWebhookUI()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan Webhook</button>
+          <div id="wh-form-wrap" class="hidden pt-2.5 border-t border-white/10 space-y-3">
+            <p class="text-[10.5px] text-slate-400">Setiap hasil kerja yang lulus QA dikirim ke webhook Anda (n8n, Make, Zapier, Google Sheets).</p>
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <div class="md:col-span-8">
+                <label class="block text-[10.5px] text-slate-400 mb-1">Alamat webhook</label>
+                <input id="wh-url" type="url" placeholder="https://n8n.homelab.local/webhook/luxvite-deliverables" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              </div>
+              <div class="md:col-span-4">
+                <label class="block text-[10.5px] text-slate-400 mb-1">Secret Header (opsional)</label>
+                <input id="wh-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" placeholder="opsional..." class="hq-secret w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white font-mono text-xs" />
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-white"><input id="wh-enabled" type="checkbox" class="accent-purple-500" /> <b>Aktifkan Webhook</b></label>
+              <button type="button" onclick="saveAutomationWebhookUI()" class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] cursor-pointer">💾 Simpan &amp; Tutup</button>
               <button type="button" onclick="testAutomationWebhookUI()" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-semibold text-[11px] cursor-pointer">🧪 Tes Webhook</button>
-              <a href="/api/export/content-calendar.csv?dept=CONTENT" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/35 text-amber-200 font-semibold text-[11px] inline-flex items-center gap-1">📤 Export CSV Konten</a>
-              <a href="/api/export/content-calendar.csv?dept=ALL" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 text-slate-200 font-semibold text-[11px] inline-flex items-center gap-1">📥 CSV Semua Divisi</a>
             </div>
           </div>
         </div>
@@ -6744,8 +6813,13 @@
       ctxEl.classList.remove("hidden");
       ctxEl.innerHTML = `
         <div class="px-2.5 py-1.5 border-b border-white/10 mb-1 space-y-1">
-          <div class="font-bold text-xs text-white">${ag.name} — ${ag.role}</div>
-          <div class="text-[10px] text-amber-300/90">${ag.deskLabel}</div>
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="font-bold text-xs text-white">${ag.name} — ${ag.role}</div>
+              <div class="text-[10px] text-amber-300/90">${ag.deskLabel}</div>
+            </div>
+            <button onclick="document.getElementById('agent-context-popup').classList.add('hidden'); activeContextMenuAgentId=null;" class="px-1.5 py-0.5 rounded bg-white/10 text-slate-300 hover:text-white text-[11px] cursor-pointer shrink-0">✕</button>
+          </div>
           <div class="pt-1">
             <label class="block text-[9.5px] uppercase tracking-wider text-purple-300 font-semibold mb-0.5">⚡ Switch Model AI:</label>
             <select onchange="changeAgentModel(${ag.id}, this.value)" class="w-full px-2 py-1 rounded-md bg-[#12121a] border border-purple-500/40 text-[10.5px] font-mono text-purple-200 focus:outline-none cursor-pointer">
@@ -6867,9 +6941,11 @@
 
         if (activeContextMenuAgentId === agent.id) {
           const ctxEl = document.getElementById("agent-context-popup");
-          if (ctxEl && !ctxEl.classList.contains("hidden")) {
-            const clampedX = Math.max(150, Math.min(container.clientWidth - 150, sc.x));
-            const clampedY = Math.max(180, Math.min(container.clientHeight - 40, sc.y - 22));
+          if (ctxEl && !ctxEl.classList.contains("hidden") && window.innerWidth >= 768) {
+            const halfW = Math.max(130, (ctxEl.offsetWidth || 260) / 2 + 12);
+            const fullH = Math.max(240, Math.round((ctxEl.offsetHeight || 280) * 1.15) + 52);
+            const clampedX = Math.max(halfW, Math.min(container.clientWidth - halfW, sc.x));
+            const clampedY = Math.max(fullH, Math.min(container.clientHeight - 36, sc.y - 22));
             ctxEl.style.left = `${clampedX}px`;
             ctxEl.style.top = `${clampedY}px`;
           }
@@ -9743,6 +9819,7 @@
         const data = await res.json();
         if (data && data.ok) {
           updateToast(`📲 Pengaturan Telegram CEO disimpan (${payload.enabled ? "ON" : "OFF"}).`);
+          setSettingsCollapsibleOpen("tg-form-wrap", "btn-toggle-tg-form", false, "Kelola Telegram", "Tutup");
           loadHomelabOpsIntegrationsUI();
         }
       } catch (e) { updateToast("⚠️ Gagal menyimpan pengaturan Telegram."); }
@@ -9782,6 +9859,7 @@
         const data = await res.json();
         if (data && data.ok) {
           updateToast(`🚀 Pengaturan Webhook Bridge disimpan (${payload.enabled ? "ON" : "OFF"}).`);
+          setSettingsCollapsibleOpen("wh-form-wrap", "btn-toggle-wh-form", false, "Kelola Webhook", "Tutup");
           loadHomelabOpsIntegrationsUI();
         }
       } catch (e) { updateToast("⚠️ Gagal menyimpan Webhook."); }
@@ -10578,6 +10656,8 @@
           if (pathInp) pathInp.value = data.config.vaultPath || "";
           const swSel = document.getElementById("memory-sliding-window-select");
           if (swSel && data.config.slidingWindow) swSel.value = String(data.config.slidingWindow);
+          const sumLine = document.getElementById("memory-vault-summary-line");
+          if (sumLine) sumLine.textContent = `Path: ${data.config.vaultPath || "default"} · Sliding Window: ${data.config.slidingWindow || 6} chat`;
         }
         const obsBtn = document.getElementById("setup-open-obsidian-btn");
         if (obsBtn && data.obsidianVaultUri) obsBtn.href = data.obsidianVaultUri;
@@ -10644,6 +10724,7 @@
         if (data && data.ok) {
           MEMORY_CONFIG_CACHE = { ...MEMORY_CONFIG_CACHE, ...(data.config || {}) };
           await refreshMemoryVaultSettingsUI();
+          setSettingsCollapsibleOpen("memory-vault-body-wrap", "btn-toggle-vault-form", false, "Kelola Vault", "Tutup");
           updateToast(`🧠 Memory Vault Obsidian disimpan di ${MEMORY_CONFIG_CACHE.vaultPath} (Sliding Window: ${MEMORY_CONFIG_CACHE.slidingWindow} chat)!`);
         } else {
           updateToast((data && data.error) || "Gagal menyimpan pengaturan Memory Vault.");
@@ -11260,10 +11341,20 @@
       loadRemoteMcpConfig();
       loadTokenSaverUI();
       loadSocialStatus();
-      // Auto-collapse already configured/saved forms so API Hub stays clean & uncluttered!
+      // Auto-collapse already configured/saved forms so Settings stays clean & uncluttered!
       toggleAgyOAuthForm(!AGY_CLI_VERIFIED);
       toggleClaudeAuthForm(!CLAUDE_CLI_VERIFIED);
       toggleApiConnForm(false);
+      setSettingsCollapsibleOpen("memory-vault-body-wrap", "btn-toggle-vault-form", false, "Kelola Vault", "Tutup");
+      setSettingsCollapsibleOpen("vision-body-wrap", "btn-toggle-vision-form", false, "Atur Urutan", "Tutup");
+      setSettingsCollapsibleOpen("social-meta-form-wrap", "btn-toggle-social-meta", false, "Ubah", "Tutup");
+      setSettingsCollapsibleOpen("social-threads-form-wrap", "btn-toggle-social-threads", false, "Ubah", "Tutup");
+      setSettingsCollapsibleOpen("social-tiktok-form-wrap", "btn-toggle-social-tiktok", false, "Ubah Kredensial", "Tutup");
+      setSettingsCollapsibleOpen("email-cs-form-wrap", "btn-toggle-email-cs", false, "Ubah Email", "Tutup");
+      setSettingsCollapsibleOpen("tg-form-wrap", "btn-toggle-tg-form", false, "Kelola Telegram", "Tutup");
+      setSettingsCollapsibleOpen("wh-form-wrap", "btn-toggle-wh-form", false, "Kelola Webhook", "Tutup");
+      loadEmailCs();
+      if (typeof loadHomelabOpsIntegrationsUI === "function") loadHomelabOpsIntegrationsUI();
       refreshAgyAccounts(false);
       const modal = document.getElementById("modal-settings");
       modal.classList.remove("hidden");
@@ -14265,6 +14356,29 @@
       const ttHint = document.getElementById("social-tiktok-redirect-hint");
       if (ttHint && location.protocol === "https:") ttHint.textContent = location.origin + "/oauth/tiktok/callback";
       set("social-daily-limit", s.dailyLimit);
+
+      // Update compact summary lines & keep filled forms cleanly collapsed
+      const pMap = s.platforms || {};
+      const metaSum = document.getElementById("social-meta-summary");
+      if (metaSum) {
+        const igP = pMap.instagram || {}, fbP = pMap.facebook || {};
+        metaSum.textContent = (igP.connected || fbP.connected)
+          ? `● Tersambung: ${[igP.account, fbP.account].filter(Boolean).join(" · ") || "Meta"}`
+          : (m.appId ? `App ID ${m.appId} tersimpan · Klik Login FB untuk sambung ulang` : "Belum dikonfigurasi.");
+      }
+      const thSum = document.getElementById("social-threads-summary");
+      if (thSum) {
+        const thP = pMap.threads || {};
+        thSum.textContent = thP.connected ? `● Tersambung: ${thP.account || "Threads"}` : (m.threadsAppSecret ? "Rahasia tersimpan · perlu token Threads baru" : "Belum tersambung.");
+      }
+      const ttSum = document.getElementById("social-tiktok-summary");
+      if (ttSum) {
+        const ttP = pMap.tiktok || {};
+        const modeText = { auto: "Mode Otomatis", direct: "Mode Direct Post", inbox: "Mode Inbox HP" }[tt.postMode || "auto"] || "Mode Otomatis";
+        ttSum.textContent = ttP.connected
+          ? `● Tersambung ke ${ttP.account || "TikTok"} · ${modeText}`
+          : (tt.clientKey ? `Client Key ${tt.clientKey} tersimpan · Klik Ubah Kredensial → Sambungkan` : "Belum tersambung.");
+      }
       const ms = document.getElementById("social-media-status");
       if (ms) ms.innerHTML = s.mediaBase
         ? `<span class="text-emerald-300">●</span> Media untuk Meta disajikan otomatis dari alamat publik HQ (${escapeHtmlSafe(s.mediaBase)}) lewat tautan bertanda tangan.`
@@ -14298,10 +14412,13 @@
                 + (c.codeMode === "shared" ? "kode bersama" : `kode per akun ${c.usesPerCode}x pakai`) + `, ${c.claimed}/${c.maxCodes} terklaim`
                 + `${c.requireFollow ? ", wajib follow" : ""} · <span class="text-sky-300">${escapeHtmlSafe(c.status || "")}</span></div>`).join("") : "");
         const box = document.getElementById("email-cs-status");
-        if (box) box.innerHTML = !st.configured ? "Belum tersambung."
-          : `${st.enabled ? "🟢 Aktif" : "⚪ Nonaktif"} · menunggu dibalas: ${st.waiting} · terkirim hari ini: ${st.sentToday}/${st.dailyLimit}`
+        if (box) box.innerHTML = !st.configured ? "⚪ Belum tersambung — klik <b>Ubah Email</b> untuk mengisi Gmail &amp; App Password."
+          : `${st.enabled ? "🟢 Aktif" : "⚪ Nonaktif"} · ${escapeHtmlSafe(st.gmailUser || "")} → ${escapeHtmlSafe(st.supportAddress || "")} · menunggu: ${st.waiting} · terkirim hari ini: ${st.sentToday}/${st.dailyLimit}`
             + (st.lastPoll ? ` · cek terakhir ${escapeHtmlSafe(st.lastPoll)}` : "")
             + (st.lastError ? `<div class="text-rose-300">${escapeHtmlSafe(st.lastError)}</div>` : "");
+        if (!st.configured) {
+          setSettingsCollapsibleOpen("email-cs-form-wrap", "btn-toggle-email-cs", true, "Ubah Email", "Tutup");
+        }
       } catch (e) { /* abaikan: kartu tetap bisa diisi */ }
     }
 
@@ -14314,7 +14431,10 @@
         gmailUser: val("email-cs-user"), appPassword: val("email-cs-pass"), supportAddress: val("email-cs-support"),
         dailyLimit: val("email-cs-limit"), enabled: document.getElementById("email-cs-enabled").checked }) });
       const j = await r.json().catch(() => ({}));
-      if (j.ok) document.getElementById("email-cs-pass").value = "";
+      if (j.ok) {
+        document.getElementById("email-cs-pass").value = "";
+        setSettingsCollapsibleOpen("email-cs-form-wrap", "btn-toggle-email-cs", false, "Ubah Email", "Tutup");
+      }
       msg.className = j.ok ? "text-[10.5px] text-emerald-300" : "text-[10.5px] text-rose-300";
       msg.textContent = j.ok ? "Tersimpan." : (j.error || "Gagal menyimpan.");
       loadEmailCs();
@@ -14359,7 +14479,10 @@
         ? { threadsAppSecret: val("social-threads-secret"), threadsToken: val("social-threads-token") }
         : { appId: val("social-app-id"), appSecret: val("social-app-secret"), userToken: val("social-user-token") };
       const j = await _socialPost("/api/social/meta/save", body).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
-      if (j.ok) document.getElementById(threads ? "social-threads-token" : "social-user-token").value = "";  // galat: token tetap, cukup pindah kolom
+      if (j.ok) {
+        document.getElementById(threads ? "social-threads-token" : "social-user-token").value = "";
+        setSettingsCollapsibleOpen(threads ? "social-threads-form-wrap" : "social-meta-form-wrap", threads ? "btn-toggle-social-threads" : "btn-toggle-social-meta", false, "Ubah", "Tutup");
+      }
       msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
       msg.textContent = j.ok ? (j.message || "Tersambung.") : (j.error || "Gagal menyambung.");
       if (j.social) _socialFill(j.social);
@@ -14387,6 +14510,9 @@
       }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
       msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
       msg.textContent = j.ok ? (j.message || "Tersimpan.") : (j.error || "Gagal menyimpan.");
+      if (j.ok && j.social && ((j.social.platforms || {}).tiktok || {}).connected) {
+        setSettingsCollapsibleOpen("social-tiktok-form-wrap", "btn-toggle-social-tiktok", false, "Ubah Kredensial", "Tutup");
+      }
       if (j.social) _socialFill(j.social);
     }
     async function connectTikTokOAuth() {
@@ -15043,8 +15169,11 @@
         closeModals();
       } else {
         if (sb) {
-          const savedHide = localStorage.getItem("hq_sidebar_hidden") === "1";
+          const isMobile = window.innerWidth < 768;
+          const savedHide = isMobile ? true : (localStorage.getItem("hq_sidebar_hidden") === "1");
           sb.classList.toggle("hidden", savedHide);
+          const bd = document.getElementById("sidebar-mobile-backdrop");
+          if (bd) bd.classList.toggle("hidden", savedHide || !isMobile);
           const topLbl = document.getElementById("btn-top-sidebar-label");
           if (topLbl) topLbl.classList.toggle("hidden", !savedHide);
         }
@@ -15175,15 +15304,45 @@
       bootstrapAuthAndMode();
     }, 50);
 
-    function toggleSidebar() {
+    function toggleSidebar(forceState = null) {
       const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebar-mobile-backdrop");
       const topLbl = document.getElementById("btn-top-sidebar-label");
       if (!sb) return;
-      const isNowHidden = sb.classList.toggle("hidden");
+      const shouldShow = (forceState !== null) ? Boolean(forceState) : sb.classList.contains("hidden");
+      const isNowHidden = !shouldShow;
+      sb.classList.toggle("hidden", isNowHidden);
+      if (bd) bd.classList.toggle("hidden", isNowHidden || window.innerWidth >= 768);
       if (topLbl) topLbl.classList.toggle("hidden", !isNowHidden);
-      try { localStorage.setItem("hq_sidebar_hidden", isNowHidden ? "1" : "0"); } catch (e) {}
+      if (window.innerWidth >= 768) {
+        try { localStorage.setItem("hq_sidebar_hidden", isNowHidden ? "1" : "0"); } catch (e) {}
+      }
       setTimeout(onWindowResize, 50);
     }
+
+    function toggleSettingsCollapsible(wrapId, btnOrId, closedLabel = "Ubah", openLabel = "Tutup") {
+      const wrap = document.getElementById(wrapId);
+      const btn = typeof btnOrId === "string" ? document.getElementById(btnOrId) : btnOrId;
+      if (!wrap) return;
+      const nowHidden = wrap.classList.toggle("hidden");
+      if (btn) btn.textContent = nowHidden ? closedLabel : openLabel;
+    }
+
+    function setSettingsCollapsibleOpen(wrapId, btnId, open, closedLabel = "Ubah", openLabel = "Tutup") {
+      const wrap = document.getElementById(wrapId);
+      const btn = document.getElementById(btnId);
+      if (wrap) wrap.classList.toggle("hidden", !open);
+      if (btn) btn.textContent = open ? openLabel : closedLabel;
+    }
+
+    // Auto-close floating mobile sidebar drawer whenever user taps a nav link or staff member inside #sidebar on mobile
+    document.addEventListener("click", (ev) => {
+      if (window.innerWidth >= 768) return;
+      const sb = document.getElementById("sidebar");
+      if (!sb || sb.classList.contains("hidden")) return;
+      const hit = ev.target && ev.target.closest ? ev.target.closest("#sidebar nav a, #sidebar-agents-list [onclick], #sidebar-autopilot-btn") : null;
+      if (hit) setTimeout(() => toggleSidebar(false), 60);
+    });
 
     function switchView(mode) {
       const overlay = document.getElementById("table-view-overlay");
