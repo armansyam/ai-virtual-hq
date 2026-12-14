@@ -5995,7 +5995,9 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
         lines.append(
             "Format panggil tool on-demand (hanya jika perlu): "
             "[[TOOL_CALL:{\"source\":\"remote_mcp\",\"tool\":\"<nama_tool>\",\"args\":{<argumen sesuai skema tool>}}]] "
-            "(local_mcp: tambah \"serverId\"; local_folder: \"folderId\" + \"action\"). Semua argumen tool WAJIB di dalam \"args\"."
+            "(local_mcp: tambah \"serverId\"; "
+            "local_folder: {\"source\":\"local_folder\",\"folderId\":\"<id>\",\"action\":\"list|read\",\"relPath\":\"subfolder/opsional\"} — relPath bisa untuk masuk subfolder atau membaca file di dalamnya; "
+            "cek antrean konten siap posting: {\"source\":\"social\",\"action\":\"queue\",\"status\":\"SIAP_POSTING\"})."
         )
 
     lines.append(
@@ -6558,6 +6560,21 @@ def social_live_status_line():
                  "untuk konten Siap posting yang lulus QA Senna (posting pertama per platform diputuskan Senna, sesudahnya otomatis dengan batas harian). "
                  "PENTING: berkas media di content-queue/ tersimpan LOKAL di server homelab HQ ini (CT 102), sehingga publikasi ke TikTok (Video MP4 & Carousel Foto) "
                  "tetap berjalan penuh dan TIDAK bergantung pada VPS luxvite.id. Statistik, komentar, kompetitor, dan hashtag dibaca tim Social, Themes, dan Growth.")
+    try:
+        cq_items = [x for x in load_content_queue() if isinstance(x, dict)]
+        siap_post = [x for x in cq_items if str(x.get("status") or "").upper() == "SIAP_POSTING"]
+        siap_pakai = sum(1 for x in cq_items if str(x.get("status") or "").upper() == "SIAP_DIPAKAI")
+        terkirim = sum(1 for x in cq_items if str(x.get("status") or "").upper() == "TERKIRIM")
+        if siap_post:
+            preview = "; ".join(
+                f"{x.get('id')} [{x.get('format','post')}] \"{str(x.get('title') or '')[:45]}\""
+                for x in siap_post[:8]
+            )
+            line += f"\nANTREAN KONTEN LIVE (content-queue): SIAP_POSTING={len(siap_post)} ({preview}), SIAP_DIPAKAI={siap_pakai}, TERKIRIM={terkirim}. Untuk daftar lengkap panggil {{\"source\":\"social\",\"action\":\"queue\",\"status\":\"SIAP_POSTING\"}}."
+        else:
+            line += f"\nANTREAN KONTEN LIVE (content-queue): SIAP_POSTING=0, SIAP_DIPAKAI={siap_pakai}, TERKIRIM={terkirim}."
+    except Exception:
+        pass
     return line
 
 
@@ -7040,6 +7057,21 @@ def social_tool(action, args, agent_id, agent_name, room):
     cfg = {**hq_social.load_config(), "mediaPublicBaseUrl": social_media_base()}
     st = hq_social.platform_status(cfg)
     dept = _room_key(room)
+    if act == "queue":
+        want_st = str(args.get("status") or "SIAP_POSTING").strip().upper()
+        limit = min(30, max(1, int(args.get("limit") or 15)))
+        items = [x for x in load_content_queue() if isinstance(x, dict)]
+        if want_st and want_st != "ALL":
+            items = [x for x in items if str(x.get("status") or "").upper() == want_st]
+        rows = [{
+            "id": x.get("id"),
+            "status": x.get("status"),
+            "format": x.get("format"),
+            "title": str(x.get("title") or "")[:90],
+            "scheduledFor": x.get("scheduledFor") or x.get("scheduledAt") or "",
+            "createdAt": x.get("createdAt") or "",
+        } for x in items[:limit]]
+        return True, json.dumps({"filter": want_st or "SIAP_POSTING", "count": len(items), "items": rows}, ensure_ascii=False)[:3500]
     if act == "publish" and dept not in ("SOCIAL", "EXECUTIVE", "ALL", "GM"):
         return False, "Ditolak: hanya tim Social atau GM (Raka) yang dapat menerbitkan konten."
     if act != "publish" and dept not in SOCIAL_RESEARCH_DEPTS:
@@ -15532,10 +15564,14 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                     # Hasil halaman penuh (bukan dipadatkan) agar kutipan akurat; sudah dibatasi hq_web.MAX_CHARS.
                     tool_results_lines.append(f"- HASIL {label}: {json.dumps(res, ensure_ascii=False)[:hq_web.MAX_CHARS + 1500]}")
                 elif src == "local_folder":
-                    act = str(req_obj.get("action") or "list").strip().lower()
-                    fid = str(req_obj.get("folderId") or "").strip()
-                    rpath = str(req_obj.get("relPath") or "").strip()
-                    res = execute_local_folder_action(act, fid, rpath, req_obj.get("content") or "")
+                    nested_args = req_obj.get("args") if isinstance(req_obj.get("args"), dict) else {}
+                    act = str(req_obj.get("action") or nested_args.get("action") or "list").strip().lower()
+                    fid = str(req_obj.get("folderId") or nested_args.get("folderId") or req_obj.get("id") or "").strip()
+                    rpath = str(
+                        req_obj.get("relPath") or req_obj.get("path") or req_obj.get("subfolder")
+                        or nested_args.get("relPath") or nested_args.get("path") or nested_args.get("subfolder") or ""
+                    ).strip()
+                    res = execute_local_folder_action(act, fid, rpath, req_obj.get("content") or nested_args.get("content") or "")
                     executed_tools.append({
                         "tool": f"local_folder.{act}({fid}/{rpath})".rstrip("/"),
                         "source": "LOCAL_FOLDER",

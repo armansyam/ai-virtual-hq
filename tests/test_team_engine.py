@@ -2170,6 +2170,29 @@ class TelegramAndChatFormattingTests(unittest.TestCase):
             "backup-flash",
         ])
 
+    def test_social_queue_tool_and_live_status_line(self):
+        import json
+        fake_q = [
+            {"id": "post_1", "status": "SIAP_POSTING", "format": "carousel", "title": "Promo Mitra WO"},
+            {"id": "reel_2", "status": "SIAP_DIPAKAI", "format": "reel", "title": "Teaser Undangan"},
+        ]
+        with _Patch(
+            load_content_queue=lambda: fake_q,
+            hq_social=type("S", (), {
+                "load_config": staticmethod(lambda: {}),
+                "platform_status": staticmethod(lambda c: {k: {"connected": False, "account": ""} for k in ("instagram", "facebook", "threads", "tiktok")}),
+                "platform_blocked": staticmethod(lambda c, p: False),
+            }),
+        ):
+            line = server.social_live_status_line()
+            self.assertIn("SIAP_POSTING=1", line)
+            self.assertIn("post_1", line)
+            ok, raw = server.social_tool("queue", {"status": "SIAP_POSTING"}, 10, "Raka", "TOWNHALL")
+            self.assertTrue(ok)
+            data = json.loads(raw)
+            self.assertEqual(data["count"], 1)
+            self.assertEqual(data["items"][0]["id"], "post_1")
+
 
 if __name__ == "__main__":
     unittest.main()
