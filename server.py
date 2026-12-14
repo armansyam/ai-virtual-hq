@@ -5704,6 +5704,10 @@ def call_remote_mcp(method, params=None, timeout=12, room="", api_key_override=N
         return {"_mcp_error": str(e), "_ms": ms, "_slot": used_slot}
 
 
+_RMCP_FAIL_CACHE = {"ts": 0.0}
+_RMCP_FAIL_COOLDOWN_SEC = 120.0
+
+
 def call_remote_mcp_tool(tool_name, arguments=None, room="", api_key_override=None, url_override=None, server_id="", allow_cross_slot=False):
     ts_cfg = load_token_saver_config()
     ttl_sec = int(ts_cfg.get("mcpCacheTtlSec") or 0) if ts_cfg.get("compressContext") else 0
@@ -5736,6 +5740,7 @@ def call_remote_mcp_tool(tool_name, arguments=None, room="", api_key_override=No
     if res is None:
         return {"ok": False, "error": "Remote MCP API Key belum dikonfigurasi."}
     if isinstance(res, dict) and res.get("_mcp_error"):
+        _RMCP_FAIL_CACHE["ts"] = time.time()
         return {"ok": False, "error": res["_mcp_error"], "ms": res.get("_ms", 0), "slot": res.get("_slot", "")}
     if isinstance(res, dict) and res.get("isError"):
         content = res.get("content") or []
@@ -5750,6 +5755,7 @@ def call_remote_mcp_tool(tool_name, arguments=None, room="", api_key_override=No
             parsed_data = json.loads(raw_txt)
         except Exception:
             parsed_data = {"text": raw_txt}
+    _RMCP_FAIL_CACHE["ts"] = 0.0
     out_obj = {
         "ok": True,
         "tool": tool_name,
@@ -5880,7 +5886,8 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
     wants_themes = any(w in low for w in ["katalog tema", "jumlah tema", "sync tema", "sinkronisasi tema", "audit tema", "draft tema"])
     wants_dns = any(w in low for w in ["cek dns", "custom domain", "cname", "ssl domain", "a-record"])
 
-    if rmcp_connected:
+    rmcp_cooling = (time.time() - float(_RMCP_FAIL_CACHE.get("ts") or 0.0)) < _RMCP_FAIL_COOLDOWN_SEC
+    if rmcp_connected and not rmcp_cooling:
         if wants_finance:
             r_fin = call_remote_mcp_tool("luxvite_get_finance_report", {}, room=room)
             if r_fin.get("ok"):
@@ -5927,7 +5934,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
         dom_match = re.search(r"\b([a-z0-9][a-z0-9-]+\.(?:com|id|co\.id|net|org))\b", low)
         if dom_match:
             dname = dom_match.group(1)
-            if rmcp_connected:
+            if rmcp_connected and not rmcp_cooling:
                 r_dns = call_remote_mcp_tool("luxvite_check_custom_domain_dns", {"domain": dname}, room=room)
                 if r_dns.get("ok"):
                     lines.append(f"- HASIL CEK DNS ({dname}): {json.dumps(r_dns['result'], ensure_ascii=False)}")
@@ -17423,8 +17430,40 @@ def archive_stale_content(now=None):
     return len(gone)
 
 
+def auto_rotate_dept_backlog(dept):
+    """Manajer otomatis mengarsipkan hasil kerja lama yang menumpuk agar departemen tidak macet menunggu klik CEO."""
+    dept_u = str(dept or "").strip().upper()
+    if not dept_u:
+        return 0
+    limit = int(hq_team.BACKLOG_LIMIT.get(dept_u, hq_team.BACKLOG_LIMIT_DEFAULT))
+    keep_cap = max(2, limit - 2)
+    with CONTENT_QUEUE_LOCK:
+        cq = load_content_queue()
+        active_items = [
+            x for x in cq
+            if isinstance(x, dict) and str(x.get("dept") or "").upper() == dept_u
+            and x.get("status") in ("SIAP_POSTING", "SIAP_DIPAKAI")
+        ]
+        if len(active_items) <= keep_cap:
+            return 0
+        # Prioritaskan menjaga item terbaru & SIAP_POSTING; arsipkan SIAP_DIPAKAI/lama yang paling tua dulu
+        ordered = sorted(
+            active_items,
+            key=lambda x: (0 if x.get("status") == "SIAP_DIPAKAI" else 1, str(x.get("createdAt") or x.get("updatedAt") or x.get("id") or "")),
+        )
+        to_archive = ordered[:len(active_items) - keep_cap]
+        now_s = _now_str("%Y-%m-%d %H:%M:%S")
+        for item in to_archive:
+            item["status"] = "ARSIP"
+            item["autoArchivedAt"] = now_s
+            item["ceoNote"] = "Rotasi backlog otomatis oleh Manajer"
+        save_content_queue(cq)
+        return len(to_archive)
+
+
 def dept_quota_status(dept, tasks=None):
     tasks = tasks if tasks is not None else load_taskboard()
+    auto_rotate_dept_backlog(dept)
     active = sum(1 for t in tasks if str(t.get("dept") or "").upper() == dept and t.get("status") in hq_team.RUNNABLE_STATUSES)
     backlog = sum(1 for x in load_content_queue() if str(x.get("dept") or "").upper() == dept and x.get("status") in ("SIAP_POSTING", "SIAP_DIPAKAI"))
     return hq_team.dept_quota(dept, load_performance_log(), active_tasks=active, backlog=backlog)

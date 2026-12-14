@@ -2222,6 +2222,40 @@ class TelegramAndChatFormattingTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(len(res.get("tasks") or []), 1)
 
+    def test_auto_rotate_dept_backlog_unlocks_department_without_ceo_click(self):
+        cq = [
+            {"id": f"item_{i}", "dept": "ADMIN", "status": "SIAP_DIPAKAI", "createdAt": f"2026-12-{10 + i:02d}"}
+            for i in range(12)
+        ]
+        saved = []
+        with _Patch(
+            load_content_queue=lambda: cq,
+            save_content_queue=lambda data: saved.append(data),
+        ):
+            archived = server.auto_rotate_dept_backlog("ADMIN")
+        self.assertEqual(archived, 6)  # limit=8 -> keep_cap=6, 12-6=6 diarsipkan
+        self.assertEqual(sum(1 for x in cq if x["status"] == "SIAP_DIPAKAI"), 6)
+        self.assertEqual(sum(1 for x in cq if x["status"] == "ARSIP"), 6)
+        self.assertEqual(len(saved), 1)
+
+    def test_rmcp_circuit_breaker_skips_prefetch_when_cooling(self):
+        calls = []
+        server._RMCP_FAIL_CACHE["ts"] = time.time()
+        try:
+            with _Patch(
+                get_public_remote_mcp_config=lambda: {"connected": True, "servers": []},
+                call_remote_mcp_tool=lambda *a, **k: calls.append(a) or {"ok": False},
+                build_obsidian_memory_context=lambda **k: ("", []),
+                load_authorized_folders=lambda: [],
+                load_local_stdio_mcps=lambda: [],
+                social_live_status_line=lambda: "",
+                competitor_watchlist=lambda: [],
+            ):
+                server.build_dynamic_mcp_context_with_trace("cek status server dan keuangan", room="ADMIN", agent_id=10)
+            self.assertEqual(calls, [])
+        finally:
+            server._RMCP_FAIL_CACHE["ts"] = 0.0
+
 
 if __name__ == "__main__":
     unittest.main()
