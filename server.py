@@ -6620,8 +6620,8 @@ def tiktok_oauth_redirect_uri(return_to=""):
     if dash.startswith("https://"):
         return dash.rstrip("/") + TIKTOK_OAUTH_PATH
     base = social_media_base()
-    if "media.ammang.my.id" in base:
-        return "https://luxvite.ammang.my.id" + TIKTOK_OAUTH_PATH
+    if "ammang.my.id" in base or "luxvite.id" in base:
+        return "https://studio.luxvite.id" + TIKTOK_OAUTH_PATH
     return (base.rstrip("/") + TIKTOK_OAUTH_PATH) if base else ""
 
 
@@ -6712,6 +6712,76 @@ def social_tiktok_disconnect():
     out = social_status_payload()
     out.update({"ok": True, "message": "Sambungan akun TikTok diputus."})
     return out
+
+
+def tiktok_creator_studio_payload():
+    meta = hq_social.tiktok_get_creator_studio_meta()
+    videos = []
+    seen_rels = set()
+    for it in load_content_queue():
+        vrel = str(it.get("video") or "").strip()
+        if not vrel or vrel in seen_rels:
+            continue
+        abs_v = _resolve_local_queue_media(vrel)
+        if not abs_v:
+            continue
+        seen_rels.add(vrel)
+        videos.append({
+            "id": str(it.get("id") or ""),
+            "title": str(it.get("title") or os.path.basename(os.path.dirname(vrel))),
+            "caption": str(it.get("caption") or ""),
+            "videoRel": vrel,
+            "videoUrl": "/api/content-queue/file?path=" + urllib.parse.quote(vrel),
+            "status": str(it.get("status") or ""),
+        })
+    if not videos and os.path.isdir(CONTENT_QUEUE_DIR):
+        for entry in sorted(os.listdir(CONTENT_QUEUE_DIR), reverse=True):
+            sub = os.path.join(CONTENT_QUEUE_DIR, entry)
+            if not os.path.isdir(sub):
+                continue
+            for fn in sorted(os.listdir(sub)):
+                if fn.lower().endswith(".mp4"):
+                    vrel = f"content-queue/{entry}/{fn}"
+                    if _resolve_local_queue_media(vrel) and vrel not in seen_rels:
+                        seen_rels.add(vrel)
+                        videos.append({
+                            "id": "",
+                            "title": entry,
+                            "caption": "Undangan pernikahan & acara digital elegan #undangandigital #weddinginvitation",
+                            "videoRel": vrel,
+                            "videoUrl": "/api/content-queue/file?path=" + urllib.parse.quote(vrel),
+                            "status": "READY",
+                        })
+    return {**meta, "videos": videos[:20]}
+
+
+def tiktok_composer_publish_action(body):
+    body = body if isinstance(body, dict) else {}
+    qid = str(body.get("queueId") or "").strip()
+    vrel = str(body.get("videoRel") or "").strip()
+    q_item = None
+    if qid:
+        q_item = next((x for x in load_content_queue() if x.get("id") == qid), None)
+        if q_item and not vrel:
+            vrel = str(q_item.get("video") or "").strip()
+    abs_v = _resolve_local_queue_media(vrel)
+    if not abs_v:
+        return {"ok": False, "error": "Pilih video MP4 yang valid dari daftar Studio."}
+    res = hq_social.tiktok_composer_publish(abs_v, body)
+    if res.get("ok") and qid:
+        with CONTENT_QUEUE_LOCK:
+            cur_q = load_content_queue()
+            for x in cur_q:
+                if x.get("id") == qid and x.get("status") == "SIAP_POSTING":
+                    x.update({
+                        "status": "POSTED",
+                        "postedPlatform": "tiktok",
+                        "postedAt": time.strftime("%Y-%m-%d %H:%M"),
+                        "permalink": res.get("permalink") or "",
+                        "postedMediaId": res.get("id") or "",
+                    })
+            save_content_queue(cur_q)
+    return {**res, **social_status_payload()}
 
 
 def social_meta_save(body):
@@ -9505,12 +9575,12 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             title = "Terms of Service — Luxvite Studio" if is_terms else "Privacy Policy — Luxvite Studio"
             heading = "Terms of Service (Ketentuan Layanan)" if is_terms else "Privacy Policy (Kebijakan Privasi)"
             body_html = (
-                "<p>Luxvite Studio (<code>luxvite.id</code> / <code>luxvite.ammang.my.id</code>) operates an internal content management and publishing studio for Luxvite digital wedding &amp; event invitations.</p>"
-                "<p>By authorizing a connected social media account (such as TikTok, Instagram, Facebook, or Threads), the authorized creator grants Luxvite Studio permission to upload drafts, publish approved short-form videos or posts, and retrieve basic account profile information strictly on behalf of Luxvite's official brand channels.</p>"
-                "<p>Users may revoke access at any time from their social media account security settings or by contacting <a href='mailto:support@luxvite.id'>support@luxvite.id</a>.</p>"
+                "<p>Luxvite Studio (<code>luxvite.id</code> / <code>luxvite.ammang.my.id</code>) is a creative video studio and social publishing platform for digital wedding, event, and brand invitation creators.</p>"
+                "<p>By signing in with TikTok Login Kit or connecting a social media account, you authorize Luxvite Studio to retrieve your basic creator profile and publish or upload only the videos and captions that you explicitly review, configure (including privacy, interaction, and content disclosure settings), and submit.</p>"
+                "<p>You retain full ownership of your content, remain responsible for complying with TikTok's Community Guidelines, Music Usage Confirmation, and Branded Content Policy, and may revoke access at any time from your TikTok account settings or via <a href='mailto:support@luxvite.id'>support@luxvite.id</a>.</p>"
                 if is_terms else
-                "<p>Luxvite Studio respects user privacy and processes connected social account tokens (OAuth access &amp; refresh tokens) and basic profile identifiers solely to authenticate, upload, and publish authorized brand media content.</p>"
-                "<p>Credentials and tokens are stored encrypted/masked on our private server, are never sold or shared with third parties, and are immediately deleted upon disconnection or request to <a href='mailto:support@luxvite.id'>support@luxvite.id</a>.</p>"
+                "<p>Luxvite Studio respects creator privacy and processes TikTok OAuth tokens and basic creator profile information (<code>open_id</code>, display name, avatar, and posting capability metadata) solely to authenticate your account and publish videos you initiate through Luxvite Studio.</p>"
+                "<p>Access and refresh tokens are encrypted/masked on our server, never sold or shared with third parties, and immediately deleted when you click Disconnect in Luxvite Studio or email <a href='mailto:support@luxvite.id'>support@luxvite.id</a>.</p>"
             )
             page = (
                 f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
@@ -9523,6 +9593,18 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(page)
             return
+
+        # 0c. Public TikTok Domain / URL-Prefix Verification Signature Files (tiktok<token>.txt)
+        if re.fullmatch(r"/tiktok[A-Za-z0-9_-]{12,96}\.txt", clean_path):
+            vfile = os.path.join(CONFIG_DIR, "tiktok_verify", clean_path.lstrip("/"))
+            if os.path.isfile(vfile):
+                raw_txt = open(vfile, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw_txt)))
+                self.end_headers()
+                self.wfile.write(raw_txt)
+                return
 
         # 1. Public Auth Status Endpoint (always allowed)
         if clean_path == "/api/auth/me":
@@ -9616,6 +9698,9 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
         if clean_path == "/api/social/status":
             self._send_json(200, social_status_payload())
+            return
+        if clean_path == "/api/social/tiktok/creator-info":
+            self._send_json(200, tiktok_creator_studio_payload())
             return
         if clean_path == "/api/email-cs/status":
             self._send_json(200, {**email_cs_status(), "dm": dm_cs_status()})
@@ -10420,6 +10505,9 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
         if clean_path == "/api/social/status":
             self._send_json(200, social_status_payload())
             return
+        if clean_path == "/api/social/tiktok/creator-info":
+            self._send_json(200, tiktok_creator_studio_payload())
+            return
         if clean_path == "/api/social/settings":
             self._send_json(200, social_settings_save(body))
             return
@@ -10439,6 +10527,10 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
         if clean_path == "/api/social/tiktok/disconnect":
             self._send_json(200, social_tiktok_disconnect())
+            return
+        if clean_path == "/api/social/tiktok/composer-publish":
+            res = tiktok_composer_publish_action(body)
+            self._send_json(200 if res.get("ok") else 400, res)
             return
         if clean_path == "/api/social/test":
             self._send_json(200, {"ok": True, "results": hq_social.meta_test(), **social_status_payload()})

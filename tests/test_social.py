@@ -1169,6 +1169,27 @@ class TikTokOAuthAndPublishing(unittest.TestCase):
         finally:
             hq_social.tiktok_http_json, hq_social.tiktok_put_chunk, hq_social._sleep = old_http, old_put, old_sleep
 
+    def test_tiktok_composer_enforces_ux_audit_rules(self):
+        mp4 = os.path.join(self.tmp, "demo.mp4")
+        with open(mp4, "wb") as f:
+            f.write(b"1" * 2048)
+        cfg = hq_social._default()
+        cfg["tiktok"] = {
+            "clientKey": "sbaw1", "clientSecret": "sec1", "accessToken": "tok_live", "refreshToken": "ref_1",
+            "username": "luxvite.id", "tokenExpiresAt": time.time() + 7200, "scope": "user.info.basic,video.publish,video.upload",
+        }
+        hq_social.save_config(cfg)
+        # 1) Empty privacy must be rejected (no pre-selected privacy allowed)
+        r_no_priv = hq_social.tiktok_composer_publish(mp4, {"deliveryMode": "direct", "title": "Halo", "privacyLevel": ""})
+        self.assertFalse(r_no_priv["ok"])
+        # 2) Branded content + SELF_ONLY must be rejected
+        r_bc_priv = hq_social.tiktok_composer_publish(mp4, {
+            "deliveryMode": "direct", "title": "Halo", "privacyLevel": "SELF_ONLY",
+            "discloseCommercial": True, "brandedContent": True,
+        })
+        self.assertFalse(r_bc_priv["ok"])
+        self.assertIn("Privat", r_bc_priv["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -363,9 +363,9 @@ def tiktok_oauth_exchange_code(client_key, client_secret, redirect_uri, code):
 def tiktok_user_info(access_token):
     hdr = {"Authorization": f"Bearer {access_token}"}
     try:
-        res = tiktok_http_json("GET", f"{TIKTOK_API}/user/info/?fields=open_id,union_id,display_name,username", headers=hdr)
+        res = tiktok_http_json("GET", f"{TIKTOK_API}/user/info/?fields=open_id,union_id,avatar_url,display_name,username", headers=hdr)
     except GraphError:
-        res = tiktok_http_json("GET", f"{TIKTOK_API}/user/info/?fields=open_id,display_name", headers=hdr)
+        res = tiktok_http_json("GET", f"{TIKTOK_API}/user/info/?fields=open_id,avatar_url,display_name", headers=hdr)
     return (res.get("data") or {}).get("user") or {}
 
 
@@ -373,6 +373,39 @@ def tiktok_creator_info(access_token):
     hdr = {"Authorization": f"Bearer {access_token}"}
     res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/creator_info/query/", headers=hdr, json_body={})
     return res.get("data") or {}
+
+
+def tiktok_get_creator_studio_meta():
+    """Data wajib TikTok Direct Post UX Guidelines: identitas kreator live, opsi privasi aktif,
+    status komentar/duet/stitch akun, dan batas durasi video."""
+    cfg = load_config()
+    if not platform_status(cfg)["tiktok"]["connected"]:
+        return {"ok": False, "error": "Akun TikTok belum tersambung di Pengaturan → Media Sosial."}
+    try:
+        tiktok_refresh_if_needed(cfg)
+        tt = cfg.get("tiktok") or {}
+        tok = tt.get("accessToken") or ""
+        user = tiktok_user_info(tok)
+        creator = tiktok_creator_info(tok)
+    except GraphError as e:
+        return {"ok": False, "error": friendly(e)}
+    uname = str(creator.get("creator_username") or user.get("username") or tt.get("username") or "").strip().lstrip("@")
+    dname = str(creator.get("creator_nickname") or user.get("display_name") or tt.get("displayName") or uname or "TikTok Creator").strip()
+    avatar = str(creator.get("creator_avatar_url") or user.get("avatar_url") or "").strip()
+    priv_opts = list(creator.get("privacy_level_options") or ["SELF_ONLY"])
+    return {
+        "ok": True,
+        "creator": {
+            "username": uname,
+            "nickname": dname,
+            "avatarUrl": avatar,
+            "privacyOptions": priv_opts,
+            "commentDisabled": bool(creator.get("comment_disabled", False)),
+            "duetDisabled": bool(creator.get("duet_disabled", False)),
+            "stitchDisabled": bool(creator.get("stitch_disabled", False)),
+            "maxVideoDurationSec": int(creator.get("max_video_post_duration_sec") or 600),
+        },
+    }
 
 
 def tiktok_refresh_if_needed(cfg, force=False):
@@ -615,6 +648,117 @@ def _tiktok_publish_video(cfg, item, local_media_resolver=None):
     else:
         link = "https://www.tiktok.com/"
     return {"ok": True, "id": str(post_ids[0] if post_ids else publish_id), "permalink": link, "delivery": delivery_mode}
+
+
+def tiktok_composer_publish(video_path, options):
+    """Publikasi langsung dari UI TikTok Direct Post Studio yang memenuhi seluruh pedoman UX Audit TikTok:
+    - Pilihan privasi wajib dipilih manual oleh pengguna (tanpa default)
+    - Toggle Comment / Duet / Stitch default nonaktif
+    - Pengungkapan Konten Komersial (Your Brand / Branded Content) & larangan SELF_ONLY untuk Branded Content
+    - Mendukung Direct Post (video.publish) maupun Send Draft to Inbox (video.upload)."""
+    cfg = load_config()
+    if not platform_status(cfg)["tiktok"]["connected"]:
+        return {"ok": False, "error": "Akun TikTok belum tersambung."}
+    opts = options if isinstance(options, dict) else {}
+    delivery = str(opts.get("deliveryMode") or "direct").strip().lower()
+    caption = str(opts.get("title") or "").strip()[:2200]
+    privacy = str(opts.get("privacyLevel") or "").strip()
+    allow_comment = bool(opts.get("allowComment", False))
+    allow_duet = bool(opts.get("allowDuet", False))
+    allow_stitch = bool(opts.get("allowStitch", False))
+    disclose = bool(opts.get("discloseCommercial", False))
+    your_brand = bool(opts.get("yourBrand", False))
+    branded_content = bool(opts.get("brandedContent", False))
+
+    if not video_path or not os.path.isfile(video_path):
+        return {"ok": False, "error": "File video MP4 yang dipilih tidak ditemukan."}
+    video_size = os.path.getsize(video_path)
+    if video_size <= 0:
+        return {"ok": False, "error": "File video MP4 kosong."}
+
+    if delivery == "direct":
+        if not privacy:
+            return {"ok": False, "error": "Pilih pengaturan privasi video terlebih dahulu (wajib dipilih manual)."}
+        if disclose and not (your_brand or branded_content):
+            return {"ok": False, "error": "Pilih jenis pengungkapan konten komersial (Your Brand, Branded Content, atau keduanya)."}
+        if disclose and branded_content and privacy == "SELF_ONLY":
+            return {"ok": False, "error": "Konten bermerek (Branded Content) tidak boleh disetel ke visibilitas Privat (Only Me)."}
+
+    try:
+        tiktok_refresh_if_needed(cfg)
+        tt = cfg.get("tiktok") or {}
+        tok = tt.get("accessToken") or ""
+        hdr = {"Authorization": f"Bearer {tok}"}
+        creator = tiktok_creator_info(tok)
+        priv_opts = creator.get("privacy_level_options") or ["SELF_ONLY"]
+        max_single = 64 * 1024 * 1024
+        chunk_size = video_size if video_size <= max_single else (16 * 1024 * 1024)
+        total_chunks = 1 if video_size <= max_single else max(1, video_size // chunk_size)
+        source_info = {
+            "source": "FILE_UPLOAD",
+            "video_size": video_size,
+            "chunk_size": chunk_size,
+            "total_chunk_count": total_chunks,
+        }
+        if delivery == "inbox":
+            init_res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/inbox/video/init/", headers=hdr, json_body={
+                "source_info": source_info,
+            })
+            delivery_mode = "inbox"
+        else:
+            if privacy not in priv_opts:
+                return {"ok": False, "error": f"Level privasi '{privacy}' belum diizinkan oleh status akun/aplikasi TikTok saat ini ({', '.join(priv_opts)})."}
+            post_info = {
+                "title": caption,
+                "privacy_level": privacy,
+                "disable_comment": True if creator.get("comment_disabled") else (not allow_comment),
+                "disable_duet": True if creator.get("duet_disabled") else (not allow_duet),
+                "disable_stitch": True if creator.get("stitch_disabled") else (not allow_stitch),
+                "brand_content_toggle": bool(disclose and branded_content),
+                "brand_organic_toggle": bool(disclose and your_brand),
+            }
+            init_res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/video/init/", headers=hdr, json_body={
+                "post_info": post_info,
+                "source_info": source_info,
+            })
+            delivery_mode = "direct_public" if privacy == "PUBLIC_TO_EVERYONE" else "direct_private"
+
+        init_data = init_res.get("data") or {}
+        publish_id = init_data.get("publish_id") or ""
+        upload_url = init_data.get("upload_url") or ""
+        if not (publish_id and upload_url):
+            return {"ok": False, "error": "TikTok tidak mengembalikan publish_id / upload_url."}
+
+        with open(video_path, "rb") as vf:
+            offset = 0
+            for idx in range(total_chunks):
+                read_len = (video_size - offset) if (idx == total_chunks - 1) else chunk_size
+                buf = vf.read(read_len)
+                tiktok_put_chunk(upload_url, buf, offset, video_size, content_type="video/mp4")
+                offset += len(buf)
+
+        post_ids = []
+        final_status = "PROCESSING_UPLOAD"
+        for _ in range(30):
+            st_res = tiktok_http_json("POST", f"{TIKTOK_API}/post/publish/status/fetch/", headers=hdr, json_body={"publish_id": publish_id})
+            st_data = st_res.get("data") or {}
+            final_status = str(st_data.get("status") or "").upper()
+            if final_status in ("PUBLISH_COMPLETE", "SEND_TO_USER_INBOX"):
+                post_ids = st_data.get("publicaly_available_post_id") or []
+                break
+            if final_status == "FAILED":
+                reason = st_data.get("fail_reason") or "ditolak TikTok"
+                return {"ok": False, "error": f"TikTok gagal memproses video ({reason})."}
+            _sleep(3)
+
+        uname = str(tt.get("username") or creator.get("creator_username") or "").strip().lstrip("@")
+        link = f"https://www.tiktok.com/@{uname}/video/{post_ids[0]}" if (post_ids and uname) else (f"https://www.tiktok.com/@{uname}" if uname else "https://www.tiktok.com/")
+        res_out = {"ok": True, "id": str(post_ids[0] if post_ids else publish_id), "publishId": publish_id, "status": final_status, "permalink": link, "delivery": delivery_mode}
+        record_post(cfg, "tiktok", res_out)
+        save_config(cfg)
+        return res_out
+    except GraphError as e:
+        return {"ok": False, "error": friendly(e)}
 
 
 def publish(item, platform, media_base, local_media_resolver=None):

@@ -1983,32 +1983,115 @@
                 </div>
               </div>
               <!-- Bagian 3: TikTok (OAuth v2 + Content Posting API FILE_UPLOAD) -->
-              <div class="lg:col-span-2 rounded-lg border border-cyan-500/25 bg-[#161620] p-2.5 space-y-1.5">
+              <div class="lg:col-span-2 rounded-lg border border-cyan-500/25 bg-[#161620] p-2.5 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="text-[11px] font-semibold text-cyan-200">3 · TikTok (Reels &amp; Video MP4 Arka · Auto-Refresh Token)</div>
-                  <span class="text-[10px] text-slate-400">Redirect URI: <code class="text-cyan-300 select-all">https://luxvite.ammang.my.id/oauth/tiktok/callback</code></span>
+                  <div class="text-[11px] font-semibold text-cyan-200">3 · TikTok (Login Kit &amp; Content Posting API · Direct Post Studio)</div>
+                  <span class="text-[10px] text-slate-400">Redirect URI: <code id="social-tiktok-redirect-hint" class="text-cyan-300 select-all">https://studio.luxvite.id/oauth/tiktok/callback</code></span>
                 </div>
-                <p class="text-[10px] text-slate-400">Unggah video MP4 langsung dari server HQ (<code class="text-slate-300">FILE_UPLOAD</code>) tanpa perlu verifikasi domain media tambahan. Saat App masih mode Sandbox, mode <b>Otomatis</b> mengirim video ke Kotak Masuk aplikasi TikTok HP agar bisa diposting Publik 1 klik (dan otomatis beralih ke Direct Post Publik penuh setelah App lulus review TikTok).</p>
+                <p class="text-[10px] text-slate-400">Unggah video MP4 langsung dari server (<code class="text-slate-300">FILE_UPLOAD</code>) dengan perpanjangan token otomatis. Gunakan <b>TikTok Direct Post Studio</b> di bawah untuk meninjau pratinjau video, memilih privasi, interaksi, dan menerbitkan langsung ke TikTok atau ke Kotak Masuk aplikasi TikTok.</p>
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
                   <label class="block text-[10px] text-slate-400">Client Key <span class="text-slate-500">· developers.tiktok.com</span>
-                    <input id="social-tiktok-key" autocomplete="off" placeholder="sbaw..." class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                    <input id="social-tiktok-key" autocomplete="off" placeholder="awko... / sbaw..." class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
                   </label>
                   <label class="block text-[10px] text-slate-400">Client Secret <span class="text-slate-500">· Credentials → Client secret</span>
                     <input id="social-tiktok-secret" type="text" autocomplete="off" data-lpignore="true" data-1p-ignore spellcheck="false" class="hq-secret mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
                   </label>
-                  <label class="block text-[10px] text-slate-400">Mode Publikasi TikTok
+                  <label class="block text-[10px] text-slate-400">Mode Jadwal Otomatis Tim
                     <select id="social-tiktok-mode" class="mt-0.5 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
                       <option value="auto">Otomatis (Publik bila Live · Inbox HP saat Sandbox)</option>
-                      <option value="direct">Direct Post (Langsung ke Profil · Private saat Sandbox)</option>
-                      <option value="inbox">Inbox Draft (Selalu kirim ke Kotak Masuk TikTok HP)</option>
+                      <option value="direct">Direct Post (Langsung ke Profil)</option>
+                      <option value="inbox">Inbox Draft (Kirim ke Kotak Masuk TikTok HP)</option>
                     </select>
                   </label>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 pt-1">
                   <button onclick="connectTikTokOAuth()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-pink-500 hover:opacity-95 text-white text-[11px] font-bold">🎵 Sambungkan dengan TikTok</button>
+                  <button onclick="openTikTokStudioComposer()" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-100 text-[11px] font-semibold">🎬 TikTok Direct Post Studio</button>
                   <button onclick="saveTikTokConnection()" class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-[11px] font-semibold">Simpan Kredensial</button>
                   <button onclick="disconnectTikTok()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-[10.5px]">Putus</button>
                   <span id="social-tiktok-msg" class="text-[10.5px] text-slate-400"></span>
+                </div>
+
+                <!-- TikTok Direct Post Studio Composer (100% TikTok Content Sharing UX Guidelines Compliant) -->
+                <div id="tiktok-studio-composer" class="hidden mt-2 rounded-xl border border-cyan-400/35 bg-[#101018] p-3.5 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                    <div class="flex items-center gap-2.5">
+                      <img id="tt-comp-avatar" src="" alt="Creator" class="hidden w-8 h-8 rounded-full border border-cyan-400/40 object-cover">
+                      <div>
+                        <div class="text-[11.5px] font-bold text-white">Post to TikTok · <span id="tt-comp-creator" class="text-cyan-300">Loading creator...</span></div>
+                        <div id="tt-comp-sub" class="text-[10px] text-slate-400">Posting as connected TikTok creator</div>
+                      </div>
+                    </div>
+                    <button onclick="document.getElementById('tiktok-studio-composer').classList.add('hidden')" class="px-2 py-0.5 rounded bg-white/10 text-slate-300 text-[10px] hover:bg-white/20">Close ✕</button>
+                  </div>
+
+                  <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div class="md:col-span-5 space-y-1.5">
+                      <label class="block text-[10.5px] font-semibold text-slate-300">Select Video (MP4)
+                        <select id="tt-comp-video" onchange="onTikTokStudioVideoChange()" class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white"></select>
+                      </label>
+                      <div class="rounded-lg overflow-hidden bg-black border border-white/10 aspect-[9/16] max-h-64 flex items-center justify-center">
+                        <video id="tt-comp-player" controls playsinline class="h-full w-auto max-h-64 object-contain"></video>
+                      </div>
+                    </div>
+
+                    <div class="md:col-span-7 space-y-2.5 text-[11px]">
+                      <div>
+                        <div class="flex items-center justify-between text-[10.5px] text-slate-300 font-semibold">
+                          <span>Title / Caption</span>
+                          <span id="tt-comp-cap-count" class="text-slate-500">0 / 2200</span>
+                        </div>
+                        <textarea id="tt-comp-caption" rows="3" maxlength="2200" oninput="onTikTokStudioFormUpdate()" placeholder="Write a caption and hashtags for your TikTok video..." class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white"></textarea>
+                      </div>
+
+                      <div>
+                        <label class="block text-[10.5px] font-semibold text-slate-300">Who can view this video <span class="text-rose-400">*</span>
+                          <select id="tt-comp-privacy" onchange="onTikTokStudioFormUpdate()" class="mt-1 w-full px-2.5 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-[11px] text-white">
+                            <option value="">-- Select privacy setting --</option>
+                          </select>
+                        </label>
+                        <div id="tt-comp-privacy-note" class="text-[10px] text-amber-300 mt-0.5 hidden"></div>
+                      </div>
+
+                      <div>
+                        <div class="text-[10.5px] font-semibold text-slate-300 mb-1">Allow users to</div>
+                        <div class="flex flex-wrap items-center gap-4 text-[11px] text-slate-200">
+                          <label id="tt-lbl-comment" class="flex items-center gap-1.5 cursor-pointer"><input id="tt-comp-comment" type="checkbox" class="accent-cyan-400" onchange="onTikTokStudioFormUpdate()"> Comment</label>
+                          <label id="tt-lbl-duet" class="flex items-center gap-1.5 cursor-pointer"><input id="tt-comp-duet" type="checkbox" class="accent-cyan-400" onchange="onTikTokStudioFormUpdate()"> Duet</label>
+                          <label id="tt-lbl-stitch" class="flex items-center gap-1.5 cursor-pointer"><input id="tt-comp-stitch" type="checkbox" class="accent-cyan-400" onchange="onTikTokStudioFormUpdate()"> Stitch</label>
+                        </div>
+                      </div>
+
+                      <div class="rounded-lg bg-[#161622] border border-white/10 p-2.5 space-y-1.5">
+                        <label class="flex items-center justify-between gap-2 cursor-pointer">
+                          <span class="text-[10.5px] font-semibold text-slate-200">Disclose video content</span>
+                          <input id="tt-comp-disclose" type="checkbox" class="accent-cyan-400" onchange="onTikTokStudioFormUpdate()">
+                        </label>
+                        <p class="text-[10px] text-slate-400">Turn on to disclose that this video promotes goods or services in exchange for something of value.</p>
+                        <div id="tt-comp-disclose-box" class="hidden pt-1 space-y-1.5 border-t border-white/10">
+                          <label class="flex items-start gap-2 cursor-pointer">
+                            <input id="tt-comp-your-brand" type="checkbox" class="mt-0.5 accent-cyan-400" onchange="onTikTokStudioFormUpdate()">
+                            <span><b class="text-slate-200">Your brand</b><span class="block text-[10px] text-slate-400">You are promoting yourself or your own business. This video will be classified as Brand Organic.</span></span>
+                          </label>
+                          <label class="flex items-start gap-2 cursor-pointer">
+                            <input id="tt-comp-branded" type="checkbox" class="mt-0.5 accent-cyan-400" onchange="onTikTokStudioFormUpdate()">
+                            <span><b class="text-slate-200">Branded content</b><span class="block text-[10px] text-slate-400">You are promoting another brand or a third party. This video will be classified as Branded Content.</span></span>
+                          </label>
+                          <div id="tt-comp-disclose-warn" class="text-[10px] text-amber-300 hidden">You need to indicate if your content promotes yourself, a third party, or both.</div>
+                        </div>
+                      </div>
+
+                      <div id="tt-comp-consent" class="text-[10px] text-slate-300 bg-white/5 rounded-lg px-2.5 py-1.5 border border-white/10">
+                        By posting, you agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener" class="text-cyan-300 underline">Music Usage Confirmation</a>.
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-2 pt-1">
+                        <button id="tt-btn-direct-post" onclick="submitTikTokStudioPublish('direct')" disabled class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-pink-500 to-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-bold">Post to TikTok (Direct Post)</button>
+                        <button id="tt-btn-inbox-post" onclick="submitTikTokStudioPublish('inbox')" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 text-[11px] font-semibold">Send Draft to TikTok Inbox</button>
+                      </div>
+                      <div id="tt-comp-result" class="text-[10.5px] text-slate-300"></div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -14179,6 +14262,8 @@
       set("social-tiktok-secret", tt.clientSecret);
       const ttMode = document.getElementById("social-tiktok-mode");
       if (ttMode && document.activeElement !== ttMode) ttMode.value = tt.postMode || "auto";
+      const ttHint = document.getElementById("social-tiktok-redirect-hint");
+      if (ttHint && location.protocol === "https:") ttHint.textContent = location.origin + "/oauth/tiktok/callback";
       set("social-daily-limit", s.dailyLimit);
       const ms = document.getElementById("social-media-status");
       if (ms) ms.innerHTML = s.mediaBase
@@ -14325,6 +14410,161 @@
       msg.className = "text-[10.5px] " + (j.ok ? "text-amber-300" : "text-rose-300");
       msg.textContent = j.ok ? (j.message || "Diputus.") : (j.error || "Gagal memutus.");
       if (j.social) _socialFill(j.social);
+    }
+
+    var _TT_STUDIO_DATA = { creator: null, videos: [] };
+    const _TT_PRIVACY_LABELS = {
+      PUBLIC_TO_EVERYONE: "Public (Everyone)",
+      MUTUAL_FOLLOW_FRIENDS: "Friends (Mutual Followers)",
+      FOLLOWER_OF_CREATOR: "Followers",
+      SELF_ONLY: "Private (Only Me)"
+    };
+    async function openTikTokStudioComposer() {
+      const box = document.getElementById("tiktok-studio-composer");
+      const resEl = document.getElementById("tt-comp-result");
+      if (!box) return;
+      box.classList.remove("hidden");
+      resEl.className = "text-[10.5px] text-slate-400";
+      resEl.textContent = "Querying TikTok creator_info...";
+      try {
+        const r = await fetch("/api/social/tiktok/creator-info", { credentials: "same-origin", cache: "no-store" });
+        const d = await r.json();
+        if (!d || !d.ok) {
+          resEl.className = "text-[10.5px] text-rose-300";
+          resEl.textContent = (d && d.error) || "Connect TikTok account first.";
+          return;
+        }
+        _TT_STUDIO_DATA = d;
+        const c = d.creator || {};
+        document.getElementById("tt-comp-creator").textContent = `${c.nickname || c.username || "Creator"} (@${c.username || "tiktok"})`;
+        document.getElementById("tt-comp-sub").textContent = `Connected account: @${c.username || "tiktok"} · Max video duration: ${c.maxVideoDurationSec || 600}s`;
+        const av = document.getElementById("tt-comp-avatar");
+        if (c.avatarUrl) { av.src = c.avatarUrl; av.classList.remove("hidden"); } else { av.classList.add("hidden"); }
+
+        // Mandatory UX Rule: NO pre-selected privacy level default
+        const privSel = document.getElementById("tt-comp-privacy");
+        privSel.innerHTML = `<option value="">-- Select privacy setting --</option>` + (c.privacyOptions || ["SELF_ONLY"]).map(opt =>
+          `<option value="${escapeHtmlSafe(opt)}">${escapeHtmlSafe(_TT_PRIVACY_LABELS[opt] || opt)}</option>`
+        ).join("");
+        privSel.value = "";
+
+        // Mandatory UX Rule: Comment, Duet, Stitch unchecked by default & disabled if creator disabled them
+        [["comment", c.commentDisabled], ["duet", c.duetDisabled], ["stitch", c.stitchDisabled]].forEach(([k, dis]) => {
+          const inp = document.getElementById(`tt-comp-${k}`);
+          const lbl = document.getElementById(`tt-lbl-${k}`);
+          if (inp) { inp.checked = false; inp.disabled = !!dis; }
+          if (lbl) lbl.classList.toggle("opacity-40", !!dis);
+        });
+        document.getElementById("tt-comp-disclose").checked = false;
+        document.getElementById("tt-comp-your-brand").checked = false;
+        document.getElementById("tt-comp-branded").checked = false;
+
+        const vidSel = document.getElementById("tt-comp-video");
+        const vids = d.videos || [];
+        vidSel.innerHTML = vids.length
+          ? vids.map((v, i) => `<option value="${i}">${escapeHtmlSafe(v.title || v.videoRel)}</option>`).join("")
+          : `<option value="">(No rendered MP4 video in studio queue yet)</option>`;
+        onTikTokStudioVideoChange();
+        resEl.textContent = "";
+      } catch (err) {
+        resEl.className = "text-[10.5px] text-rose-300";
+        resEl.textContent = "Failed to load TikTok creator_info: " + err.message;
+      }
+    }
+    function onTikTokStudioVideoChange() {
+      const idx = Number(document.getElementById("tt-comp-video")?.value || 0);
+      const v = (_TT_STUDIO_DATA.videos || [])[idx];
+      const player = document.getElementById("tt-comp-player");
+      const cap = document.getElementById("tt-comp-caption");
+      if (v) {
+        if (player) player.src = v.videoUrl;
+        if (cap) cap.value = (v.caption || v.title || "").slice(0, 2200);
+      } else if (player) {
+        player.removeAttribute("src");
+      }
+      onTikTokStudioFormUpdate();
+    }
+    function onTikTokStudioFormUpdate() {
+      const cap = document.getElementById("tt-comp-caption")?.value || "";
+      const cnt = document.getElementById("tt-comp-cap-count");
+      if (cnt) cnt.textContent = `${cap.length} / 2200`;
+
+      const disclose = !!document.getElementById("tt-comp-disclose")?.checked;
+      const yourBrand = !!document.getElementById("tt-comp-your-brand")?.checked;
+      const branded = !!document.getElementById("tt-comp-branded")?.checked;
+      const dBox = document.getElementById("tt-comp-disclose-box");
+      if (dBox) dBox.classList.toggle("hidden", !disclose);
+      const dWarn = document.getElementById("tt-comp-disclose-warn");
+      if (dWarn) dWarn.classList.toggle("hidden", !(disclose && !yourBrand && !branded));
+
+      // Branded content cannot use SELF_ONLY (Private)
+      const privSel = document.getElementById("tt-comp-privacy");
+      const pNote = document.getElementById("tt-comp-privacy-note");
+      if (privSel) {
+        const selfOpt = Array.from(privSel.options).find(o => o.value === "SELF_ONLY");
+        if (selfOpt) selfOpt.disabled = !!(disclose && branded);
+        if (disclose && branded && privSel.value === "SELF_ONLY") {
+          privSel.value = "";
+          if (pNote) { pNote.textContent = "Branded content visibility cannot be set to private."; pNote.classList.remove("hidden"); }
+        } else if (pNote) {
+          pNote.classList.add("hidden");
+        }
+      }
+
+      // Dynamic Music Usage / Branded Content Policy Consent Text
+      const consent = document.getElementById("tt-comp-consent");
+      if (consent) {
+        consent.innerHTML = (disclose && branded)
+          ? `By posting, you agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener" class="text-cyan-300 underline">Branded Content Policy</a> and <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener" class="text-cyan-300 underline">Music Usage Confirmation</a>.`
+          : `By posting, you agree to TikTok's <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener" class="text-cyan-300 underline">Music Usage Confirmation</a>.`;
+      }
+
+      const hasVideo = (_TT_STUDIO_DATA.videos || []).length > 0;
+      const hasPrivacy = !!(privSel && privSel.value);
+      const validDisclose = !disclose || yourBrand || branded;
+      const btnDirect = document.getElementById("tt-btn-direct-post");
+      const btnInbox = document.getElementById("tt-btn-inbox-post");
+      if (btnDirect) btnDirect.disabled = !(hasVideo && hasPrivacy && validDisclose);
+      if (btnInbox) btnInbox.disabled = !hasVideo;
+    }
+    async function submitTikTokStudioPublish(deliveryMode) {
+      const idx = Number(document.getElementById("tt-comp-video")?.value || 0);
+      const v = (_TT_STUDIO_DATA.videos || [])[idx];
+      const resEl = document.getElementById("tt-comp-result");
+      const btnDirect = document.getElementById("tt-btn-direct-post");
+      const btnInbox = document.getElementById("tt-btn-inbox-post");
+      if (!v) return;
+      if (btnDirect) btnDirect.disabled = true;
+      if (btnInbox) btnInbox.disabled = true;
+      resEl.className = "text-[10.5px] text-cyan-300";
+      resEl.textContent = deliveryMode === "inbox"
+        ? "⏳ Uploading MP4 draft to your TikTok app Inbox..."
+        : "⏳ Uploading & publishing video directly to TikTok (polling publish status)...";
+      const payload = {
+        deliveryMode,
+        queueId: v.id || "",
+        videoRel: v.videoRel,
+        title: document.getElementById("tt-comp-caption")?.value || "",
+        privacyLevel: document.getElementById("tt-comp-privacy")?.value || "",
+        allowComment: !!document.getElementById("tt-comp-comment")?.checked,
+        allowDuet: !!document.getElementById("tt-comp-duet")?.checked,
+        allowStitch: !!document.getElementById("tt-comp-stitch")?.checked,
+        discloseCommercial: !!document.getElementById("tt-comp-disclose")?.checked,
+        yourBrand: !!document.getElementById("tt-comp-your-brand")?.checked,
+        brandedContent: !!document.getElementById("tt-comp-branded")?.checked,
+      };
+      const j = await _socialPost("/api/social/tiktok/composer-publish", payload).catch(() => ({ ok: false, error: "Server connection error." }));
+      onTikTokStudioFormUpdate();
+      if (j && j.ok) {
+        resEl.className = "text-[10.5px] text-emerald-300";
+        resEl.innerHTML = deliveryMode === "inbox"
+          ? `✓ Video draft sent to TikTok Inbox (<code>${escapeHtmlSafe(j.publishId || j.id)}</code>)! Open notifications in the TikTok app to review &amp; post.`
+          : `✓ Published to TikTok (<code>${escapeHtmlSafe(j.status || "PUBLISH_COMPLETE")}</code> · ID <code>${escapeHtmlSafe(j.id)}</code>)! It may take a few minutes to process and appear on <a href="${escapeHtmlSafe(j.permalink)}" target="_blank" rel="noopener" class="underline text-cyan-300">${escapeHtmlSafe(j.permalink)}</a>.`;
+        if (j.social) _socialFill(j.social);
+      } else {
+        resEl.className = "text-[10.5px] text-rose-300";
+        resEl.textContent = "✗ " + ((j && j.error) || "Failed to publish to TikTok.");
+      }
     }
     async function testSocial() {
       const j = await _socialPost("/api/social/test", {}).catch(() => null);
