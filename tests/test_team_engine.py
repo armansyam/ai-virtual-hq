@@ -2256,6 +2256,18 @@ class TelegramAndChatFormattingTests(unittest.TestCase):
         finally:
             server._RMCP_FAIL_CACHE["ts"] = 0.0
 
+    def test_social_archive_tool_updates_queue_status(self):
+        cq = [{"id": "q_old_1", "dept": "SOCIAL", "status": "SIAP_DIPAKAI"}]
+        saved = []
+        with _Patch(
+            load_content_queue=lambda: cq,
+            save_content_queue=lambda data: saved.append(data),
+        ):
+            ok, msg = server.social_tool("archive", {"queueId": "q_old_1", "status": "ARSIP"}, 10, "Raka", "ADMIN")
+        self.assertTrue(ok, msg)
+        self.assertEqual(cq[0]["status"], "ARSIP")
+        self.assertEqual(len(saved), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

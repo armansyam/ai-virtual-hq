@@ -6070,6 +6070,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
                 f"\nALAT PUBLISH MEDIA SOSIAL (GM AKTIF · platform siap tayang: {', '.join(_active_plats_gm)}): "
                 "Kamu bisa menerbitkan konten antrean Siap posting yang sudah lulus QA langsung lewat: "
                 "[[TOOL_CALL:{\"source\":\"social\",\"action\":\"publish\",\"queueId\":\"id antrean\",\"platform\":\"tiktok|instagram|facebook|threads\"}]] "
+                "atau arsipkan/tandai selesai antrean lewat [[TOOL_CALL:{\"source\":\"social\",\"action\":\"archive\",\"queueId\":\"id antrean\",\"status\":\"ARSIP\"}]] "
                 "(mendukung Video MP4 & Carousel Foto ke TikTok; berkas media ada di server homelab lokal CT 102 sehingga TIDAK bergantung pada status VPS luxvite.id)."
             )
     lines.append(
@@ -7083,6 +7084,33 @@ def social_tool(action, args, agent_id, agent_name, room):
             "createdAt": x.get("createdAt") or "",
         } for x in items[:limit]]
         return True, json.dumps({"filter": want_st or "SIAP_POSTING", "count": len(items), "items": rows}, ensure_ascii=False)[:3500]
+    if act == "archive":
+        if (not is_gm) and dept not in ("SOCIAL", "EXECUTIVE", "ALL", "GM", "TOWNHALL"):
+            return False, "Ditolak: hanya GM (Raka) atau tim Social yang dapat mengarsipkan antrean."
+        qids = args.get("queueIds") if isinstance(args.get("queueIds"), list) else []
+        if args.get("queueId"):
+            qids = [args.get("queueId")] + list(qids)
+        qids = {str(x or "").strip() for x in qids if str(x or "").strip()}
+        if not qids:
+            return False, "Sebutkan queueId atau queueIds yang ingin diarsipkan."
+        new_st = str(args.get("status") or "ARSIP").strip().upper()
+        if new_st not in ("ARSIP", "DIPAKAI"):
+            new_st = "ARSIP"
+        updated = []
+        with CONTENT_QUEUE_LOCK:
+            cq = load_content_queue()
+            now_s = _now_str("%Y-%m-%d %H:%M:%S")
+            for item in cq:
+                if isinstance(item, dict) and str(item.get("id") or "").strip() in qids:
+                    item["status"] = new_st
+                    item["autoArchivedAt"] = now_s
+                    item["ceoNote"] = f"Ditandai {new_st} oleh {agent_name or 'Manajer'}"
+                    updated.append(item.get("id"))
+            if updated:
+                save_content_queue(cq)
+        if not updated:
+            return False, f"Tidak ditemukan item antrean dengan ID: {', '.join(sorted(qids))}."
+        return True, f"Berhasil menandai {len(updated)} item menjadi {new_st}: {', '.join(updated)}"
     if act == "publish" and (not is_gm) and dept not in ("SOCIAL", "EXECUTIVE", "ALL", "GM", "TOWNHALL"):
         return False, "Ditolak: hanya tim Social atau GM (Raka) yang dapat menerbitkan konten."
     if act != "publish" and dept not in SOCIAL_RESEARCH_DEPTS:
