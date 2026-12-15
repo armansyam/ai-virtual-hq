@@ -5115,6 +5115,20 @@ def is_work_turn(user_prompt):
     return bool(_WORK_TURN_RE.search(t) or (len(t) <= 60 and _SHORT_YES_RE.search(t)))
 
 
+def _skill_self_service_text(room_u):
+    """Aturan skill mandiri untuk prompt staf. Sesuai alur sebenarnya: SAVE_SKILL/IMPORT_SKILL masuk antrean persetujuan
+    yang diputuskan kepala departemen (Raka bila pengusulnya kepala departemen sendiri); CEO hanya memberi masukan."""
+    dept = room_u or "ADMIN"
+    return (
+        "KEMAMPUAN SKILL MANDIRI: Jika butuh skill/SOP baru atau skill terpercaya (katalog resmi / GitHub Agent Skills), cari via "
+        "[[SEARCH_SKILLS:\"kata kunci\"]], lalu langsung ajukan lewat "
+        f"[[SAVE_SKILL:{{\"name\":\"...\",\"description\":\"...\",\"triggers\":[],\"scope\":\"DEPT\",\"depts\":[\"{dept}\"],\"content\":\"# ...\"}}]] "
+        f"atau [[IMPORT_SKILL_URL:{{\"url\":\"https://...\",\"scope\":\"DEPT\",\"depts\":[\"{dept}\"]}}]] tanpa menunggu CEO. "
+        "Pengajuan masuk antrean persetujuan kepala departemenmu (Raka bila kamu sendiri kepala departemen); CEO hanya memberi masukan. "
+        "Skill baru aktif hanya setelah disetujui, jadi jangan melaporkannya sudah aktif sebelum itu."
+    )
+
+
 def build_skills_context_for_agent(user_prompt="", room="", agent_id=None, force_skills=None):
     """Progressive Disclosure Skills Engine:
     - Stage 1: Injects ONLY compact 1-line index of ENABLED skills assigned to this agent/dept (~15 tokens/skill).
@@ -5138,13 +5152,7 @@ def build_skills_context_for_agent(user_prompt="", room="", agent_id=None, force
                 eligible.append(sk)
 
     if not eligible:
-        return (
-            "KEMAMPUAN SKILL MANDIRI (WAJIB PERSETUJUAN CEO): Jika kamu membutuhkan skill/SOP baru atau ingin mencari skill terpercaya (katalog resmi / GitHub Agent Skills), "
-            "kamu boleh mencari via [[SEARCH_SKILLS:\"kata kunci\"]] lalu mengusulkannya ke CEO. "
-            "HANYA setelah CEO menyetujui/memerintahkan, simpan skill baru ke folder skills/ via "
-            f"[[SAVE_SKILL:{{\"name\":\"...\",\"description\":\"...\",\"triggers\":[],\"scope\":\"DEPT\",\"depts\":[\"{room_u or 'ADMIN'}\"],\"content\":\"# ...\"}}]] "
-            f"atau import dari URL terpercaya via [[IMPORT_SKILL_URL:{{\"url\":\"https://...\",\"scope\":\"DEPT\",\"depts\":[\"{room_u or 'ADMIN'}\"]}}]]."
-        ), []
+        return _skill_self_service_text(room_u), []
 
     low = str(user_prompt or "").lower()
     prompt_words = set(re.findall(r"[a-z0-9_-]{3,}", low))
@@ -5193,11 +5201,7 @@ def build_skills_context_for_agent(user_prompt="", room="", agent_id=None, force
                 pass
 
     parts = ["\n".join(index_lines)]
-    parts.append(
-        "KEMAMPUAN SKILL MANDIRI (WAJIB PERSETUJUAN CEO): Jika butuh skill tambahan/terpercaya, cari via [[SEARCH_SKILLS:\"kata kunci\"]] lalu usulkan ke CEO. "
-        "Setelah CEO menyetujui/memerintahkan, buat skill via [[SAVE_SKILL:{\"name\":\"...\",\"description\":\"...\",\"triggers\":[],\"scope\":\"DEPT\",\"depts\":[\"" + (room_u or "ADMIN") + "\"],\"content\":\"# ...\"}]] "
-        "atau import URL via [[IMPORT_SKILL_URL:{\"url\":\"https://...\",\"scope\":\"DEPT\",\"depts\":[\"" + (room_u or "ADMIN") + "\"]}]]."
-    )
+    parts.append(_skill_self_service_text(room_u))
     if loaded_blocks:
         parts.append("\n\n".join(loaded_blocks))
     return "\n\n".join(parts), activated_badges
@@ -11856,8 +11860,9 @@ MCP_SERVER_GUARDED_WRITE_TOOLS = {"luxvite_create_coupon": "GROWTH", "luxvite_de
 
 
 def _queue_agent_action_for_ceo_approval(kind, title, detail, payload, room="", agent_id=None, agent_name=""):
-    """Aksi agen yang mengubah sistem luar (tool MCP tulis) atau menanam instruksi permanen (impor skill dari URL)
-    tidak dijalankan langsung: masuk antrean pendingApprovals dan baru dieksekusi setelah CEO menyetujui (UI/Telegram)."""
+    """Aksi agen yang mengubah sistem luar (tool MCP tulis) atau menanam instruksi permanen (skill baru/impor URL)
+    tidak dijalankan langsung: masuk antrean pendingApprovals dan baru dieksekusi setelah disetujui. Pemutusnya kepala
+    departemen (run_manager_approvals; Raka bila pengusulnya kepala departemen sendiri); CEO tetap bisa memutuskan lewat UI/Telegram."""
     now_str = _now_str("%Y-%m-%d %H:%M:%S")
     apv = {
         "id": f"appr_{kind.lower()}_{int(time.time() * 1000)}",

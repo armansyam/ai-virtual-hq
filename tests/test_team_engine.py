@@ -2293,5 +2293,31 @@ class TelegramAndChatFormattingTests(unittest.TestCase):
         self.assertEqual(len(saved), 1)
 
 
+class SkillSelfServiceTextMatchesRealFlow(unittest.TestCase):
+    """Staf tidak boleh disuruh menunggu CEO untuk skill: usulan diputuskan kepala departemen (lihat pick_approval_reviewer)."""
+
+    def _ctx(self, skills):
+        from unittest import mock
+        with mock.patch.object(server, "list_all_hq_skills", return_value=skills):
+            return server.build_skills_context_for_agent("halo", room="SOCIAL", agent_id=17)[0]
+
+    def _assert_real_flow(self, text):
+        self.assertIn("KEMAMPUAN SKILL MANDIRI", text)
+        self.assertNotIn("WAJIB PERSETUJUAN CEO", text)
+        self.assertNotIn("usulkan ke CEO", text)
+        self.assertNotIn("Setelah CEO menyetujui", text)
+        self.assertIn("tanpa menunggu CEO", text)
+        self.assertIn("kepala departemen", text)
+        self.assertIn("jangan melaporkannya sudah aktif", text)
+
+    def test_text_when_no_skill_is_eligible(self):
+        self._assert_real_flow(self._ctx([]))
+
+    def test_text_when_skills_exist(self):
+        sk = {"slug": "x-skill", "name": "X Skill", "description": "contoh skill uji", "enabled": True,
+              "scope": "ALL", "depts": [], "agentIds": [], "triggers": [], "absPath": os.devnull}
+        self._assert_real_flow(self._ctx([sk]))
+
+
 if __name__ == "__main__":
     unittest.main()
