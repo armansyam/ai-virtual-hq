@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>AI Virtual HQ — 3D Multi-Agent Workforce &amp; Operations</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="./three.min.js"></script>
@@ -35,7 +35,12 @@
       height: 100dvh;
       width: 100vw;
       touch-action: manipulation;
+      overscroll-behavior: none;
+      -webkit-text-size-adjust: 100%;
     }
+    html { overscroll-behavior: none; }
+    /* Kanvas 3D: semua sentuhan (geser, putar, cubit) diurus kamera 3D, bukan zoom/gulir halaman browser. */
+    #canvas-container, #canvas-container canvas { touch-action: none; -webkit-touch-callout: none; }
     .font-serif-lux { font-family: 'Cormorant Garamond', Georgia, serif; }
 
     ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -298,6 +303,21 @@
 
     /* Phones & small screens: floating scrollable drawer sidebar + zero-cutoff modals & popups */
     @media (max-width: 767px) {
+      /* Bar atas & dock bawah menempel ke layar (fixed + area aman iPhone), tidak ikut tergeser saat halaman bergeser/zoom. */
+      html body #hq-top-bar {
+        position: fixed;
+        top: max(8px, env(safe-area-inset-top, 0px));
+        left: max(8px, env(safe-area-inset-left, 0px));
+        right: max(8px, env(safe-area-inset-right, 0px));
+        z-index: 44;
+      }
+      html body #hq-bottom-dock {
+        position: fixed;
+        bottom: max(8px, env(safe-area-inset-bottom, 0px));
+        left: max(8px, env(safe-area-inset-left, 0px));
+        right: max(8px, env(safe-area-inset-right, 0px));
+        z-index: 44;
+      }
       html body #sidebar:not(.hidden) {
         position: fixed;
         top: 0;
@@ -434,18 +454,9 @@
           <span>Keuangan</span>
         </a>
         <div class="px-2.5 pt-2.5 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Sistem</div>
-        <a href="#" onclick="openSettingsModal('API'); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Hubungkan model, atur model tiap karyawan, MCP, skill">
-          <span>Model &amp; API Key</span>
-        </a>
-        <a href="#" onclick="openSettingsModal('USAGE'); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Pemakaian token, batas harian, dan penghemat token">
-          <span>Biaya &amp; Token</span>
-          <span class="flex items-center gap-1"><span id="sidebar-usage-pill" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">0 req</span><span id="sidebar-tokensaver-pill" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none" title="Token Saver">ON</span></span>
-        </a>
-        <a href="#" onclick="openArchitectQuickBar(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition" title="Minta HQ Architect mengubah susunan atau pengaturan HQ">
-          <span>HQ Architect</span><span class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none">⌘K</span>
-        </a>
-        <a href="#" onclick="openExpandHqModal(); return false;" class="flex items-center justify-between px-2.5 py-1 rounded-lg text-slate-300 hover:bg-white/5 hover:text-white transition">
-          <span>Tambah Gedung</span>
+        <a href="#" id="nav-settings" onclick="openSettingsModal(); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-100 bg-white/[0.04] border border-white/10 hover:bg-white/10 hover:text-white transition" title="Semua pengaturan di satu tempat: Profil, Model &amp; API Key, MCP, Konektor, Media Sosial, Pemakaian, Token Saver, Skills, HQ Architect, Tambah Gedung">
+          <span>Pengaturan</span>
+          <span id="sidebar-usage-pill" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none" title="Pemakaian model hari ini">0 req</span>
         </a>
       </nav>
 
@@ -488,7 +499,7 @@
   <main class="flex-1 relative h-full w-full bg-[#11121a] overflow-hidden">
 
     <!-- Minimalist Responsive Top Glass Header Bar (Single-Row Safe on Mobile Phones) -->
-    <div class="absolute top-2 left-2 right-2 sm:top-2.5 sm:left-2.5 sm:right-2.5 z-30 flex items-center justify-between gap-1.5 pointer-events-none">
+    <div id="hq-top-bar" class="absolute top-2 left-2 right-2 sm:top-2.5 sm:left-2.5 sm:right-2.5 z-30 flex items-center justify-between gap-1.5 pointer-events-none">
       <!-- Left: Compact Sidebar Toggle & Brand Pill (All menus live cleanly in Left Sidebar) -->
       <div id="admin-top-left-bar" class="hidden flex items-center gap-1.5 sm:gap-2 h-8 px-2 sm:px-2.5 rounded-xl bg-[#13131a]/88 backdrop-blur-md border border-white/10 shadow-lg text-xs pointer-events-auto whitespace-nowrap shrink-0">
         <button id="btn-top-toggle-sidebar" onclick="toggleSidebar()" class="px-1 py-0.5 rounded-md text-slate-200 hover:text-white hover:bg-white/10 text-[11px] font-semibold cursor-pointer flex items-center gap-1 shrink-0" title="Tampilkan / Sembunyikan Menu Kiri">
@@ -600,7 +611,7 @@
     </div>
 
     <!-- Clean Minimal Bottom Control Dock + Live Step Activity Pill -->
-    <div class="absolute bottom-2 left-2 right-2 sm:bottom-2.5 sm:left-2.5 sm:right-2.5 z-30 flex flex-col items-center justify-center gap-1.5 pointer-events-none">
+    <div id="hq-bottom-dock" class="absolute bottom-2 left-2 right-2 sm:bottom-2.5 sm:left-2.5 sm:right-2.5 z-30 flex flex-col items-center justify-center gap-1.5 pointer-events-none">
       <div id="live-step-status-pill" class="hidden px-3 py-1 rounded-full bg-[#13131a]/88 backdrop-blur-md border border-emerald-500/30 shadow-lg text-[10.5px] text-emerald-200 flex items-center gap-2 max-w-[92vw] sm:max-w-lg">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
         <span id="interaction-feed-text" class="truncate font-medium"></span>
@@ -622,6 +633,11 @@
         <div class="flex items-center bg-black/35 rounded-lg p-0.5 shrink-0" title="2.5D = tampak atas miring tetap; 3D = bebas diputar">
           <button id="cam-25d" onclick="setCameraMode('2.5D')" class="px-2 py-0.5 rounded-md text-slate-400 hover:text-white text-[10.5px] transition cursor-pointer">2.5D</button>
           <button id="cam-3d" onclick="setCameraMode('3D')" class="px-2 py-0.5 rounded-md bg-[#C9A227] text-slate-950 font-semibold text-[10.5px] transition cursor-pointer">3D</button>
+        </div>
+        <div class="h-3.5 w-[1px] bg-white/10 shrink-0"></div>
+        <div class="flex items-center bg-black/35 rounded-lg p-0.5 shrink-0" title="Zoom kamera 3D (di HP bisa juga dicubit dengan dua jari)">
+          <button id="cam-zoom-out" onclick="zoomCamera(1.25)" aria-label="Perkecil kantor" class="w-7 py-0.5 rounded-md text-slate-200 hover:text-white hover:bg-white/10 text-[13px] leading-none font-semibold transition cursor-pointer">&minus;</button>
+          <button id="cam-zoom-in" onclick="zoomCamera(0.8)" aria-label="Perbesar kantor" class="w-7 py-0.5 rounded-md text-slate-200 hover:text-white hover:bg-white/10 text-[13px] leading-none font-semibold transition cursor-pointer">+</button>
         </div>
         <div class="h-3.5 w-[1px] bg-white/10 shrink-0"></div>
         <button id="btn-label-mode" onclick="toggleLabelDisplayMode()" class="px-2 py-0.5 rounded-md hover:bg-white/10 text-slate-300 hover:text-white text-[10.5px] transition cursor-pointer shrink-0" title="Ubah tampilan label nama karakter">
@@ -1345,6 +1361,15 @@
             </div>
             <span id="setup-step-mcp-badge" class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200 text-[10px] font-mono shrink-0">Atur →</span>
           </button>
+        </div>
+
+        <!-- Tambah Gedung: dipindah dari sidebar agar menu kiri ringkas -->
+        <div class="rounded-xl bg-[#13131b] border border-white/10 p-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-semibold text-white text-xs">Tambah Gedung</div>
+            <p class="text-[10.5px] text-slate-400 mt-0.5">Perluas kampus 3D dengan gedung baru untuk divisi tambahan.</p>
+          </div>
+          <button type="button" onclick="closeModals(); openExpandHqModal();" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-100 text-[11px] font-semibold cursor-pointer">+ Tambah Gedung</button>
         </div>
 
         <!-- HQ ARCHITECT CHAT (Meta-Agent Netral — Tidak Terikat Jabatan Staf) -->
@@ -7136,8 +7161,31 @@
       e.preventDefault();
     });
 
+    // Zoom kamera 3D lewat tombol +/− atau cubitan dua jari (halaman browser sendiri tidak ikut ter-zoom).
+    function zoomCamera(factor) {
+      desiredCamRadius = Math.max(8, Math.min(115, desiredCamRadius * factor));
+    }
+    const activeTouchPointers = new Map();
+    let pinchPrevDist = 0;
+    function pinchDistance() {
+      const pts = Array.from(activeTouchPointers.values());
+      return pts.length >= 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+    }
+    // iOS Safari: cegah zoom halaman saat cubit (user-scalable=no diabaikan di beberapa versi iOS).
+    ["gesturestart", "gesturechange", "gestureend"].forEach(ev =>
+      document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+
     container.addEventListener("pointerdown", (e) => {
       if (e.target !== renderer.domElement) return;
+      if (e.pointerType === "touch") {
+        activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouchPointers.size >= 2) {
+          // Jari kedua menyentuh: batalkan geser/putar satu jari, beralih ke cubit-zoom.
+          isDragging = false;
+          pinchPrevDist = pinchDistance();
+          return;
+        }
+      }
       isDragging = true;
       pointerDownPos = { x: e.clientX, y: e.clientY };
       prevPointerPos = { x: e.clientX, y: e.clientY };
@@ -7152,6 +7200,15 @@
     });
 
     window.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "touch" && activeTouchPointers.has(e.pointerId)) {
+        activeTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activeTouchPointers.size >= 2) {
+          const d = pinchDistance();
+          if (pinchPrevDist > 0 && d > 0) zoomCamera(pinchPrevDist / d);
+          pinchPrevDist = d;
+          return;
+        }
+      }
       if (!isDragging) {
         // Lightweight hover detection for clean micro name tags!
         if (e.target === renderer.domElement) {
@@ -7178,7 +7235,15 @@
       updateCameraPosition();
     });
 
+    function releaseTouchPointer(e) {
+      if (e.pointerType === "touch") {
+        activeTouchPointers.delete(e.pointerId);
+        pinchPrevDist = 0;
+      }
+    }
+    window.addEventListener("pointercancel", (e) => { releaseTouchPointer(e); isDragging = false; });
     window.addEventListener("pointerup", (e) => {
+      releaseTouchPointer(e);
       if (!isDragging) return;
       isDragging = false;
       container.style.cursor = "grab";
