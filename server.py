@@ -9733,6 +9733,37 @@ def execute_department_work_engine(task_type, body=None):
     return {"ok": False, "error": f"Task tidak dikenal: {task_type}"}
 
 
+_STATIC_ROOT_FILES = ("index.html", "three.min.js", "favicon.ico")
+_STATIC_ROOT_DIRS = ("brand", "uploads", "reports", "daily-content")
+
+
+def _static_target_allowed(url_path, base_dir):
+    """True hanya bila path URL (setelah didekode) menunjuk file di dalam folder statis yang diizinkan.
+
+    Menolak segmen '..', byte NUL, dan symlink/normalisasi yang keluar dari folder (mis. /brand/%2e%2e/.env)."""
+    try:
+        decoded = urllib.parse.unquote(str(url_path or ""), errors="strict")
+    except Exception:
+        return False
+    if "\x00" in decoded or "\\" in decoded:
+        return False
+    segs = [s for s in decoded.split("/") if s != ""]
+    if not segs or any(s in (".", "..") for s in segs):
+        return False
+    base_real = os.path.realpath(base_dir)
+    top = segs[0]
+    if len(segs) == 1:
+        return top in _STATIC_ROOT_FILES
+    if top not in _STATIC_ROOT_DIRS:
+        return False
+    root_real = os.path.realpath(os.path.join(base_real, top))
+    target_real = os.path.realpath(os.path.join(base_real, *segs))
+    try:
+        return os.path.commonpath([root_real, target_real]) == root_real
+    except ValueError:
+        return False
+
+
 class LuxviteHQHandler(SimpleHTTPRequestHandler):
     def log_message(self, format, *args):
         super().log_message("%s", _redact_log_line(format % args))
@@ -10432,6 +10463,12 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             or clean_path.startswith("/daily-content/")
         )
         if not (allowed_public_static or allowed_admin_static):
+            self._send_json(403, {"ok": False, "error": "Forbidden"})
+            return
+
+        # Awalan di atas diperiksa pada path mentah, padahal SimpleHTTPRequestHandler mendekode %2e%2e lalu menormalkannya
+        # (/brand/%2e%2e/.env -> /.env). Pastikan file akhirnya benar-benar berada di dalam folder yang diizinkan.
+        if not _static_target_allowed(clean_path, BASE_DIR):
             self._send_json(403, {"ok": False, "error": "Forbidden"})
             return
 
