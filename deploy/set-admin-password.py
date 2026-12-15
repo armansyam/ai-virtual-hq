@@ -20,7 +20,7 @@ import sys
 import time
 
 ITERATIONS = 200000
-MIN_LEN = 8
+MIN_LEN = 5
 
 
 def make_hash(plain, iterations=ITERATIONS):

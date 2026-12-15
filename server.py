@@ -911,7 +911,7 @@ def _load_admin_credentials():
     return None
 
 
-ADMIN_MIN_PASSWORD_LEN = 8
+ADMIN_MIN_PASSWORD_LEN = 5
 
 
 def _parse_stamp(value):
