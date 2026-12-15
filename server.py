@@ -6021,6 +6021,11 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
         "Simpan hanya: keputusan/preferensi yang CEO tegaskan, fakta bisnis tetap yang belum ada di FAKTA LIVE, atau pelajaran dari kesalahan/koreksi. "
         "Jangan simpan: sapaan, status kerja, ide yang belum diputuskan, hasil riset panjang (itu OUTPUT_FILE), rahasia/data pribadi. Paling banyak 2 per giliran; jangan umumkan ke CEO setiap kali menyimpan."
     )
+    lines.append(
+        "\nATURAN ALAT (semua karyawan): hanya pakai alat dan opsi yang tertulis di prompt ini atau di skill yang sudah dimuat; "
+        "jangan mengarang endpoint, skrip, atau opsi baris perintah yang tidak tertulis di sana. Bila butuh kemampuan yang tidak ada, "
+        "katakan \"alat ini tidak tersedia\" dan usulkan lewat alat team (propose ke ENGINEERING); jangan meminta CEO menjalankan perintah server yang tidak ada."
+    )
     lines.append(social_live_status_line())
     _dept_cat = _room_key(room) if room else ""
     if _dept_cat in SOCIAL_RESEARCH_DEPTS:
@@ -6541,6 +6546,40 @@ def _load_attachment_image_b64(att):
 SOCIAL_RESEARCH_DEPTS = ("SOCIAL", "THEMES", "GROWTH")
 
 
+_TIKTOK_VIS_CACHE = {}
+_TIKTOK_VIS_TTL_SEC = 600          # creator_info dibaca paling sering tiap 10 menit, bukan tiap prompt staf
+_TIKTOK_VIS_STALE_OK_SEC = 6 * 3600  # bila TikTok tak terjangkau, jawaban lama masih dipakai sampai 6 jam
+
+
+def _tiktok_visibility_note(cfg):
+    """Satu kalimat fakta untuk staf: akun TikTok publik atau belum, dan apakah posting API masih dibatasi audit.
+    Tanpa ini staf menebak sendiri (mis. 'akun masih hanya pengikut'). Gagal baca = tidak mengklaim apa pun."""
+    tt = (cfg or {}).get("tiktok") or {}
+    tok = str(tt.get("accessToken") or "")
+    if not tok:
+        return ""
+    now = time.time()
+    hit = _TIKTOK_VIS_CACHE.get("v")
+    if hit and now - hit["ts"] < _TIKTOK_VIS_TTL_SEC:
+        opts = hit["opts"]
+    else:
+        try:
+            opts = list(hq_social.tiktok_creator_info(tok).get("privacy_level_options") or [])
+            _TIKTOK_VIS_CACHE["v"] = {"ts": now, "opts": opts}
+        except Exception:
+            if hit and now - hit["ts"] < _TIKTOK_VIS_STALE_OK_SEC:
+                opts = hit["opts"]
+            else:
+                return ""
+    if "PUBLIC_TO_EVERYONE" not in opts:
+        shown = ", ".join(opts) if opts else "-"
+        return (f"Akun TikTok BELUM publik (opsi tayang dari TikTok: {shown}); posting masuk Inbox draf atau privat sampai pengaturan akun diubah.")
+    if tt.get("directPostAudited"):
+        return "AKUN TIKTOK PUBLIK (opsi Anyone tersedia) dan audit Direct Post sudah disetujui, jadi posting lewat API bisa tayang publik."
+    return ("AKUN TIKTOK PUBLIK (opsi Anyone tersedia), tetapi audit Direct Post belum disetujui TikTok, jadi posting lewat API tetap dibatasi "
+            "privat atau masuk Inbox draf; jangan menjanjikan tayang publik otomatis.")
+
+
 def social_live_status_line():
     """Satu baris status akun media sosial untuk SEMUA karyawan (GM, Townhall, meja pribadi), dibaca live dari konfigurasi,
     supaya tidak ada yang menjawab 'belum tersambung' dari catatan lama. Tanpa token atau rahasia."""
@@ -6563,6 +6602,13 @@ def social_live_status_line():
             state_lbl = "tersambung & AKTIF (Video MP4 + Carousel Foto)" if p == "tiktok" else "tersambung & AKTIF"
         parts.append(f"{names[p]}{acc}: {state_lbl}")
     line = "\nSTATUS MEDIA SOSIAL (live dari Pengaturan, mengalahkan catatan lama di memori): " + "; ".join(parts) + "."
+    if "tiktok" in active_platforms:
+        try:
+            vis = _tiktok_visibility_note(cfg)
+        except Exception:
+            vis = ""
+        if vis:
+            line += " " + vis
     if active_platforms:
         line += (f" Alat publish AKTIF untuk platform: {', '.join(active_platforms)} — bisa dipanggil oleh tim Social maupun GM (Raka) "
                  "untuk konten Siap posting yang lulus QA Senna (posting pertama per platform diputuskan Senna, sesudahnya otomatis dengan batas harian). "

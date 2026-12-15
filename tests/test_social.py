@@ -1281,6 +1281,57 @@ class HomelabOpsAndPublishFixes(unittest.TestCase):
         self.assertTrue(ok, msg)
         self.assertIn("Terbit di tiktok", msg)
 
+    def _tiktok_cfg(self, **extra):
+        cfg = hq_social._default()
+        cfg["tiktok"] = {"accessToken": "tk", "clientKey": "ck", "clientSecret": "cs", "openId": "o1", "username": "luxvite.id", **extra}
+        cfg["firstPostApproved"] = {"tiktok": True}
+        hq_social.save_config(cfg)
+        server._TIKTOK_VIS_CACHE.clear()
+
+    def test_status_line_says_tiktok_public_but_audit_pending(self):
+        self._tiktok_cfg()
+        calls = []
+        def creator(tok):
+            calls.append(tok)
+            return {"privacy_level_options": ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"]}
+        with _Patch(hq_social, tiktok_creator_info=creator):
+            line = server.social_live_status_line()
+            line2 = server.social_live_status_line()
+        self.assertIn("AKUN TIKTOK PUBLIK", line)
+        self.assertIn("audit Direct Post belum disetujui", line)
+        self.assertNotIn("hanya pengikut", line.lower())
+        self.assertEqual(len(calls), 1, "hasil creator_info harus di-cache, bukan dipanggil tiap prompt")
+        self.assertIn("AKUN TIKTOK PUBLIK", line2)
+
+    def test_status_line_audit_flag_removes_restriction_warning(self):
+        self._tiktok_cfg(directPostAudited=True)
+        with _Patch(hq_social, tiktok_creator_info=lambda tok: {"privacy_level_options": ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]}):
+            line = server.social_live_status_line()
+        self.assertIn("AKUN TIKTOK PUBLIK", line)
+        self.assertNotIn("belum disetujui", line)
+
+    def test_status_line_account_not_public_yet(self):
+        self._tiktok_cfg()
+        with _Patch(hq_social, tiktok_creator_info=lambda tok: {"privacy_level_options": ["FOLLOWER_OF_CREATOR", "SELF_ONLY"]}):
+            line = server.social_live_status_line()
+        self.assertIn("BELUM publik", line)
+        self.assertNotIn("AKUN TIKTOK PUBLIK", line)
+
+    def test_status_line_makes_no_claim_when_creator_info_fails(self):
+        self._tiktok_cfg()
+        def boom(tok):
+            raise hq_social.GraphError("network down")
+        with _Patch(hq_social, tiktok_creator_info=boom):
+            line = server.social_live_status_line()
+        self.assertIn("TikTok", line)
+        self.assertNotIn("AKUN TIKTOK PUBLIK", line)
+        self.assertNotIn("BELUM publik", line)
+
+    def test_every_employee_prompt_forbids_inventing_tools(self):
+        for room, aid in (("SOCIAL", 17), ("EXECUTIVE", 10), ("ENGINEERING", 22)):
+            ctx, _ = server.build_dynamic_mcp_context_with_trace("halo", room=room, agent_id=aid)
+            self.assertIn("jangan mengarang endpoint, skrip, atau opsi", ctx, room)
+
     def test_delete_rejected_queue_dir_purges_and_protects_system_dirs(self):
         bad_dir = os.path.join(self.qdir, "20261214-ditolak")
         sys_dir = os.path.join(self.qdir, "_contoh-visual")
