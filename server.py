@@ -9733,6 +9733,25 @@ def execute_department_work_engine(task_type, body=None):
     return {"ok": False, "error": f"Task tidak dikenal: {task_type}"}
 
 
+def _run_tag_handler(tag, raw, handler):
+    """Baca JSON sebuah tag staf lalu jalankan handler-nya, dan bedakan dua jenis galat:
+    JSON rusak (staf bisa memperbaikinya) vs galat internal di handler (staf tidak bisa: dicatat lengkap di log server
+    dan tidak memicu kirim-ulang). Sebelumnya keduanya dilaporkan sebagai "JSON ... tidak valid"."""
+    try:
+        spec = json.loads(raw, strict=False)
+    except (ValueError, TypeError) as e:
+        return None, {"ok": False, "error": f"JSON {tag} tidak valid: {e}"}
+    try:
+        res = handler(spec)
+    except (ValueError, TypeError) as e:
+        import traceback
+        print(f"[tag-handler] galat internal {tag}: {type(e).__name__}: {e}\n{traceback.format_exc()}", flush=True)
+        return spec, {"ok": False, "internal": True,
+                      "error": (f"galat internal sistem saat memproses {tag} ({type(e).__name__}: {e}). Ini bukan kesalahan formatmu; "
+                                f"jangan kirim ulang tag yang sama. Jejaknya tercatat di log server untuk Engineering.")}
+    return spec, (res if isinstance(res, dict) else {"ok": False, "error": f"{tag}: hasil tidak dikenali"})
+
+
 _STATIC_ROOT_FILES = ("index.html", "three.min.js", "favicon.ico")
 _STATIC_ROOT_DIRS = ("brand", "uploads", "reports", "daily-content")
 
@@ -15371,7 +15390,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
             # Pemeriksa tidak membuat hasil: tag produksi dari QA diabaikan agar satu tugas tidak menghasilkan berkas ganda.
             if who_label.endswith("(QA)"):
                 post_pkgs = theme_specs = reel_reqs = output_files = email_replies = dm_replies = dm_campaigns = []
-            production_done, production_failed = [], []
+            production_done, production_failed, production_internal = [], [], []
             for raw_reel in reel_reqs[:1]:
                 try:
                     reel_res = render_reel_package(json.loads(raw_reel, strict=False), room=room, agent_name=who_label)
@@ -15426,21 +15445,22 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                 else:
                     production_failed.append(f"- EMAIL_REPLY DITOLAK: {em_res.get('error')}. Perbaiki lalu kirim ulang tag EMAIL_REPLY.")
             for raw_pkg in post_pkgs[:1]:
-                try:
-                    pkg_res = save_post_package(json.loads(raw_pkg, strict=False), room=room, agent_name=who_label)
-                except (ValueError, TypeError) as pkg_err:
-                    pkg_res = {"ok": False, "error": f"JSON POST_PACKAGE tidak valid: {pkg_err}"}
+                _pkg_spec, pkg_res = _run_tag_handler(
+                    "POST_PACKAGE", raw_pkg, lambda spec: save_post_package(spec, room=room, agent_name=who_label))
+                if pkg_res.get("internal"):
+                    production_internal.append(f"- POST_PACKAGE TERTAHAN: {pkg_res.get('error')}")
+                    continue
                 if pkg_res.get("ok"):
                     production_done.append(f"✅ Paket posting tersimpan & dirender: `{pkg_res['dir']}` ({len(pkg_res['slides'])} slide PNG, kritik visual {pkg_res.get('visualScore') or 'tidak tersedia'}) — antrean Siap Posting CEO.")
                     executed_tools.append({"tool": "Paket Posting", "source": "CONTENT", "summary": pkg_res["dir"]})
                 else:
                     production_failed.append(f"- POST_PACKAGE DITOLAK: {pkg_res.get('error')}. Perbaiki lalu kirim ulang tag POST_PACKAGE.")
             for raw_spec in theme_specs[:2]:
-                try:
-                    spec_obj = json.loads(raw_spec, strict=False)
-                    th_res = create_theme_draft_from_spec(spec_obj, room=room)
-                except (ValueError, TypeError) as th_err:
-                    spec_obj, th_res = {}, {"ok": False, "error": f"JSON THEME_DRAFT tidak valid: {th_err}"}
+                spec_obj, th_res = _run_tag_handler("THEME_DRAFT", raw_spec, lambda spec: create_theme_draft_from_spec(spec, room=room))
+                spec_obj = spec_obj if isinstance(spec_obj, dict) else {}
+                if th_res.get("internal"):
+                    production_internal.append(f"- THEME_DRAFT TERTAHAN: {th_res.get('error')}")
+                    continue
                 if th_res.get("ok"):
                     slug = spec_obj.get("slug")
                     production_done.append(
@@ -15452,7 +15472,8 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                     production_failed.append(f"- THEME_DRAFT DITOLAK: {th_res.get('error')}. Perbaiki lalu kirim ulang tag THEME_DRAFT.")
             if post_pkgs or theme_specs or reel_reqs or output_files or email_replies or dm_replies or dm_campaigns:
                 reply = strip_tag_blocks(reply, ("POST_PACKAGE", "THEME_DRAFT", "REEL_REQUEST", "OUTPUT_FILE", "EMAIL_REPLY", "DM_REPLY", "DM_CAMPAIGN"))
-                reply += "\n\n" + "\n".join(production_done + [x.lstrip("- ") for x in production_failed])
+                reply += "\n\n" + "\n".join(production_done + [x.lstrip("- ") for x in production_failed + production_internal])
+            # Galat internal (bukan salah format staf) tidak memicu putaran kirim-ulang: mengulang tidak akan memperbaikinya.
             retry_production = bool(production_failed) and step_idx < max_steps
 
             # Model lemah sering MENULIS "propose ke Growth / panggil rapat" tanpa tag alat: minta sekali agar ditulis dalam format alat.
@@ -15497,7 +15518,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                 return clean_final or reply, used_engine
 
             update_world_state({"liveStepStatus": f"🔌 {who_label} mengeksekusi tool/skill (langkah {step_idx + 1})..."})
-            tool_results_lines = production_done + production_failed
+            tool_results_lines = production_done + production_failed + production_internal
             for sk_slug in skill_loads[:2]:
                 sk_res = read_hq_skill(sk_slug)
                 if sk_res.get("ok"):
@@ -17401,7 +17422,15 @@ def build_performance_scoreboard(with_business=True):
 
 STUCK_RETRY_COOLDOWN_SEC = 2 * 3600
 MAX_AUTO_RETRIES = 2
+# Gagal format ("tidak menyimpan hasil") jarang pulih dengan diulang: dari 18 tugas yang diulang otomatis (Des 2026) hanya 1
+# selesai, 13 tugas yang sampai ulang kedua semuanya tetap gagal. Satu kali cukup; gangguan infrastruktur tetap boleh dua kali.
+MAX_AUTO_RETRIES_FORMAT = 1
 STUCK_REVIVE_PER_ROUND = 3
+
+
+def _auto_retry_cap(task):
+    detail = str(task.get("detail") or "").lower()
+    return MAX_AUTO_RETRIES_FORMAT if "tidak menyimpan hasil" in detail else MAX_AUTO_RETRIES
 
 
 def archive_tasks(items):
@@ -17448,18 +17477,19 @@ def revive_stuck_tasks(now=None):
             dept = str(t.get("dept") or "ADMIN").upper()
             n = int(t.get("autoRetries") or 0)
             title = str(t.get("title") or "")[:70]
-            if n >= MAX_AUTO_RETRIES:
+            cap = _auto_retry_cap(t)
+            if n >= cap:
                 closed.append({**t, "status": "GAGAL", "closedAt": _now_str("%Y-%m-%d %H:%M:%S"),
                                "detail": f"Ditutup otomatis setelah {n} percobaan ulang. Terakhir: {str(t.get('detail') or '')[:300]}"})
                 notes.append((dept, f"[DITUTUP] '{title}' ditutup setelah {n} percobaan ulang tetap belum lulus. Buat tugas baru dengan pendekatan lain bila masih perlu."))
                 continue
             base = str(t.get("baseInstruction") or t.get("instruction") or t.get("title") or "")
             t.update(status="TODO", autoRetries=n + 1, revisionRound=0, failCount=0, baseInstruction=base,
-                     instruction=(f"{base}\n\n[PERCOBAAN ULANG OTOMATIS {n + 1}/{MAX_AUTO_RETRIES}] Percobaan sebelumnya belum lulus. "
+                     instruction=(f"{base}\n\n[PERCOBAAN ULANG OTOMATIS {n + 1}/{cap}] Percobaan sebelumnya belum lulus. "
                                   f"Catatan terakhir: {str(t.get('detail') or '')[:800]}\nPerbaiki itu dan SIMPAN hasil dengan tag yang diwajibkan."),
-                     detail=f"Diulang otomatis ({n + 1}/{MAX_AUTO_RETRIES}).", updatedAt=_now_str("%Y-%m-%d %H:%M:%S"))
+                     detail=f"Diulang otomatis ({n + 1}/{cap}).", updatedAt=_now_str("%Y-%m-%d %H:%M:%S"))
             keep.append(t)
-            notes.append((dept, f"[ULANG] '{title}' dicoba lagi otomatis ({n + 1}/{MAX_AUTO_RETRIES}) dengan catatan pemeriksa terakhir."))
+            notes.append((dept, f"[ULANG] '{title}' dicoba lagi otomatis ({n + 1}/{cap}) dengan catatan pemeriksa terakhir."))
         if acted:
             save_taskboard(keep)
             archive_tasks(closed)

@@ -1720,6 +1720,30 @@ class StuckTasksComeBack(unittest.TestCase):
         n, out, _, _ = self.run_rev([self.task(str(i)) for i in range(8)])
         self.assertEqual(n, server.STUCK_REVIVE_PER_ROUND)
 
+    FORMAT_FAIL = "Tidak menyimpan hasil meski sudah diminta membetulkan format: Tidak ada hasil tersimpan."
+
+    def test_format_failure_gets_one_retry_only(self):
+        t = self.task("fmt")
+        t["detail"] = self.FORMAT_FAIL
+        _, out, _, _ = self.run_rev([t])
+        self.assertEqual((out[0]["status"], out[0]["autoRetries"]), ("TODO", 1))
+        self.assertIn("[PERCOBAAN ULANG OTOMATIS 1/1]", out[0]["instruction"])
+
+    def test_format_failure_after_one_retry_is_closed(self):
+        t = self.task("fmt2", retries=1)
+        t["detail"] = self.FORMAT_FAIL
+        _, out, archived, _ = self.run_rev([t])
+        self.assertEqual(out, [])
+        self.assertEqual((archived[0]["id"], archived[0]["status"]), ("fmt2", "GAGAL"))
+
+    def test_infrastructure_failure_still_gets_two_retries(self):
+        t = self.task("infra", retries=1)
+        t["detail"] = "Gagal 2x, menunggu CEO. Error terakhir: Network is unreachable"
+        _, out, archived, _ = self.run_rev([t])
+        self.assertEqual((out[0]["status"], out[0]["autoRetries"]), ("TODO", 2))
+        self.assertIn("2/2", out[0]["instruction"])
+        self.assertEqual(archived, [])
+
 
 class CheckerMustGiveVerdict(unittest.TestCase):
     def test_missing_verdict_is_asked_again(self):
