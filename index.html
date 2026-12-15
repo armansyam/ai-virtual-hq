@@ -1370,7 +1370,7 @@
               </div>
               <div>
                 <label class="block text-[10px] text-slate-300 mb-1">Password Baru (kosongkan jika tidak ganti)</label>
-                <input id="cred-new-password" type="password" autocomplete="new-password" placeholder="Minimal 12 karakter" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+                <input id="cred-new-password" type="password" autocomplete="new-password" placeholder="Minimal 8 karakter" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
               </div>
               <div>
                 <label class="block text-[10px] text-slate-300 mb-1">Konfirmasi Password Baru</label>
@@ -15455,8 +15455,8 @@
         showFb("Konfirmasi password baru tidak cocok.", false);
         return;
       }
-      if (newPassword && newPassword.length < 12) {
-        showFb("Password baru minimal 12 karakter.", false);
+      if (newPassword && newPassword.length < 8) {
+        showFb("Password baru minimal 8 karakter.", false);
         return;
       }
       if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }

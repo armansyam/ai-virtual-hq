@@ -155,7 +155,7 @@ class AccountOverHttp(AccountBase):
         self.assertEqual(st, 200)
         self.assertTrue(js["hasAccount"])
         self.assertEqual(js["username"], "ceo")
-        self.assertEqual(js["minPasswordLength"], 12)
+        self.assertEqual(js["minPasswordLength"], 8)
         self.assertNotIn("passwordHash", json.dumps(js))
         self.assertNotIn("pbkdf2", json.dumps(js))
 
@@ -178,9 +178,9 @@ class AccountOverHttp(AccountBase):
         tok = server._create_session_token("ceo")
         st, _ = self.call("POST", "/api/auth/credentials", {"currentPassword": "salah", "newPassword": PW_NEW}, tok)
         self.assertEqual(st, 401)
-        st, js = self.call("POST", "/api/auth/credentials", {"currentPassword": PW_OLD, "newPassword": "pendek123"}, tok)
+        st, js = self.call("POST", "/api/auth/credentials", {"currentPassword": PW_OLD, "newPassword": "pendek7"}, tok)
         self.assertEqual(st, 400)
-        self.assertIn("12", js["error"])
+        self.assertIn("8", js["error"])
         self.assertTrue(server._verify_password(PW_OLD, self.read_file()["passwordHash"]))
 
     def test_wrong_current_password_is_rate_limited(self):
