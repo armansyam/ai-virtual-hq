@@ -454,7 +454,7 @@
           <span>Keuangan</span>
         </a>
         <div class="px-2.5 pt-2.5 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-slate-500">Sistem</div>
-        <a href="#" id="nav-settings" onclick="openSettingsModal(); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-100 bg-white/[0.04] border border-white/10 hover:bg-white/10 hover:text-white transition" title="Semua pengaturan di satu tempat: Profil, Model &amp; API Key, MCP, Konektor, Media Sosial, Pemakaian, Token Saver, Skills, HQ Architect, Tambah Gedung">
+        <a href="#" id="nav-settings" onclick="openSettingsModal(); return false;" class="flex items-center justify-between px-2.5 py-1.5 rounded-lg text-slate-100 bg-white/[0.04] border border-white/10 hover:bg-white/10 hover:text-white transition" title="Semua pengaturan di satu tempat: Profil, Akun Login, Model &amp; API Key, MCP, Konektor, Media Sosial, Pemakaian, Token Saver, Skills, HQ Architect, Tambah Gedung">
           <span>Pengaturan</span>
           <span id="sidebar-usage-pill" class="px-1.5 py-0.5 rounded-md bg-white/[0.05] border border-white/10 text-[9.5px] text-slate-400 font-mono leading-none" title="Pemakaian model hari ini">0 req</span>
         </a>
@@ -1323,6 +1323,7 @@
       <div class="px-3.5 sm:px-5 py-2 bg-[#12121a] border-b border-white/10 flex flex-nowrap sm:flex-wrap items-center gap-1.5 text-[11px] overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
         <span class="hidden sm:inline ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Dasar</span>
         <button id="set-tab-SETUP" onclick="switchSettingsTab('SETUP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🏢 Profil &amp; Awal</button>
+        <button id="set-tab-ACCOUNT" onclick="switchSettingsTab('ACCOUNT')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🔐 Akun Login</button>
         <span class="hidden sm:inline ml-2 first:ml-0 pl-2 first:pl-0 first:border-0 border-l border-white/10 text-[9px] uppercase tracking-wider text-slate-500 self-center">Model &amp; alat</span>
         <button id="set-tab-API" onclick="switchSettingsTab('API')" class="px-3 py-1.5 rounded-lg bg-[#6d3fc0] text-white font-bold cursor-pointer shrink-0">🔑 Model &amp; API Key</button>
         <button id="set-tab-MCP" onclick="switchSettingsTab('MCP')" class="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 cursor-pointer shrink-0">🔌 MCP</button>
@@ -1337,6 +1338,59 @@
       </div>
 
       <!-- TAB 0: SETUP 1 PINTU (PROFIL BISNIS UNIVERSAL — ZERO HARDCODE) -->
+      <!-- TAB: AKUN LOGIN (username, password, tanggal terakhir ganti) -->
+      <div id="settings-panel-ACCOUNT" class="hidden p-5 overflow-y-auto space-y-4 text-xs">
+        <!-- Kartu Akun Admin & Keamanan Login (Ganti Username & Password) — tab Akun Login -->
+        <div class="rounded-xl bg-[#13131b] border border-white/10 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-white text-xs">Akun Admin &amp; Keamanan Login</span>
+                <span id="admin-account-username-pill" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">User: ceo</span>
+              </div>
+              <p class="text-[10.5px] text-slate-400 mt-0.5">
+                Ganti username atau password login Admin/CEO kapan saja (tersimpan aman sebagai PBKDF2-SHA256 hash).
+              </p>
+              <div id="admin-account-info" class="mt-2 space-y-1 text-[11px] text-slate-300">Memuat info akun...</div>
+            </div>
+            <button id="btn-toggle-admin-cred-form" type="button" onclick="toggleAdminCredForm()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15 text-[10.5px] font-medium cursor-pointer shrink-0">
+              Ganti Username / Password
+            </button>
+          </div>
+
+          <form id="admin-cred-form-wrap" onsubmit="saveAdminCredentials(event)" class="hidden pt-3 border-t border-white/10 space-y-3">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div>
+                <label class="block text-[10px] text-slate-300 mb-1">Password Saat Ini *</label>
+                <input id="cred-current-password" type="password" required autocomplete="current-password" placeholder="Masukkan password aktif saat ini" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-300 mb-1">Username Baru *</label>
+                <input id="cred-new-username" type="text" required autocomplete="username" placeholder="ceo" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-300 mb-1">Password Baru (kosongkan jika tidak ganti)</label>
+                <input id="cred-new-password" type="password" autocomplete="new-password" placeholder="Minimal 12 karakter" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-300 mb-1">Konfirmasi Password Baru</label>
+                <input id="cred-confirm-password" type="password" autocomplete="new-password" placeholder="Ulangi password baru" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
+              </div>
+            </div>
+            <div id="admin-cred-feedback" class="hidden p-2 rounded-lg text-[11px]"></div>
+            <div class="flex items-center gap-2 pt-0.5">
+              <button id="btn-save-admin-cred" type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">
+                Simpan Akun &amp; Tutup Form
+              </button>
+              <button type="button" onclick="toggleAdminCredForm(false)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 text-[11px] cursor-pointer">
+                Batal
+              </button>
+            </div>
+          </form>
+        </div>
+        <p class="text-[10.5px] text-slate-500">Setelah username atau password diganti, perangkat lain yang sedang login otomatis keluar dan harus login ulang. Perangkat ini tetap masuk.</p>
+      </div>
+
       <div id="settings-panel-SETUP" class="hidden p-5 overflow-y-auto space-y-4 text-xs">
         <!-- Checklist 3 Langkah Setup 1 Pintu -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5">
@@ -1714,53 +1768,7 @@
           </div>
         </div>
 
-        <!-- Kartu Akun Admin & Keamanan Login (Ganti Username & Password) -->
-        <div class="rounded-xl bg-[#13131b] border border-white/10 p-4 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <span class="font-semibold text-white text-xs">Akun Admin &amp; Keamanan Login</span>
-                <span id="admin-account-username-pill" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-mono">User: ceo</span>
-              </div>
-              <p class="text-[10.5px] text-slate-400 mt-0.5">
-                Ganti username atau password login Admin/CEO kapan saja (tersimpan aman sebagai PBKDF2-SHA256 hash).
-              </p>
-            </div>
-            <button id="btn-toggle-admin-cred-form" type="button" onclick="toggleAdminCredForm()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 border border-white/15 text-[10.5px] font-medium cursor-pointer shrink-0">
-              Ganti Username / Password
-            </button>
-          </div>
 
-          <form id="admin-cred-form-wrap" onsubmit="saveAdminCredentials(event)" class="hidden pt-3 border-t border-white/10 space-y-3">
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              <div>
-                <label class="block text-[10px] text-slate-300 mb-1">Password Saat Ini *</label>
-                <input id="cred-current-password" type="password" required autocomplete="current-password" placeholder="Masukkan password aktif saat ini" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
-              </div>
-              <div>
-                <label class="block text-[10px] text-slate-300 mb-1">Username Baru *</label>
-                <input id="cred-new-username" type="text" required autocomplete="username" placeholder="ceo" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
-              </div>
-              <div>
-                <label class="block text-[10px] text-slate-300 mb-1">Password Baru (kosongkan jika tidak ganti)</label>
-                <input id="cred-new-password" type="password" autocomplete="new-password" placeholder="Minimal 6 karakter" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
-              </div>
-              <div>
-                <label class="block text-[10px] text-slate-300 mb-1">Konfirmasi Password Baru</label>
-                <input id="cred-confirm-password" type="password" autocomplete="new-password" placeholder="Ulangi password baru" class="w-full px-3 py-1.5 rounded-lg bg-[#1c1c28] border border-white/15 text-white text-[11px]" />
-              </div>
-            </div>
-            <div id="admin-cred-feedback" class="hidden p-2 rounded-lg text-[11px]"></div>
-            <div class="flex items-center gap-2 pt-0.5">
-              <button id="btn-save-admin-cred" type="submit" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">
-                Simpan Akun &amp; Tutup Form
-              </button>
-              <button type="button" onclick="toggleAdminCredForm(false)" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 text-[11px] cursor-pointer">
-                Batal
-              </button>
-            </div>
-          </form>
-        </div>
       </div>
 
       <div id="settings-panel-API" class="p-5 overflow-y-auto space-y-4 text-xs">
@@ -9890,7 +9898,7 @@
     }
 
     function switchSettingsTab(tabKey) {
-      ["SETUP", "API", "SOCIAL", "TOKENSAVER", "USAGE", "MCP", "SKILLS", "CONNECTORS"].forEach(k => {
+      ["SETUP", "ACCOUNT", "API", "SOCIAL", "TOKENSAVER", "USAGE", "MCP", "SKILLS", "CONNECTORS"].forEach(k => {
         const panel = document.getElementById(`settings-panel-${k}`);
         const btn = document.getElementById(`set-tab-${k}`);
         if (panel) panel.classList.toggle("hidden", k !== tabKey);
@@ -9904,6 +9912,9 @@
         loadCompanyProfile();
         refreshMemoryVaultSettingsUI();
         refreshMeetingPresetsUI();
+      }
+      if (tabKey === "ACCOUNT") {
+        loadAdminAccountInfo();
       }
       if (tabKey === "API") {
         loadCliEnvironmentStatus();
@@ -15356,6 +15367,53 @@
       if (uInp && AUTH_CURRENT_USERNAME && !uInp.value) uInp.value = AUTH_CURRENT_USERNAME;
     }
 
+    const _BULAN_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    function formatAccountStamp(stamp) {
+      const m = String(stamp || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+      if (!m) return String(stamp || "");
+      return `${Number(m[3])} ${_BULAN_ID[Number(m[2]) - 1] || m[2]} ${m[1]}, ${m[4]}.${m[5]}`;
+    }
+    function formatAgeDays(d) {
+      if (d === null || d === undefined) return "";
+      if (d <= 0) return "hari ini";
+      if (d === 1) return "kemarin";
+      return `${d} hari lalu`;
+    }
+    async function loadAdminAccountInfo() {
+      const box = document.getElementById("admin-account-info");
+      if (!box) return;
+      const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      try {
+        const res = await fetch("/api/auth/account");
+        const d = await res.json();
+        if (!res.ok || !d.ok) { box.textContent = "Info akun tidak dapat dimuat."; return; }
+        if (!d.hasAccount) {
+          box.innerHTML = d.desktopMode
+            ? `<span class="text-slate-400">Mode desktop lokal: aplikasi ini tidak memakai login.</span>`
+            : `<span class="text-amber-300">Akun Admin belum dibuat.</span>`;
+          return;
+        }
+        syncAdminAccountUI(d.username);
+        const rows = [];
+        let stale = false;
+        if (d.passwordChangedAt) {
+          rows.push(`Password terakhir diganti: <b class="text-white">${esc(formatAccountStamp(d.passwordChangedAt))}</b> <span class="text-slate-400">(${esc(formatAgeDays(d.passwordAgeDays))})</span>`);
+          stale = d.passwordAgeDays >= 90;
+        } else if (d.updatedAt) {
+          rows.push(`Akun terakhir diperbarui: <b class="text-white">${esc(formatAccountStamp(d.updatedAt))}</b> <span class="text-slate-400">(${esc(formatAgeDays(d.updatedAgeDays))})</span>`);
+          rows.push(`<span class="text-slate-400">Tanggal ganti password belum tercatat; akan tercatat sejak penggantian berikutnya.</span>`);
+          stale = d.updatedAgeDays >= 90;
+        } else {
+          rows.push(`<span class="text-slate-400">Tanggal ganti password belum tercatat.</span>`);
+        }
+        if (stale) rows.push(`<span class="text-amber-300">Sudah lebih dari 90 hari. Sebaiknya ganti password.</span>`);
+        if (d.source && d.source !== "file") rows.push(`<span class="text-amber-300">Login masih memakai pengaturan di server (.env). Menyimpan form ini memindahkannya ke berkas akun yang lebih aman.</span>`);
+        box.innerHTML = rows.map(r => `<div>${r}</div>`).join("");
+      } catch (e) {
+        box.textContent = "Info akun tidak dapat dimuat (koneksi).";
+      }
+    }
+
     function toggleAdminCredForm(forceOpen = null) {
       const wrap = document.getElementById("admin-cred-form-wrap");
       const btn = document.getElementById("btn-toggle-admin-cred-form");
@@ -15397,8 +15455,8 @@
         showFb("Konfirmasi password baru tidak cocok.", false);
         return;
       }
-      if (newPassword && newPassword.length < 6) {
-        showFb("Password baru minimal 6 karakter.", false);
+      if (newPassword && newPassword.length < 12) {
+        showFb("Password baru minimal 12 karakter.", false);
         return;
       }
       if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }
@@ -15418,7 +15476,8 @@
         }
         syncAdminAccountUI(data.username || newUsername);
         toggleAdminCredForm(false);
-        updateToast(`Akun Admin diperbarui (${data.username || newUsername}). Sesi login otomatis diperpanjang.`);
+        loadAdminAccountInfo();
+        updateToast(`Akun Admin diperbarui (${data.username || newUsername}). Perangkat lain harus login ulang.`);
       } catch (e) {
         showFb("Error koneksi saat menyimpan akun Admin.", false);
       } finally {

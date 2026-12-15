@@ -911,16 +911,91 @@ def _load_admin_credentials():
     return None
 
 
+ADMIN_MIN_PASSWORD_LEN = 12
+
+
+def _parse_stamp(value):
+    try:
+        return time.mktime(time.strptime(str(value), "%Y-%m-%d %H:%M:%S"))
+    except Exception:
+        return None
+
+
+def _age_days(value):
+    ts = _parse_stamp(value)
+    return None if ts is None else max(0, int((time.time() - ts) // 86400))
+
+
+def _read_admin_auth_raw():
+    try:
+        with open(ADMIN_AUTH_FILE, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
 def _save_admin_credentials(username, plain_password=None, existing_hash=None):
+    """Simpan akun admin. passwordChangedAt hanya diperbarui bila kata sandi benar-benar diganti
+    (ganti username saja tidak mengubah tanggal itu)."""
     u = (username or "ceo").strip()
     h = _hash_password(plain_password) if plain_password else str(existing_hash or "")
-    with open(ADMIN_AUTH_FILE, "w", encoding="utf-8") as f:
-        json.dump({"username": u, "passwordHash": h, "updatedAt": time.strftime("%Y-%m-%d %H:%M:%S")}, f, indent=2)
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    changed_at = now if plain_password else _read_admin_auth_raw().get("passwordChangedAt")
+    data = {"username": u, "passwordHash": h, "updatedAt": now}
+    if changed_at:
+        data["passwordChangedAt"] = changed_at
+    tmp_path = ADMIN_AUTH_FILE + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
     try:
-        os.chmod(ADMIN_AUTH_FILE, 0o600)
+        os.chmod(tmp_path, 0o600)
     except Exception:
         pass
+    os.replace(tmp_path, ADMIN_AUTH_FILE)
     return u
+
+
+def _admin_account_info():
+    """Ringkasan akun admin untuk UI. Tidak pernah memuat hash atau kata sandi."""
+    creds = _load_admin_credentials()
+    if not creds:
+        return None
+    raw = _read_admin_auth_raw() if creds.get("source") == "file" else {}
+    changed = raw.get("passwordChangedAt") or None
+    updated = raw.get("updatedAt") or None
+    return {
+        "username": creds["username"],
+        "source": creds.get("source"),
+        "passwordChangedAt": changed,
+        "passwordAgeDays": _age_days(changed) if changed else None,
+        "updatedAt": updated,
+        "updatedAgeDays": _age_days(updated) if updated else None,
+    }
+
+
+_CRED_FP_CACHE = {"key": None, "fp": ""}
+
+
+def _current_credential_fingerprint():
+    """Sidik jari akun saat ini (HMAC dengan SESSION_SECRET). Masuk ke token sesi: bila username/kata sandi berubah,
+    semua sesi lama otomatis tidak sah. Di-cache menurut mtime berkas agar tidak membaca disk di tiap request."""
+    try:
+        st = os.stat(ADMIN_AUTH_FILE)
+        fkey = (st.st_mtime_ns, st.st_size)
+    except OSError:
+        fkey = None
+    key = (ADMIN_AUTH_FILE, fkey, os.environ.get("ADMIN_USERNAME", ""), os.environ.get("ADMIN_PASSWORD_HASH", ""), os.environ.get("ADMIN_PASSWORD", ""))
+    if _CRED_FP_CACHE["key"] == key:
+        return _CRED_FP_CACHE["fp"]
+    creds = _load_admin_credentials()
+    if not creds:
+        fp = ""
+    else:
+        material = f"{creds.get('username', '')}|{creds.get('passwordHash') or creds.get('passwordPlain') or ''}"
+        fp = hmac.new(_get_session_secret().encode("utf-8"), material.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+    _CRED_FP_CACHE["key"], _CRED_FP_CACHE["fp"] = key, fp
+    return fp
 
 
 def _create_session_token(username):
@@ -929,7 +1004,7 @@ def _create_session_token(username):
         ttl_hours = max(1, int(os.environ.get("SESSION_TTL_HOURS", "72")))
     except Exception:
         pass
-    payload = {"u": username, "exp": int(time.time()) + ttl_hours * 3600}
+    payload = {"u": username, "exp": int(time.time()) + ttl_hours * 3600, "v": _current_credential_fingerprint()}
     b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
     sig = hmac.new(_get_session_secret().encode("utf-8"), b64.encode("ascii"), hashlib.sha256).hexdigest()
     return f"{b64}.{sig}"
@@ -947,6 +1022,8 @@ def _verify_session_token(token):
         payload = json.loads(base64.urlsafe_b64decode((b64 + pad).encode("ascii")).decode("utf-8"))
         if int(payload.get("exp") or 0) < int(time.time()):
             return None
+        if not hmac.compare_digest(str(payload.get("v") or ""), _current_credential_fingerprint()):
+            return None  # akun diganti sesudah token ini dibuat (atau token lama tanpa versi)
         return str(payload.get("u") or "")
     except Exception:
         return None
@@ -10027,6 +10104,15 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 self._send_unauthorized()
                 return
 
+        if clean_path == "/api/auth/account":
+            info = _admin_account_info()
+            payload = {"ok": True, "hasAccount": info is not None, "desktopMode": _is_desktop_mode(),
+                       "minPasswordLength": ADMIN_MIN_PASSWORD_LEN}
+            if info:
+                payload.update(info)
+            self._send_json(200, payload)
+            return
+
         if clean_path == "/api/chat-job":
             jid = (qs_map.get("id") or [""])[0].strip()
             job = get_async_chat_job(jid)
@@ -10571,8 +10657,8 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 return
             username = str(body.get("username") or "ceo").strip()
             password = str(body.get("password") or "")
-            if len(username) < 2 or len(password) < 6:
-                self._send_json(400, {"ok": False, "error": "Username minimal 2 karakter dan password minimal 6 karakter."})
+            if len(username) < 2 or len(password) < ADMIN_MIN_PASSWORD_LEN:
+                self._send_json(400, {"ok": False, "error": f"Username minimal 2 karakter dan password minimal {ADMIN_MIN_PASSWORD_LEN} karakter."})
                 return
             saved_user = _save_admin_credentials(username, password)
             tok = _create_session_token(saved_user)
@@ -10627,6 +10713,10 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             if creds is None:
                 self._send_json(400, {"ok": False, "error": "Akun Admin belum terdaftar."})
                 return
+            cred_key = "cred:" + str(client_ip)
+            if not _check_login_rate_limit(cred_key):
+                self._send_json(429, {"ok": False, "error": "Terlalu banyak percobaan password gagal. Coba lagi dalam 10 menit."})
+                return
             current_pw = str(body.get("currentPassword") or "")
             new_user = str(body.get("newUsername") or creds["username"]).strip()
             new_pw = str(body.get("newPassword") or "")
@@ -10637,13 +10727,15 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
                 else hmac.compare_digest(current_pw, creds.get("passwordPlain", ""))
             )
             if not cur_ok:
+                _record_login_failure(cred_key)
                 self._send_json(401, {"ok": False, "error": "Password saat ini salah."})
                 return
+            _clear_login_failures(cred_key)
             if len(new_user) < 2 or len(new_user) > 48:
                 self._send_json(400, {"ok": False, "error": "Username baru harus 2–48 karakter."})
                 return
-            if new_pw and len(new_pw) < 6:
-                self._send_json(400, {"ok": False, "error": "Password baru minimal 6 karakter."})
+            if new_pw and len(new_pw) < ADMIN_MIN_PASSWORD_LEN:
+                self._send_json(400, {"ok": False, "error": f"Password baru minimal {ADMIN_MIN_PASSWORD_LEN} karakter."})
                 return
 
             if new_pw:
@@ -10657,7 +10749,7 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             sec_attr = "; Secure" if self._is_https_request() else ""
             self._send_json(
                 200,
-                {"ok": True, "username": saved_user, "sessionToken": tok, "message": "Username/Password Admin berhasil diperbarui."},
+                {"ok": True, "username": saved_user, "sessionToken": tok, "message": "Username/Password Admin berhasil diperbarui. Perangkat lain harus login ulang.", "account": _admin_account_info()},
                 extra_headers=[("Set-Cookie", f"{SESSION_COOKIE_NAME}={tok}; Path=/; Max-Age={ttl}; HttpOnly; SameSite=Lax{sec_attr}")],
             )
             return
