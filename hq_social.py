@@ -597,6 +597,12 @@ def _wait_container(cid, token, base=GRAPH, tries=40):
     raise GraphError("Meta terlalu lama memproses video.")
 
 
+def _tiktok_can_direct_public(tt, can_public):
+    """Mode Otomatis hanya posting langsung bila akunnya publik DAN audit Direct Post sudah disetujui TikTok
+    (directPostAudited). Sebelum itu TikTok menolak posting langsung, jadi kontennya dikirim ke Inbox draf."""
+    return bool(can_public and (tt or {}).get("directPostAudited"))
+
+
 def _tiktok_publish_video(cfg, item, local_media_resolver=None):
     tiktok_refresh_if_needed(cfg)
     tt = cfg.get("tiktok") or {}
@@ -636,7 +642,7 @@ def _tiktok_publish_video(cfg, item, local_media_resolver=None):
     can_public = "PUBLIC_TO_EVERYONE" in priv_opts
     mode = str(tt.get("postMode") or "auto").lower()
     has_upload_scope = "video.upload" in str(tt.get("scope") or "video.upload")
-    use_inbox = (mode == "inbox") or (mode == "auto" and not can_public and has_upload_scope)
+    use_inbox = (mode == "inbox") or (mode == "auto" and has_upload_scope and not _tiktok_can_direct_public(tt, can_public))
 
     cap = str(item.get("caption") or item.get("title") or "").strip()[:2200]
     if use_inbox:
@@ -855,7 +861,7 @@ def _tiktok_publish_photos(cfg, item, media_base, local_media_resolver):
     can_public = "PUBLIC_TO_EVERYONE" in priv_opts
     mode = str(tt.get("postMode") or "auto").lower()
     has_upload_scope = "video.upload" in str(tt.get("scope") or "video.upload")
-    use_inbox = (mode == "inbox") or (mode == "auto" and not can_public and has_upload_scope)
+    use_inbox = (mode == "inbox") or (mode == "auto" and has_upload_scope and not _tiktok_can_direct_public(tt, can_public))
     cap = str(item.get("caption") or item.get("title") or "").strip()
     title = str(item.get("title") or cap)[:90]
     body = {"media_type": "PHOTO",

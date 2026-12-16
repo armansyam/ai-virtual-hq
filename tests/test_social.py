@@ -1156,9 +1156,18 @@ class TikTokOAuthAndPublishing(unittest.TestCase):
             self.assertTrue(any("/inbox/video/init/" in c[1] for c in calls))
             self.assertEqual(chunks[0][1:], (4096, 0, 4096))
 
-            # 2) App Lulus Review Publik -> auto otomatis memakai Direct Post PUBLIC_TO_EVERYONE
+            # 2) Akun sudah publik TETAPI audit Direct Post belum lolos -> auto tetap Inbox (direct post ditolak TikTok)
             calls.clear()
             priv_opts[:] = ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]
+            res_unaudited = hq_social.publish(item, "tiktok", "", local_media_resolver=lambda rel: mp4)
+            self.assertEqual(res_unaudited["delivery"], "inbox")
+            self.assertFalse(any("/post/publish/video/init/" in c[1] for c in calls))
+
+            # 3) Audit lolos + akun publik -> auto memakai Direct Post PUBLIC_TO_EVERYONE
+            calls.clear()
+            cfg_a = hq_social.load_config()
+            cfg_a["tiktok"]["directPostAudited"] = True
+            hq_social.save_config(cfg_a)
             term_status[:] = ["PUBLISH_COMPLETE"]
             pub_ids[:] = ["7499887766"]
             res2 = hq_social.publish(item, "tiktok", "", local_media_resolver=lambda rel: mp4)
@@ -1223,6 +1232,38 @@ class TikTokOAuthAndPublishing(unittest.TestCase):
         self.assertEqual((body["media_type"], body["post_mode"]), ("PHOTO", "MEDIA_UPLOAD"))
         self.assertTrue(all(u.endswith(".tiktok.jpg") for u in body["source_info"]["photo_images"]))
         self.assertTrue(all(u.startswith("https://studio.luxvite.id/") for u in body["source_info"]["photo_images"]))
+
+    def test_tiktok_carousel_public_account_without_audit_goes_to_inbox(self):
+        cq = os.path.join(self.tmp, "content-queue", "c2")
+        os.makedirs(cq)
+        from PIL import Image
+        Image.new("RGB", (8, 8), "white").save(os.path.join(cq, "slide-01.png"))
+        cfg = hq_social._default()
+        cfg["tiktok"] = {"clientKey": "k", "clientSecret": "s", "accessToken": "t", "refreshToken": "r",
+                         "username": "luxvite.id", "tokenExpiresAt": time.time() + 7200,
+                         "scope": "user.info.basic,video.publish,video.upload", "postMode": "auto"}
+        hq_social.save_config(cfg)
+        calls = []
+
+        def fake_http(method, url, headers=None, form=None, json_body=None):
+            calls.append((url, json_body))
+            if "creator_info" in url:
+                return {"data": {"privacy_level_options": ["PUBLIC_TO_EVERYONE", "SELF_ONLY"]}}
+            if "content/init" in url:
+                return {"data": {"publish_id": "p2"}}
+            return {"data": {"status": "SEND_TO_USER_INBOX"}}
+
+        old = hq_social.tiktok_http_json, hq_social._sleep
+        hq_social.tiktok_http_json, hq_social._sleep = fake_http, lambda s: None
+        try:
+            item = {"format": "carousel", "slides": ["content-queue/c2/slide-01.png"], "caption": "Halo"}
+            res = hq_social.publish(item, "tiktok", lambda rel: "https://studio.luxvite.id/media/x/" + rel,
+                                    local_media_resolver=lambda rel: os.path.join(self.tmp, rel))
+        finally:
+            hq_social.tiktok_http_json, hq_social._sleep = old
+        self.assertEqual(res["delivery"], "inbox")
+        body = next(b for u, b in calls if "content/init" in u)
+        self.assertEqual(body["post_mode"], "MEDIA_UPLOAD")
 
     def test_instagram_blocked_flag_reroutes_decision(self):
         hq_social.save_config(hq_social._default())
