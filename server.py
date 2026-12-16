@@ -18625,7 +18625,7 @@ def load_business_targets():
         return {}
 
 
-def save_business_targets(raw):
+def save_business_targets(raw, set_by=None):
     targets = {}
     for key, _label in BUSINESS_TARGET_METRICS:
         val = (raw or {}).get(key)
@@ -18636,6 +18636,8 @@ def save_business_targets(raw):
             raise ValueError(f"Target {key} tidak boleh negatif.")
         targets[key] = num
     data = {"targets": targets, "updatedAt": _now_str("%Y-%m-%d %H:%M:%S")}
+    if set_by:
+        data["setBy"] = set_by
     os.makedirs(CONFIG_DIR, exist_ok=True)
     tmp = BUSINESS_TARGETS_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -18643,6 +18645,70 @@ def save_business_targets(raw):
     os.replace(tmp, BUSINESS_TARGETS_FILE)
     _BUSINESS_PROGRESS_CACHE["ts"] = 0.0
     return data
+
+
+def save_team_targets_if_empty(gm):
+    """Tim strategis (Raka + kepala departemen) menetapkan target bisnis sendiri bila belum ada. Tidak pernah menimpa
+    target yang sudah ada (dari CEO maupun rapat sebelumnya). Angka tidak valid atau negatif dibuang."""
+    if (load_business_targets().get("targets") or {}):
+        return None
+    raw = (gm or {}).get("businessTargets") if isinstance(gm, dict) else None
+    if not isinstance(raw, dict):
+        return None
+    clean = {}
+    for key, _label in BUSINESS_TARGET_METRICS:
+        try:
+            num = int(float(raw.get(key)))
+        except (TypeError, ValueError):
+            continue
+        if num >= 0:
+            clean[key] = num
+    if not clean:
+        return None
+    save_business_targets(clean, set_by="tim")
+    return clean
+
+
+STRATEGY_OBSTACLE_RULE = (
+    "ATURAN HAMBATAN: bila ada hambatan (alat, akses, kuota, akun, layanan tidak tersedia, model error, revisi menumpuk), "
+    "jangan berhenti dan jangan menunggu CEO. Tulis satu baris per hambatan: 'HAMBATAN: <apa> → JALAN KELUAR: <langkah yang bisa "
+    "dikerjakan tim sendiri sekarang, atau alternatif lain yang tetap mengejar target> → PEMILIK: <nama>'. Hanya yang benar-benar "
+    "butuh akses akun/kredensial atau pengeluaran uang yang diteruskan ke CEO, lengkap dengan apa persisnya yang dibutuhkan."
+)
+
+
+def strategy_conditions_text():
+    """Hambatan nyata saat ini (akun sosial, model AI, anggaran token) untuk rapat strategi, supaya rencana memperhitungkannya."""
+    lines = ["KONDISI SISTEM SAAT INI (hambatan nyata yang harus diperhitungkan rencana):"]
+    try:
+        soc = str(social_live_status_line() or "").strip()
+        if soc:
+            lines.append(f"- Media sosial: {soc[:500]}")
+    except Exception:
+        pass
+    try:
+        until = float(_MODEL_OUTAGE.get("until") or 0)
+        if until > time.time():
+            lines.append(f"- Model AI bermasalah sampai {time.strftime('%H:%M', time.localtime(until))}: {str(_MODEL_OUTAGE.get('reason') or '')[:160]}")
+    except Exception:
+        pass
+    try:
+        bud = check_daily_token_budget()
+        if bud.get("exceeded"):
+            lines.append(f"- Anggaran token harian terlampaui ({round((bud.get('usedTodayTokens') or 0) / 1e6, 2)}M dari {round((bud.get('dailyTokenBudget') or 0) / 1e6, 2)}M): pilih kerja yang hemat token.")
+    except Exception:
+        pass
+    try:
+        tb_now = load_taskboard()
+        for d in DEPT_SQUADS:
+            qd = dept_quota_status(d, tb_now)
+            if not qd["open"] and qd.get("code") in ("stuck", "backlog"):
+                lines.append(f"- {d} tertahan: {qd['reason']}. Tim wajib memutuskan jalan keluarnya (diagnosis, perbaikan, atau pakai/jadwalkan hasilnya).")
+    except Exception:
+        pass
+    if len(lines) == 1:
+        lines.append("- Tidak ada hambatan sistem yang terdeteksi.")
+    return "\n".join(lines)
 
 
 def fetch_business_progress(force=False):
@@ -18676,13 +18742,13 @@ def fetch_business_progress(force=False):
 
 def build_business_targets_block():
     prog = fetch_business_progress()
-    lines = ["TARGET BISNIS DARI CEO & ANGKA AKTUAL PRODUKSI (data live, bukan perkiraan):"]
+    lines = ["TARGET BISNIS (ditetapkan tim strategis; CEO boleh mengubah) & ANGKA AKTUAL PRODUKSI (data live, bukan perkiraan):"]
     for m in prog["metrics"]:
         act = "tidak terbaca" if m["actual"] is None else f"{m['actual']:,}"
         if m["target"]:
             lines.append(f"- {m['label']}: aktual {act} dari target {m['target']:,} ({m['percent'] if m['percent'] is not None else '?'}%)")
         else:
-            lines.append(f"- {m['label']}: aktual {act} (target belum ditetapkan CEO)")
+            lines.append(f"- {m['label']}: aktual {act} (target belum ditetapkan)")
     if prog["errors"]:
         lines.append("- Catatan: sebagian angka gagal dibaca (" + "; ".join(prog["errors"])[:200] + ")")
     return "\n".join(lines)
@@ -18898,10 +18964,11 @@ def run_auto_coordination_meeting():
                 "mungkin menggerakkan angka target bisnis, konkret, bisa dikerjakan tim AI tanpa akses akun luar, dan tidak mengulang tugas yang sudah selesai. "
                 "Jawab 2-4 kalimat: judul tugas, alasan (metrik yang dikejar), OUTPUT JADI yang akan diserahkan (file/konten/draf, bukan rencana), "
                 "dan bila ada: satu kendala atau bantuan yang kamu butuhkan dari tim lain (sebut nama timnya).\n\n"
+                + STRATEGY_OBSTACLE_RULE + "\n\n"
                 f"Pakai aturan prioritas GM berikut:\n{playbook[:1400]}"
             )
             prompt = (
-                f"{targets_block}\n{target_plan_context(dept)}\n\nTUGAS SELESAI TIMMU:\n" + ("\n".join(f"- {x}" for x in done) or "- Belum ada")
+                f"{targets_block}\n{strategy_conditions_text()}\n{target_plan_context(dept)}\n\nTUGAS SELESAI TIMMU:\n" + ("\n".join(f"- {x}" for x in done) or "- Belum ada")
                 + "\n\nTUGAS TIMMU YANG MASIH REVISI/GAGAL:\n" + ("\n".join(f"- {x}" for x in revisi) or "- Tidak ada")
             )
             text, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], prompt, live_mcp_ctx="", agent_id=int(mgr["id"]), room=dept, agent_name=f"{mgr['name']} (Rapat)")
@@ -19039,12 +19106,18 @@ def target_pace_status():
     return {"behind": behind, "monthFraction": round(frac, 2)}
 
 
+_TARGET_SETTING_STATE = {"last": 0.0}
+
+
 def target_meeting_due(cfg):
     """Mengembalikan (jenis, alasan) rapat target yang jatuh tempo, atau (None, '')."""
     if not cfg.get("autoMeeting", True):
         return None, ""
     targets = load_business_targets()
     if not (targets.get("targets") or {}):
+        # Belum ada target: tim strategis menetapkannya sendiri (bukan menunggu CEO mengisi). Dicoba ulang paling cepat tiap 6 jam.
+        if time.time() - _TARGET_SETTING_STATE["last"] >= 6 * 3600:
+            return "penetapan", "belum ada target bisnis; tim strategis menetapkan sendiri dari kondisi nyata"
         return None, ""
     plan = load_target_plan()
     month = time.strftime("%Y-%m")
@@ -19089,7 +19162,10 @@ def run_target_meeting(kind="bulanan", reason=""):
         with open(AUTO_MEETING_STATE_FILE + ".tmp", "w", encoding="utf-8") as f:
             json.dump({"lastDate": time.strftime("%Y-%m-%d"), "lastTs": time.time()}, f)
         os.replace(AUTO_MEETING_STATE_FILE + ".tmp", AUTO_MEETING_STATE_FILE)
-        label = {"bulanan": "Rapat Target Bulanan", "mingguan": "Rapat Mingguan", "darurat": "Rapat Darurat Target"}.get(kind, "Rapat Target")
+        label = {"bulanan": "Rapat Target Bulanan", "mingguan": "Rapat Mingguan", "darurat": "Rapat Darurat Target",
+                 "penetapan": "Rapat Penetapan Target"}.get(kind, "Rapat Target")
+        if kind == "penetapan":
+            _TARGET_SETTING_STATE["last"] = time.time()
         set_agents_busy(mgr_ids + [10], True)
         update_world_state({"liveStepStatus": f"🗣️ {label}: para manajer berdiskusi ({reason[:60]})"})
         bump_world_chat_version(toast_msg=f"🗣️ {label} dimulai otomatis — {reason[:90]}")
@@ -19097,7 +19173,7 @@ def run_target_meeting(kind="bulanan", reason=""):
         playbook = strategy_playbook_text()
         prev_plan = target_plan_context()
         review = _week_review_text() if kind in ("mingguan", "darurat") else ""
-        context = f"JENIS RAPAT: {label}. ALASAN: {reason}\n{targets_block}\n{prev_plan}\n{review}".strip()
+        context = f"JENIS RAPAT: {label}. ALASAN: {reason}\n{targets_block}\n{strategy_conditions_text()}\n{prev_plan}\n{review}".strip()
 
         def _speak(dept):
             mgr = DEPT_SQUADS[dept]["manager"]
@@ -19105,7 +19181,7 @@ def run_target_meeting(kind="bulanan", reason=""):
             sys_p = (
                 f"Kamu {mgr['name']} ({mgr['role']}) di rapat target perusahaan. Usulkan kontribusi timmu untuk mencapai target: "
                 "maksimal 1 tugas dengan OUTPUT JADI (konten/file/draf, bukan rencana) dan metrik yang dikejar. Bila timmu butuh hasil dari "
-                "departemen lain, tulis baris 'PERMINTAAN → <DEPT>: <apa yang dibutuhkan dan kapan>'. Maksimal 80 kata."
+                "departemen lain, tulis baris 'PERMINTAAN → <DEPT>: <apa yang dibutuhkan dan kapan>'. " + STRATEGY_OBSTACLE_RULE + " Maksimal 110 kata."
             )
             prompt = context
             text, _ = run_agent_llm_unified(mid, ep, key, sys_p, [], prompt, live_mcp_ctx="", agent_id=int(mgr["id"]), room=dept, agent_name=f"{mgr['name']} ({label})")
@@ -19119,7 +19195,13 @@ def run_target_meeting(kind="bulanan", reason=""):
         gm_sys = (
             "Kamu Raka, GM / Chief Strategy. Putuskan rencana dari diskusi para manajer memakai playbook strategi berikut, lalu balas HANYA JSON valid: "
             '{"summary":"rencana bulan ini 2-3 kalimat: strategi utama dan angka yang dikejar","weeklyTargets":{"SOCIAL":"target minggu ini terukur",'
-            '"THEMES":"...","GROWTH":"...","ADMIN":"...","ENGINEERING":"...","FINANCE":"..."},"decision":"keputusan GM untuk notulis: tugas mana yang dikerjakan duluan"}\n\n'
+            '"THEMES":"...","GROWTH":"...","ADMIN":"...","ENGINEERING":"...","FINANCE":"..."},"decision":"keputusan GM untuk notulis: tugas mana yang dikerjakan duluan",'
+            '"hambatan":[{"masalah":"...","jalanKeluar":"langkah nyata yang bisa dikerjakan tim sendiri","pemilik":"nama"}]'
+            + (',"businessTargets":{"newSignups7d":<angka bulat>,"paidOrdersMonth":<angka bulat>,"revenueMonth":<angka bulat Rp>}' if kind == "penetapan" else "")
+            + "}\n\n"
+            + ("Karena belum ada target bisnis, KAMU dan para manajer menetapkannya sekarang: isi businessTargets dengan angka realistis namun menantang "
+               "dari angka aktual (bila angka aktual tidak terbaca, pakai perkiraan konservatif dan sebut itu di summary). CEO boleh mengubahnya nanti.\n" if kind == "penetapan" else "")
+            + STRATEGY_OBSTACLE_RULE + " Setiap hambatan yang disebut para manajer harus punya jalan keluar di array hambatan.\n\n"
             f"PLAYBOOK:\n{playbook}"
         )
         gm_raw, _ = run_agent_llm_unified(mid, ep, key, gm_sys, [], f"{context}\n\nUSULAN LEAD:\n{r1_text}",
@@ -19128,9 +19210,11 @@ def run_target_meeting(kind="bulanan", reason=""):
         if not isinstance(gm, dict) or not gm.get("summary"):
             return {"ok": False, "error": "Keputusan GM tidak terbaca sebagai JSON."}
 
+        team_targets = save_team_targets_if_empty(gm) if kind == "penetapan" else None
         plan = load_target_plan()
         now_ts = time.time()
         plan.update({
+            "obstacles": [h for h in (gm.get("hambatan") or []) if isinstance(h, dict)][:8],
             "kind": kind,
             "reason": reason,
             "createdAt": _now_str("%Y-%m-%d %H:%M"),
@@ -19155,6 +19239,8 @@ def run_target_meeting(kind="bulanan", reason=""):
         notulen = (
             f"# {label} — {time.strftime('%Y-%m-%d %H:%M')} {_tz_label()}\n\n**Alasan:** {reason}\n\n## Keputusan GM\n{gm['summary']}\n\n{gm.get('decision', '')}\n\n"
             "## Target mingguan per departemen\n" + "\n".join(f"- **{k}**: {v}" for k, v in plan["weeklyTargets"].items())
+            + ("\n\n## Target bisnis yang ditetapkan tim\n" + "\n".join(f"- {k}: {v:,}" for k, v in team_targets.items()) if team_targets else "")
+            + "\n\n## Hambatan & jalan keluar\n" + ("\n".join(f"- {h.get('masalah')} → {h.get('jalanKeluar')} (pemilik: {h.get('pemilik')})" for h in plan["obstacles"]) or "- Tidak ada hambatan yang dilaporkan.")
             + "\n\n## Tugas yang dibuat\n" + "\n".join(f"- [{t.get('dept')}] {t.get('title')}" + (f" (diminta {t['requestedBy']})" if t.get("requestedBy") else "") for t in (res.get("createdTasks") or []))
             + f"\n\n## Usulan lead\n{r1_text}\n"
         )
@@ -19212,10 +19298,13 @@ def run_autonomous_department_self_plan(dept_key):
                 save_taskboard([task_obj] + load_taskboard())
             _execute_single_department_project(task_obj, 1, 1)
             return
-        open_makers = hq_team.underfilled_makers(dept, perf_log)
-        if not open_makers:
+        # Target mingguan = minimum. Bila semua pembuat sudah memenuhinya, kerja lanjutan tetap direncanakan (strategi, bukan angka
+        # kuota yang menentukan): pilih pembuat yang paling sedikit melampaui targetnya.
+        pool = hq_team.underfilled_makers(dept, perf_log) or hq_team.makers(dept)
+        if not pool:
             return
-        pic_next = max(open_makers, key=lambda m: m["kpi"]["target"] - hq_team.delivered_by_pic(perf_log).get(m["id"], 0))
+        delivered_now = hq_team.delivered_by_pic(perf_log)
+        pic_next = max(pool, key=lambda m: m["kpi"]["target"] - delivered_now.get(m["id"], 0))
         world_now = load_world_state()
         if world_now.get("officeOff"):
             return
@@ -19250,6 +19339,7 @@ def run_autonomous_department_self_plan(dept_key):
             f"3. Tugas ini dikerjakan SATU orang: {pic_next['name']} ({pic_next['role']}). Hasilnya: {pic_next['output']}. Satu tugas = satu hasil jadi, "
             "bisa diselesaikan hanya dengan tool yang tersedia (baca data live, simpan hasil). Jangan meminta akses yang tidak ada.\n"
             "4. Untuk tugas berisiko produksi live di luar Draft atau pengeluaran dana, jangan dipilih (pilih kerja internal aman).\n"
+            f"5. {STRATEGY_OBSTACLE_RULE}\n"
             "BALAS HANYA DENGAN JSON VALID:\n"
             '{"status":"CREATE_TASK"|"IDLE","title":"Judul task baru yang spesifik & belum pernah dikerjakan","instruction":"Instruksi kerja konkret dan ukuran selesai","priority":"HIGH"|"MEDIUM"}'
         )
@@ -19258,6 +19348,7 @@ def run_autonomous_department_self_plan(dept_key):
             f"TUGAS YANG SUDAH SELESAI (JANGAN DIULANG):\n"
             + ("\n".join(f"- {x}" for x in recent_done) if recent_done else "- Belum ada.")
             + f"\n\n{build_business_targets_block()}"
+            + f"\n{strategy_conditions_text()}"
             + f"\n{target_plan_context(dept)}"
             + f"\n\nMEMORI & ROADMAP DEPARTEMEN:\n{obs_ctx[:2600]}\n\n"
             f"Tentukan 1 tugas paling berdampak untuk {pic_next['name']}. Bila tidak ada yang benar-benar perlu, balas status IDLE."

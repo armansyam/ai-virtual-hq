@@ -118,6 +118,9 @@ BACKLOG_LIMIT = {"SOCIAL": 14}
 BACKLOG_LIMIT_DEFAULT = 8
 # Percobaan gagal/revisi yang masih ditoleransi per minggu di atas kuota hasil.
 EXTRA_ATTEMPTS_PER_WEEK = 2
+# Pengatur laju kerja mandiri setelah target minimum mingguan tercapai.
+EXTRA_ACTIVE_LIMIT = 2
+STUCK_UNRESOLVED_LIMIT = 6
 
 PERF_RESULTS = ("PASS", "REVISI", "BUTUH_CEO", "GAGAL")
 # Status yang berhenti menunggu CEO: tidak boleh dijalankan ulang oleh GM/autopilot.
@@ -264,18 +267,25 @@ def dept_target(dept):
 
 
 def dept_quota(dept, events, active_tasks=0, backlog=0, now_ts=None):
-    """Boleh/tidaknya departemen membuat tugas baru sendiri, dengan alasan yang bisa dibaca CEO."""
+    """Boleh/tidaknya departemen membuat tugas baru sendiri, dengan alasan yang bisa dibaca CEO.
+    Target mingguan adalah MINIMUM, bukan batas atas: setelah tercapai, kerja lanjutan digerakkan strategi tim (target bisnis,
+    rapat, usulan antar departemen). Yang menahan hanya pengatur laju: tugas kembar, terlalu banyak yang berjalan paralel,
+    hasil menumpuk belum terpakai, atau revisi/gagal yang belum selesai menumpuk."""
     latest = [e for e in _latest_per_task(_week_events(events, now_ts)).values() if e.get("dept") == dept]
     passed = sum(1 for e in latest if e.get("result") == "PASS")
+    unresolved = len(latest) - passed
     target = dept_target(dept)
     limit = BACKLOG_LIMIT.get(dept, BACKLOG_LIMIT_DEFAULT)
-    if passed + active_tasks >= target:
-        return {"open": False, "code": "target", "passed": passed, "target": target, "reason": f"target minggu ini terpenuhi atau sedang dikerjakan ({passed}/{target})"}
-    if len(latest) + active_tasks >= target + EXTRA_ATTEMPTS_PER_WEEK:
-        return {"open": False, "code": "attempts", "passed": passed, "target": target, "reason": f"batas percobaan mingguan tercapai ({len(latest)} tugas, {passed} lulus); pekerjaan mandiri lanjut minggu depan, usulan lintas departemen tetap bisa masuk"}
+    base = {"passed": passed, "target": target}
+    if passed < target and passed + active_tasks >= target:
+        return {**base, "open": False, "code": "target", "reason": f"target minimum minggu ini sedang dikerjakan ({passed}/{target})"}
+    if passed >= target and active_tasks >= EXTRA_ACTIVE_LIMIT:
+        return {**base, "open": False, "code": "busy", "reason": f"{active_tasks} tugas lanjutan masih berjalan (batas paralel {EXTRA_ACTIVE_LIMIT}); target minimum sudah {passed}/{target}"}
+    if unresolved >= STUCK_UNRESOLVED_LIMIT:
+        return {**base, "open": False, "code": "stuck", "reason": f"{unresolved} tugas revisi/gagal belum selesai; tim mendiagnosis penyebabnya dulu"}
     if backlog >= limit:
-        return {"open": False, "code": "backlog", "passed": passed, "target": target, "reason": f"{backlog} hasil belum dipakai (batas {limit}); produksi berhenti dulu"}
-    return {"open": True, "code": "", "passed": passed, "target": target, "reason": ""}
+        return {**base, "open": False, "code": "backlog", "reason": f"{backlog} hasil belum dipakai (batas {limit}); produksi berhenti dulu"}
+    return {**base, "open": True, "code": "", "reason": ""}
 
 
 def routine_due(dept, events, tasks, now_ts=None):

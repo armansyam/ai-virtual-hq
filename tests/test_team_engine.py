@@ -68,11 +68,30 @@ class TeamRules(unittest.TestCase):
 
     def test_quota(self):
         self.assertTrue(hq_team.dept_quota("FINANCE", [])["open"])
-        self.assertFalse(hq_team.dept_quota("FINANCE", [ev("a", 29, dept="FINANCE")])["open"])
-        self.assertFalse(hq_team.dept_quota("FINANCE", [], active_tasks=1)["open"])
-        self.assertFalse(hq_team.dept_quota("GROWTH", [], backlog=8)["open"])
-        fails = [ev(f"t{i}", 29, "REVISI", dept="FINANCE") for i in range(3)]
-        self.assertFalse(hq_team.dept_quota("FINANCE", fails)["open"])
+        # di bawah target dan sudah ada tugas berjalan: jangan menumpuk tugas kembar
+        q = hq_team.dept_quota("FINANCE", [], active_tasks=1)
+        self.assertFalse(q["open"])
+        self.assertEqual(q["code"], "target")
+        # target tercapai = MINIMUM terpenuhi; kerja lanjutan tetap boleh (digerakkan strategi, bukan angka ini)
+        done = [ev("a", 29, dept="FINANCE")]
+        q = hq_team.dept_quota("FINANCE", done)
+        self.assertTrue(q["open"])
+        self.assertEqual(q["code"], "")
+        # kerja lanjutan dibatasi paralel agar tidak menumpuk
+        q = hq_team.dept_quota("FINANCE", done, active_tasks=hq_team.EXTRA_ACTIVE_LIMIT)
+        self.assertFalse(q["open"])
+        self.assertEqual(q["code"], "busy")
+        # hasil belum terpakai menumpuk: produksi berhenti dulu
+        q = hq_team.dept_quota("GROWTH", [], backlog=8)
+        self.assertFalse(q["open"])
+        self.assertEqual(q["code"], "backlog")
+        # revisi/gagal yang belum selesai menumpuk: berhenti dan diagnosis dulu, bukan menambah beban
+        few = [ev(f"t{i}", 29, "REVISI", dept="FINANCE") for i in range(hq_team.STUCK_UNRESOLVED_LIMIT - 1)]
+        self.assertTrue(hq_team.dept_quota("FINANCE", few)["open"])
+        many = [ev(f"t{i}", 29, "REVISI", dept="FINANCE") for i in range(hq_team.STUCK_UNRESOLVED_LIMIT)]
+        q = hq_team.dept_quota("FINANCE", many)
+        self.assertFalse(q["open"])
+        self.assertEqual(q["code"], "stuck")
         last_week = [ev("a", 29, dept="FINANCE", ts=time.time() - 8 * 86400)]
         self.assertTrue(hq_team.dept_quota("FINANCE", last_week)["open"])
 
@@ -233,7 +252,13 @@ class Engine(unittest.TestCase):
 
     def test_gm_cannot_exceed_quota_or_repeat(self):
         server.record_performance("a", "x", "FINANCE", hq_team.TEAM_BY_ID[29], hq_team.GM, "PASS")
-        self.assertIn("target minggu ini", server._gm_decision_block({"delegateDept": "FINANCE", "taskTitle": "Simulasi kupon"}, "CREATE_AND_EXECUTE"))
+        # target minimum sudah tercapai: GM tetap boleh mendelegasikan kerja lanjutan (strategi yang menentukan)
+        self.assertEqual(server._gm_decision_block({"delegateDept": "FINANCE", "taskTitle": "Simulasi kupon"}, "CREATE_AND_EXECUTE"), "")
+        # ...tetapi dijaga pengatur laju: terlalu banyak tugas lanjutan berjalan paralel
+        busy = [{"id": f"b{i}", "title": f"Tugas berjalan nomor {i} yang topiknya berbeda {i * 104729}", "dept": "FINANCE", "status": "IN_PROGRESS"}
+                for i in range(hq_team.EXTRA_ACTIVE_LIMIT)]
+        server.save_taskboard(busy)
+        self.assertIn("batas paralel", server._gm_decision_block({"delegateDept": "FINANCE", "taskTitle": "Simulasi kupon"}, "CREATE_AND_EXECUTE"))
         server.save_taskboard([{"id": "z", "title": "Paket outreach mitra WO Makassar", "dept": "GROWTH", "status": "REVISI", "updatedAt": time.strftime("%Y-%m-%d")}])
         self.assertIn("mengulang", server._gm_decision_block({"delegateDept": "GROWTH", "taskTitle": "Paket outreach mitra WO Makassar"}, "CREATE_AND_EXECUTE"))
 
@@ -276,8 +301,11 @@ class Engine(unittest.TestCase):
         self.stub("run_agent_llm_unified", lambda *a, **k: self.fail("rutin tidak boleh memanggil AI untuk merencanakan"))
         server.run_autonomous_department_self_plan("FINANCE")
         self.assertEqual(self.calls, ["Tika", "Raka (QA)"])
+        # Target mingguan = minimum: setelah tercapai, kepala departemen tetap merencanakan kerja lanjutan dari strategi.
+        self.stub("run_agent_llm_unified", lambda *a, **k: ('{"status":"CREATE_TASK","title":"Audit biaya model AI per departemen bulan ini",'
+                                                           '"instruction":"Hitung biaya per departemen, beri 3 usulan hemat.","priority":"HIGH"}', "FAKE"))
         server.run_autonomous_department_self_plan("FINANCE")
-        self.assertEqual(self.calls, ["Tika", "Raka (QA)"], "kuota penuh: tidak ada kerja tambahan")
+        self.assertEqual(len(self.calls), 4, "kerja lanjutan setelah target tercapai harus berjalan (PIC + QA)")
 
 
 def good_carousel():
@@ -2354,10 +2382,11 @@ class SkillSelfServiceTextMatchesRealFlow(unittest.TestCase):
 
 class QuotaCodes(unittest.TestCase):
     def test_dept_quota_reports_reason_code(self):
-        ev_pass = [ev(f"t{i}", 29, "PASS", dept="FINANCE") for i in range(1)]
-        q = hq_team.dept_quota("FINANCE", ev_pass, active_tasks=0, backlog=0)
+        q = hq_team.dept_quota("FINANCE", [], active_tasks=1, backlog=0)
         self.assertFalse(q["open"])
         self.assertEqual(q["code"], "target")
+        ev_pass = [ev("t0", 29, "PASS", dept="FINANCE")]
+        self.assertTrue(hq_team.dept_quota("FINANCE", ev_pass, active_tasks=0, backlog=0)["open"])  # target = minimum
         q2 = hq_team.dept_quota("FINANCE", [], active_tasks=0, backlog=99)
         self.assertEqual(q2["code"], "backlog")
         q3 = hq_team.dept_quota("FINANCE", [], active_tasks=0, backlog=0)
@@ -2402,6 +2431,85 @@ class ContentCalendarKeepsItselfFilled(unittest.TestCase):
     def test_autopilot_loop_calls_it(self):
         import inspect
         self.assertIn("maybe_extend_content_calendar", inspect.getsource(server._run_gm_autopilot_background_loop))
+
+
+class StrategyDrivesWork(unittest.TestCase):
+    """Tim strategis menetapkan target sendiri, hambatan wajib disertai jalan keluar, dan kondisi sistem masuk ke rapat."""
+
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(prefix="hq-strat-")
+        self._p = _Patch(BUSINESS_TARGETS_FILE=os.path.join(self._tmp, "business_targets.json"))
+        self._p.__enter__()
+
+    def tearDown(self):
+        self._p.__exit__(None, None, None)
+        shutil.rmtree(self._tmp, ignore_errors=True)
+
+    def test_meeting_sets_targets_when_none_exist(self):
+        with _Patch(load_business_targets=lambda: {}, load_target_plan=lambda: {}):
+            kind, reason = server.target_meeting_due({"autoMeeting": True})
+        self.assertEqual(kind, "penetapan")
+        self.assertIn("tim strategis", reason)
+
+    def test_no_penetapan_when_targets_exist(self):
+        with _Patch(load_business_targets=lambda: {"targets": {"newSignups7d": 50}, "updatedAt": "2026-12-01 10:00:00"},
+                    load_target_plan=lambda: {"month": time.strftime("%Y-%m"), "weekKey": time.strftime("%G-W%V"),
+                                              "targetsUpdatedAt": "2026-12-01 10:00:00", "createdTs": time.time()}):
+            kind, _ = server.target_meeting_due({"autoMeeting": True})
+        self.assertIsNone(kind)
+
+    def test_team_targets_saved_only_when_empty_and_never_override_ceo(self):
+        saved = server.save_team_targets_if_empty({"businessTargets": {"newSignups7d": "40", "revenueMonth": 5000000, "bogus": 9, "paidOrdersMonth": -3}})
+        self.assertEqual(saved, {"newSignups7d": 40, "revenueMonth": 5000000})
+        data = server.load_business_targets()
+        self.assertEqual(data["setBy"], "tim")
+        # sudah ada target (dari CEO atau rapat sebelumnya): tidak ditimpa
+        self.assertIsNone(server.save_team_targets_if_empty({"businessTargets": {"newSignups7d": 999}}))
+        self.assertEqual(server.load_business_targets()["targets"]["newSignups7d"], 40)
+
+    def test_team_targets_ignored_when_gm_gave_none(self):
+        self.assertIsNone(server.save_team_targets_if_empty({"summary": "x"}))
+        self.assertEqual(server.load_business_targets(), {})
+
+    def test_targets_block_no_longer_says_ceo_must_set_them(self):
+        with _Patch(fetch_business_progress=lambda force=False: {"metrics": [{"key": "newSignups7d", "label": "Pendaftar", "target": None, "actual": 3, "percent": None}], "errors": []}):
+            block = server.build_business_targets_block()
+        self.assertNotIn("DARI CEO", block)
+        self.assertNotIn("belum ditetapkan CEO", block)
+
+    def test_obstacle_rule_demands_a_way_out(self):
+        rule = server.STRATEGY_OBSTACLE_RULE
+        self.assertIn("HAMBATAN", rule)
+        self.assertIn("JALAN KELUAR", rule)
+        self.assertIn("akses akun", rule)  # hanya ini yang boleh dinaikkan ke CEO
+        import inspect
+        for fn in (server.run_target_meeting, server.run_auto_coordination_meeting, server.run_autonomous_department_self_plan):
+            self.assertIn("STRATEGY_OBSTACLE_RULE", inspect.getsource(fn), fn.__name__)
+
+    def test_conditions_text_lists_real_blockers(self):
+        with _Patch(social_live_status_line=lambda: "Instagram: token kedaluwarsa",
+                    check_daily_token_budget=lambda: {"exceeded": True, "usedTodayTokens": 3_000_000, "dailyTokenBudget": 2_000_000}):
+            server._MODEL_OUTAGE["until"] = time.time() + 1800
+            server._MODEL_OUTAGE["reason"] = "router mati"
+            try:
+                txt = server.strategy_conditions_text()
+            finally:
+                server._MODEL_OUTAGE["until"] = 0.0
+                server._MODEL_OUTAGE["reason"] = ""
+        self.assertIn("token kedaluwarsa", txt)
+        self.assertIn("router mati", txt)
+        self.assertIn("anggaran token", txt.lower())
+
+    def test_conditions_text_names_departments_held_back(self):
+        def fake_quota(d, tb=None):
+            if d == "THEMES":
+                return {"open": False, "code": "stuck", "reason": "9 tugas revisi/gagal belum selesai"}
+            return {"open": True, "code": "", "reason": ""}
+        with _Patch(social_live_status_line=lambda: "", check_daily_token_budget=lambda: {}, dept_quota_status=fake_quota):
+            txt = server.strategy_conditions_text()
+        self.assertIn("THEMES tertahan", txt)
+        self.assertIn("jalan keluar", txt)
+        self.assertNotIn("FINANCE tertahan", txt)
 
 
 if __name__ == "__main__":
