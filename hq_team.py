@@ -270,12 +270,12 @@ def dept_quota(dept, events, active_tasks=0, backlog=0, now_ts=None):
     target = dept_target(dept)
     limit = BACKLOG_LIMIT.get(dept, BACKLOG_LIMIT_DEFAULT)
     if passed + active_tasks >= target:
-        return {"open": False, "passed": passed, "target": target, "reason": f"target minggu ini terpenuhi atau sedang dikerjakan ({passed}/{target})"}
+        return {"open": False, "code": "target", "passed": passed, "target": target, "reason": f"target minggu ini terpenuhi atau sedang dikerjakan ({passed}/{target})"}
     if len(latest) + active_tasks >= target + EXTRA_ATTEMPTS_PER_WEEK:
-        return {"open": False, "passed": passed, "target": target, "reason": f"batas percobaan mingguan tercapai ({len(latest)} tugas, {passed} lulus); menunggu arahan CEO"}
+        return {"open": False, "code": "attempts", "passed": passed, "target": target, "reason": f"batas percobaan mingguan tercapai ({len(latest)} tugas, {passed} lulus); pekerjaan mandiri lanjut minggu depan, usulan lintas departemen tetap bisa masuk"}
     if backlog >= limit:
-        return {"open": False, "passed": passed, "target": target, "reason": f"{backlog} hasil belum dipakai CEO (batas {limit}); produksi berhenti dulu"}
-    return {"open": True, "passed": passed, "target": target, "reason": ""}
+        return {"open": False, "code": "backlog", "passed": passed, "target": target, "reason": f"{backlog} hasil belum dipakai (batas {limit}); produksi berhenti dulu"}
+    return {"open": True, "code": "", "passed": passed, "target": target, "reason": ""}
 
 
 def routine_due(dept, events, tasks, now_ts=None):

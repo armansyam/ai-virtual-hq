@@ -15090,6 +15090,7 @@ def output_feedback_block(dept, limit=6):
 TEAM_ASK_MAX_PER_TURN = 3
 TEAM_PROPOSE_MAX_PER_TURN = 2
 TEAM_MEETING_MAX_PER_TURN = 1
+TEAM_PROPOSAL_QUEUE_CAP = 4  # usulan lintas departemen yang boleh menunggu (TODO) per departemen tujuan
 VIEW_MAX_CALLS_PER_TURN = 3
 SOCIAL_PUBLISH_MAX_PER_TURN = 1
 SOCIAL_OTHER_MAX_PER_TURN = 5
@@ -15155,15 +15156,23 @@ def team_propose_work(proposer_id, proposer_name, proposer_room, to, title, brie
     if len(t) < 8 or len(b) < 30:
         return False, "Ditolak: usulan wajib punya judul jelas dan brief minimal 30 karakter (apa, kenapa, hasil yang diharapkan)."
     proposer = _team_member(proposer_id) or {"id": proposer_id, "name": proposer_name or "Staf", "role": "", "room": proposer_room}
+    lead = DEPT_SQUADS[dept]["manager"]
     with TASKBOARD_LOCK:
         tb = load_taskboard()
         quota = dept_quota_status(dept, tb)
-        if not quota["open"]:
-            return False, f"Belum bisa diusulkan: {dept} sedang penuh ({quota['reason']}). Sampaikan lagi nanti atau ke CEO."
+        # Kuota mingguan (target/percobaan) hanya mengatur pekerjaan MANDIRI departemen. Usulan lintas departemen adalah
+        # kebutuhan kerja nyata (mis. patch yang menahan tayang), jadi tidak ditolak karena target minggu ini sudah terpenuhi.
+        # Yang tetap menahan: hasil departemen tujuan belum terpakai (produksi menumpuk) dan antrean usulan yang sudah panjang.
+        if not quota["open"] and quota.get("code") == "backlog":
+            return False, (f"Belum bisa diusulkan: {dept} menahan produksi ({quota['reason']}). "
+                           f"Hasil yang menumpuk perlu terpakai dulu; bahas prioritasnya dengan {lead['name']} (kepala {dept}) lewat team ask.")
+        queued = sum(1 for x in tb if str(x.get("dept") or "").upper() == dept and x.get("status") == "TODO" and x.get("taskType") == "team_proposal")
+        if queued >= TEAM_PROPOSAL_QUEUE_CAP:
+            return False, (f"Antrean usulan {dept} sudah {queued} (batas {TEAM_PROPOSAL_QUEUE_CAP}). Tanyakan ke {lead['name']} (kepala {dept}) "
+                           "mana yang didahulukan, atau gabungkan usulanmu ke usulan yang sudah ada.")
         dup = hq_team.find_duplicate(t, dept, tb)
         if dup:
             return False, f"Sudah ada tugas serupa di {dept}: '{dup.get('title')}' [{dup.get('status')}]."
-        lead = DEPT_SQUADS[dept]["manager"]
         now_str = _now_str("%Y-%m-%d %H:%M:%S")
         tb.insert(0, {
             "id": f"task_team_{int(time.time() * 1000)}", "title": t, "dept": dept,
@@ -18804,6 +18813,38 @@ def social_week_plan_due():
     return not pending and not soon.issubset(covered) and dept_quota_status("SOCIAL")["open"]
 
 
+CALENDAR_RECHECK_SEC = 2 * 3600
+_CALENDAR_STATE = {"last": 0.0, "checked": 0.0}
+CALENDAR_CHECK_THROTTLE_SEC = 300
+_CALENDAR_LOCK = threading.Lock()
+
+
+def maybe_extend_content_calendar(now=None):
+    """Jaga kalender konten Social tetap terisi: dicek tiap putaran autopilot (jeda CALENDAR_RECHECK_SEC), bukan hanya
+    di rapat pagi. Bila rencana gagal dibuat, dicoba lagi setelah jeda yang sama pada hari itu juga."""
+    now = time.time() if now is None else now
+    if _AUTO_MEETING_LOCK.locked() or _office_paused():
+        return None
+    if not _CALENDAR_LOCK.acquire(blocking=False):
+        return None
+    try:
+        if now - _CALENDAR_STATE["last"] < CALENDAR_RECHECK_SEC or now - _CALENDAR_STATE["checked"] < CALENDAR_CHECK_THROTTLE_SEC:
+            return None
+        _CALENDAR_STATE["checked"] = now
+        if not social_week_plan_due():
+            return None
+        _CALENDAR_STATE["last"] = now
+        res = create_social_week_plan()
+        if not res.get("ok"):
+            print(f"[kalender] rencana konten gagal, dicoba lagi dalam {CALENDAR_RECHECK_SEC // 3600} jam: {res.get('error')}", flush=True)
+        return res
+    except Exception as cal_err:
+        print(f"[kalender] galat: {cal_err!r}", flush=True)
+        return None
+    finally:
+        _CALENDAR_LOCK.release()
+
+
 AUTO_MEETING_STATE_FILE = os.path.join(CONFIG_DIR, "auto_meeting_state.json")
 _AUTO_MEETING_LOCK = threading.Lock()
 
@@ -19368,6 +19409,10 @@ def _run_gm_autopilot_background_loop():
                             elif auto_meeting_due(cfg, load_taskboard()):
                                 meeting_started = True
                                 threading.Thread(target=run_auto_coordination_meeting, daemon=True).start()
+
+                        # 1b2. Kalender konten Social tidak boleh kosong: cek tiap putaran (jeda 2 jam), ulangi bila gagal
+                        if not meeting_started:
+                            threading.Thread(target=maybe_extend_content_calendar, daemon=True).start()
 
                         # 1c. Statistik & kompetitor media sosial ke memori tim Social (sekali sehari, di thread sendiri)
                         if _SOCIAL_DAILY_RAN.get("date") != time.strftime("%Y-%m-%d"):

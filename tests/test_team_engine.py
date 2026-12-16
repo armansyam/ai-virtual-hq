@@ -911,6 +911,39 @@ class TeamDiscussionAndVisibleChat(unittest.TestCase):
             self.assertFalse(ok2)
         self.assertTrue(any("Draf tema adat Minang" in m["text"] for m in server.load_chat_histories().get("DEPT_THEMES", [])))
 
+    # --- Usulan lintas departemen tidak boleh macet oleh kuota hasil mingguan, dan tidak menyuruh staf mengadu ke CEO ---
+    _LONG = "Butuh patch kecil agar voiceover jalan sebelum tayang; hasil: patch + catatan uji."
+
+    def test_propose_ignores_weekly_target_quota(self):
+        closed = {"open": False, "code": "target", "passed": 1, "target": 1, "reason": "target minggu ini terpenuhi (1/1)"}
+        with _Patch(dept_quota_status=lambda d, tb=None: closed):
+            ok, msg = server.team_propose_work(2, "Cleo", "SOCIAL", "ENGINEERING", "Patch reel.js voiceover Edge TTS", self._LONG)
+        self.assertTrue(ok, msg)
+        self.assertEqual(self.tb[0]["dept"], "ENGINEERING")
+
+    def test_propose_ignores_weekly_attempt_cap(self):
+        closed = {"open": False, "code": "attempts", "reason": "batas percobaan mingguan tercapai; menunggu arahan CEO"}
+        with _Patch(dept_quota_status=lambda d, tb=None: closed):
+            ok, msg = server.team_propose_work(2, "Cleo", "SOCIAL", "ENGINEERING", "Patch reel.js voiceover Edge TTS", self._LONG)
+        self.assertTrue(ok, msg)
+
+    def test_propose_still_blocked_by_unused_output_backlog_and_never_points_to_ceo(self):
+        closed = {"open": False, "code": "backlog", "reason": "14 hasil belum dipakai (batas 14)"}
+        with _Patch(dept_quota_status=lambda d, tb=None: closed):
+            ok, msg = server.team_propose_work(2, "Cleo", "THEMES", "SOCIAL", "Carousel tambahan adat Bugis", self._LONG)
+        self.assertFalse(ok)
+        self.assertNotIn("CEO", msg)
+
+    def test_propose_queue_cap_names_the_department_head_not_ceo(self):
+        for i in range(server.TEAM_PROPOSAL_QUEUE_CAP):
+            self.tb.append({"id": f"p{i}", "title": f"Usulan antrean nomor {i} berbeda jauh topiknya {i * 7919}", "dept": "ENGINEERING",
+                            "status": "TODO", "taskType": "team_proposal"})
+        with _Patch(dept_quota_status=lambda d, tb=None: {"open": True, "code": "", "reason": ""}):
+            ok, msg = server.team_propose_work(2, "Cleo", "SOCIAL", "ENGINEERING", "Patch reel.js voiceover Edge TTS", self._LONG)
+        self.assertFalse(ok)
+        self.assertNotIn("CEO", msg)
+        self.assertIn(server.DEPT_SQUADS["ENGINEERING"]["manager"]["name"], msg)
+
     def test_tool_loop_limits_team_asks_per_turn(self):
         calls = []
         script = ['x ' + ''.join('[[TOOL_CALL:{"source":"team","action":"ask","to":"Bima","question":"pertanyaan nomor %d yang cukup panjang"}]]' % i for i in range(server.TEAM_ASK_MAX_PER_TURN + 2)), "selesai"]
@@ -2317,6 +2350,58 @@ class SkillSelfServiceTextMatchesRealFlow(unittest.TestCase):
         sk = {"slug": "x-skill", "name": "X Skill", "description": "contoh skill uji", "enabled": True,
               "scope": "ALL", "depts": [], "agentIds": [], "triggers": [], "absPath": os.devnull}
         self._assert_real_flow(self._ctx([sk]))
+
+
+class QuotaCodes(unittest.TestCase):
+    def test_dept_quota_reports_reason_code(self):
+        ev_pass = [ev(f"t{i}", 29, "PASS", dept="FINANCE") for i in range(1)]
+        q = hq_team.dept_quota("FINANCE", ev_pass, active_tasks=0, backlog=0)
+        self.assertFalse(q["open"])
+        self.assertEqual(q["code"], "target")
+        q2 = hq_team.dept_quota("FINANCE", [], active_tasks=0, backlog=99)
+        self.assertEqual(q2["code"], "backlog")
+        q3 = hq_team.dept_quota("FINANCE", [], active_tasks=0, backlog=0)
+        self.assertTrue(q3["open"])
+        self.assertEqual(q3["code"], "")
+
+
+class ContentCalendarKeepsItselfFilled(unittest.TestCase):
+    """Kalender konten dicek tiap putaran autopilot (jeda 2 jam) dan diulang bila gagal, bukan sekali sehari."""
+
+    def setUp(self):
+        server._CALENDAR_STATE["last"] = 0.0
+        server._CALENDAR_STATE["checked"] = 0.0
+        self.calls = []
+
+    def _patched(self, due=True, result=None, paused=False):
+        def fake_plan(*a, **k):
+            self.calls.append(1)
+            return result or {"ok": True, "summary": "x"}
+        return _Patch(social_week_plan_due=lambda: due, create_social_week_plan=fake_plan, _office_paused=lambda: paused)
+
+    def test_runs_when_due(self):
+        with self._patched():
+            res = server.maybe_extend_content_calendar(now=1_000_000.0)
+        self.assertTrue(res["ok"])
+        self.assertEqual(len(self.calls), 1)
+
+    def test_not_when_calendar_is_covered_or_office_paused(self):
+        with self._patched(due=False):
+            self.assertIsNone(server.maybe_extend_content_calendar(now=1_000_000.0))
+        with self._patched(paused=True):
+            self.assertIsNone(server.maybe_extend_content_calendar(now=1_000_000.0))
+        self.assertEqual(self.calls, [])
+
+    def test_cooldown_then_retry_same_day_after_failure(self):
+        with self._patched(result={"ok": False, "error": "model down"}):
+            server.maybe_extend_content_calendar(now=1_000_000.0)
+            self.assertIsNone(server.maybe_extend_content_calendar(now=1_000_000.0 + 600))  # masih jeda
+            server.maybe_extend_content_calendar(now=1_000_000.0 + server.CALENDAR_RECHECK_SEC + 1)  # coba lagi hari yang sama
+        self.assertEqual(len(self.calls), 2)
+
+    def test_autopilot_loop_calls_it(self):
+        import inspect
+        self.assertIn("maybe_extend_content_calendar", inspect.getsource(server._run_gm_autopilot_background_loop))
 
 
 if __name__ == "__main__":
