@@ -1327,6 +1327,17 @@ class HomelabOpsAndPublishFixes(unittest.TestCase):
         self.assertNotIn("AKUN TIKTOK PUBLIK", line)
         self.assertNotIn("BELUM publik", line)
 
+    def test_per_turn_limits_are_raised_and_prompt_matches_constants(self):
+        self.assertEqual(server.VIEW_MAX_CALLS_PER_TURN, 3)
+        self.assertEqual(server.TEAM_ASK_MAX_PER_TURN, 3)
+        self.assertEqual(server.TEAM_PROPOSE_MAX_PER_TURN, 2)
+        self.assertEqual(server.SOCIAL_OTHER_MAX_PER_TURN, 5)
+        self.assertEqual(server.SOCIAL_PUBLISH_MAX_PER_TURN, 1)  # posting tetap 1 per giliran (aman)
+        self.assertEqual(server.TEAM_MEETING_MAX_PER_TURN, 1)
+        ctx, _ = server.build_dynamic_mcp_context_with_trace("halo", room="SOCIAL", agent_id=17)
+        self.assertIn(f"maks. {server.TEAM_ASK_MAX_PER_TURN} pertanyaan, {server.TEAM_PROPOSE_MAX_PER_TURN} usulan, "
+                      f"{server.TEAM_MEETING_MAX_PER_TURN} rapat per giliran", ctx)
+
     def test_every_employee_prompt_forbids_inventing_tools(self):
         for room, aid in (("SOCIAL", 17), ("EXECUTIVE", 10), ("ENGINEERING", 22)):
             ctx, _ = server.build_dynamic_mcp_context_with_trace("halo", room=room, agent_id=aid)

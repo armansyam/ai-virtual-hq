@@ -6172,7 +6172,7 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
         "Bila temuanmu butuh strategi lintas departemen (mis. pendapatan turun, keluhan klien naik, tema tidak laku), panggil rapat: "
         "[[TOOL_CALL:{\"source\":\"team\",\"action\":\"meeting\",\"topic\":\"topik\",\"depts\":[\"GROWTH\",\"SOCIAL\"],\"brief\":\"temuan + data yang memicunya\"}]]; "
         "tim terkait berdiskusi, Raka memutuskan, hasilnya jadi tugas. Jangan memanggil rapat untuk hal yang cukup ditanyakan ke satu rekan. "
-        "Pakai hanya bila benar-benar membantu hasil kerja (maks. 2 pertanyaan, 1 usulan, 1 rapat per giliran); diskusi tampil di ruang obrolan departemen dan Ruang Rapat."
+        f"Pakai hanya bila benar-benar membantu hasil kerja (maks. {TEAM_ASK_MAX_PER_TURN} pertanyaan, {TEAM_PROPOSE_MAX_PER_TURN} usulan, {TEAM_MEETING_MAX_PER_TURN} rapat per giliran); diskusi tampil di ruang obrolan departemen dan Ruang Rapat."
     )
     room_key = {"DEPT1_SOCIAL": "SOCIAL", "DEPT2_THEMES": "THEMES", "DEPT3_GROWTH": "GROWTH", "DEPT4_OPS": "ADMIN", "DEPT5_ENG": "ENGINEERING", "DEPT6_FIN": "FINANCE"}.get(
         str(room or "").strip().upper(), str(room or "").strip().upper()
@@ -15085,8 +15085,14 @@ def output_feedback_block(dept, limit=6):
     return "\n".join(lines)
 
 
-TEAM_ASK_MAX_PER_TURN = 2
-TEAM_PROPOSE_MAX_PER_TURN = 1
+# Batas panggilan alat per giliran (satu jawaban staf). Dinaikkan agar riset/koordinasi tidak terpotong;
+# posting (publish) dan rapat tetap 1 karena berisiko/mahal. view: tiap panggilan tetap maks. VIEW_MAX_PER_TURN URL.
+TEAM_ASK_MAX_PER_TURN = 3
+TEAM_PROPOSE_MAX_PER_TURN = 2
+TEAM_MEETING_MAX_PER_TURN = 1
+VIEW_MAX_CALLS_PER_TURN = 3
+SOCIAL_PUBLISH_MAX_PER_TURN = 1
+SOCIAL_OTHER_MAX_PER_TURN = 5
 
 
 def _team_member(name_or_id):
@@ -15735,8 +15741,8 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                     continue
                 src = str(req_obj.get("source") or "").strip().lower()
                 if src == "view":
-                    if social_calls["view"] >= 1:
-                        ok_v, msg_v = False, "Ditolak: maksimal 1 panggilan view per giliran (isi sampai 6 URL dalam satu panggilan)."
+                    if social_calls["view"] >= VIEW_MAX_CALLS_PER_TURN:
+                        ok_v, msg_v = False, f"Ditolak: maksimal {VIEW_MAX_CALLS_PER_TURN} panggilan view per giliran (isi sampai {VIEW_MAX_PER_TURN} URL dalam satu panggilan)."
                     else:
                         social_calls["view"] += 1
                         urls = req_obj.get("urls") or ([req_obj.get("url")] if req_obj.get("url") else [])
@@ -15747,7 +15753,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                 if src == "social":
                     act_s = str(req_obj.get("action") or "").strip().lower()
                     bucket = "publish" if act_s == "publish" else "other"
-                    if social_calls[bucket] >= (1 if bucket == "publish" else 3):
+                    if social_calls[bucket] >= (SOCIAL_PUBLISH_MAX_PER_TURN if bucket == "publish" else SOCIAL_OTHER_MAX_PER_TURN):
                         ok_s, msg_s = False, "Ditolak: batas alat social per giliran tercapai."
                     else:
                         social_calls[bucket] += 1
@@ -15758,14 +15764,14 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                 if src == "team":
                     act = str(req_obj.get("action") or "ask").strip().lower()
                     if act == "meeting":
-                        if team_calls["meeting"] >= 1:
-                            ok_t, msg_t = False, "Ditolak: maksimal 1 panggilan rapat per giliran."
+                        if team_calls["meeting"] >= TEAM_MEETING_MAX_PER_TURN:
+                            ok_t, msg_t = False, f"Ditolak: maksimal {TEAM_MEETING_MAX_PER_TURN} panggilan rapat per giliran."
                         else:
                             team_calls["meeting"] += 1
                             ok_t, msg_t = team_call_meeting(agent_id, agent_name, room, req_obj.get("topic"), req_obj.get("depts"), req_obj.get("brief"))
                     elif act == "propose":
                         if team_calls["propose"] >= TEAM_PROPOSE_MAX_PER_TURN:
-                            ok_t, msg_t = False, "Ditolak: maksimal 1 usulan kerja per giliran."
+                            ok_t, msg_t = False, f"Ditolak: maksimal {TEAM_PROPOSE_MAX_PER_TURN} usulan kerja per giliran."
                         else:
                             team_calls["propose"] += 1
                             ok_t, msg_t = team_propose_work(agent_id, agent_name, room, req_obj.get("to"), req_obj.get("title"), req_obj.get("brief"))
@@ -15778,7 +15784,7 @@ def run_agent_with_tool_loop(model_id, endpoint, api_key, sys_prompt, history, p
                         ok_t, msg_t = team_dismiss_hire(agent_id, agent_name, room, req_obj)
                     else:
                         if team_calls["ask"] >= TEAM_ASK_MAX_PER_TURN:
-                            ok_t, msg_t = False, "Ditolak: maksimal 2 pertanyaan ke rekan per giliran; lanjutkan dengan yang sudah ada."
+                            ok_t, msg_t = False, f"Ditolak: maksimal {TEAM_ASK_MAX_PER_TURN} pertanyaan ke rekan per giliran; lanjutkan dengan yang sudah ada."
                         else:
                             team_calls["ask"] += 1
                             ok_t, msg_t = team_ask_colleague(agent_id, agent_name, room, req_obj.get("to"), req_obj.get("question"))

@@ -913,7 +913,7 @@ class TeamDiscussionAndVisibleChat(unittest.TestCase):
 
     def test_tool_loop_limits_team_asks_per_turn(self):
         calls = []
-        script = ['x ' + ''.join('[[TOOL_CALL:{"source":"team","action":"ask","to":"Bima","question":"pertanyaan nomor %d yang cukup panjang"}]]' % i for i in range(3)), "selesai"]
+        script = ['x ' + ''.join('[[TOOL_CALL:{"source":"team","action":"ask","to":"Bima","question":"pertanyaan nomor %d yang cukup panjang"}]]' % i for i in range(server.TEAM_ASK_MAX_PER_TURN + 2)), "selesai"]
         def fake_unified(*a, **k):
             calls.append(1)
             return script[min(len(calls) - 1, 1)], "FAKE"
@@ -921,8 +921,8 @@ class TeamDiscussionAndVisibleChat(unittest.TestCase):
         with _Patch(run_agent_llm_unified=fake_unified, team_ask_colleague=lambda *a: (asked.append(a) or (True, "jawab"))):
             ex = []
             server.run_agent_with_tool_loop("m", "", "", "s", [], "p", executed_tools=ex, room="SOCIAL", agent_id=2, agent_name="Cleo")
-        self.assertEqual(len(asked), 2)
-        self.assertTrue(any("maksimal 2" in t["summary"] for t in ex if t["source"] == "TEAM"))
+        self.assertEqual(len(asked), server.TEAM_ASK_MAX_PER_TURN)
+        self.assertTrue(any(f"maksimal {server.TEAM_ASK_MAX_PER_TURN}" in t["summary"] for t in ex if t["source"] == "TEAM"))
 
     def test_browser_save_keeps_server_posted_messages(self):
         server.post_room_chat("SOCIAL", {"id": 17, "name": "Senna", "role": "Lead"}, "catatan pemeriksa asli")
