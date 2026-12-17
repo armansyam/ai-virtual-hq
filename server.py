@@ -20313,6 +20313,18 @@ def run_target_meeting(kind="bulanan", reason=""):
         _AUTO_MEETING_LOCK.release()
 
 
+THEME_WEEKLY_TARGET = 3          # tema TERBIT per minggu (arahan CEO 17 Des 2026), bukan sekadar tugas lulus QA
+THEME_WEEKLY_MAX_ATTEMPTS = 6    # draf yang dikirim per minggu, terbit atau tidak: pagar token bila tema terus gagal lolos
+
+
+def theme_week_progress(now_ts=None):
+    """(tema terbit minggu ini, draf tema yang dikirim minggu ini) dari antrean hasil Themes."""
+    week_day = time.strftime("%Y-%m-%d", time.localtime(hq_team.week_start(now_ts)))
+    items = [q for q in load_content_queue() if q.get("dept") == "THEMES" and str(q.get("id") or "").startswith("theme_")
+             and str(q.get("createdAt") or "")[:10] >= week_day]
+    return sum(1 for q in items if q.get("status") == "DIPAKAI"), len(items)
+
+
 def run_autonomous_department_self_plan(dept_key):
     """True Autonomous Department Loop: Department Head reads own Obsidian roadmap, creates 1 non-duplicate next task on Taskboard, and runs 3-Phase Staff Squad execution."""
     dept = str(dept_key or "").strip().upper()
@@ -20353,7 +20365,11 @@ def run_autonomous_department_self_plan(dept_key):
             return
         # Seperti kantor biasa: hanya tim pembuat produk (Themes) yang boleh menambah tugas sendiri, dan hanya sampai target
         # minggunya. Tim lain bekerja dari rutinitas, kalender, pesan masuk, rapat pagi, atau permintaan rekan; tanpa itu mereka istirahat.
-        pool = [m for m in hq_team.underfilled_makers(dept, perf_log) if m["output"] == "THEME_DRAFT"] if dept == "THEMES" else []
+        pool = []
+        if dept == "THEMES":
+            published, attempts = theme_week_progress()
+            if published < THEME_WEEKLY_TARGET and attempts < THEME_WEEKLY_MAX_ATTEMPTS:
+                pool = [m for m in hq_team.makers(dept) if m["output"] == "THEME_DRAFT"]
         if not pool:
             return
         delivered_now = hq_team.delivered_by_pic(perf_log)

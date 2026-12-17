@@ -2,6 +2,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 
 import server
@@ -80,6 +81,21 @@ class ThemePublishTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(calls, [])
         self.assertIn("adat", note)
+
+
+class ThemeWeekProgressTest(unittest.TestCase):
+    def test_counts_only_theme_items_this_week(self):
+        today = time.strftime("%Y-%m-%d %H:%M:%S")
+        q = [{"id": "theme_1", "dept": "THEMES", "status": "DIPAKAI", "createdAt": today},
+             {"id": "theme_2", "dept": "THEMES", "status": "SIAP_DIPAKAI", "createdAt": today},
+             {"id": "laporan_3", "dept": "THEMES", "status": "DIPAKAI", "createdAt": today},
+             {"id": "theme_4", "dept": "THEMES", "status": "DIPAKAI", "createdAt": "2020-01-01 10:00:00"}]
+        orig = server.load_content_queue
+        server.load_content_queue = lambda: q
+        try:
+            self.assertEqual(server.theme_week_progress(), (1, 2))
+        finally:
+            server.load_content_queue = orig
 
 
 if __name__ == "__main__":
