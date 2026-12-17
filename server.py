@@ -13395,19 +13395,21 @@ def run_adat_research(daerah):
         "## Ringkasan adat pernikahan (urutan prosesi dari awal sampai resepsi, dengan nama istilah daerah yang ejaannya benar)\n"
         "## Busana & aksesori (nama, warna, bahan, siapa memakai apa)\n"
         "## Motif, warna, dan maknanya (nama motif, arti, warna khas sebagai hex perkiraan; tandai yang sakral atau tidak pantas dijadikan hiasan)\n"
-        "## Bentuk khas untuk ornamen (arsitektur, benda adat, pola: jelaskan GEOMETRINYA agar bisa digambar ulang sebagai SVG sendiri; jangan menyalin ilustrasi orang)\n"
+        "## Bentuk khas untuk ornamen (arsitektur, benda adat, pola: jelaskan BENTUK, warna, bahan, dan lapisannya agar bisa dilukis ulang sebagai PNG sendiri; jangan menyalin ilustrasi orang)\n"
         "## Istilah & sapaan (untuk label acara, salam pembuka, ucapan; ejaan benar)\n"
         "## Pantangan & kehati-hatian (hal yang keliru atau tidak sopan jika ditampilkan)\n"
         "## Studi tema undangan adat yang beredar (2-4 tema/situs publik nyata: URL, struktur seksi, teknik CSS/SVG, palet & font, aset yang dipakai. "
         "Bahan belajar; kode dan ilustrasinya tidak disalin)\n"
         "## Peta ke seksi tema (untuk sampul, pembuka, mempelai, kisah, acara, galeri, hadiah, RSVP, penutup: usulan bentuk visual yang berakar pada adat ini)\n"
-        "## DAFTAR ASET yang harus kita gambar sendiri (nama, bentuk geometri, jenis: SVG garis atau PNG berlapis untuk benda/aksesori bervolume "
-        "seperti mahkota, siger, suntiang, keris, payung; dipakai di seksi mana)\n"
+        "## DAFTAR ASET yang harus kita lukis sendiri (nama, bentuk, warna, lapisan; semua ornamen utama dilukis sebagai PNG berlapis lewat skrip Pillow, "
+        "termasuk benda/aksesori bervolume seperti mahkota, siger, suntiang, keris, payung; dipakai di seksi mana)\n"
         "## Butuh verifikasi manusia (daftar klaim yang harus diperiksa orang dari budaya ini sebelum tema dirilis)\n"
         "Jangan menulis apa pun selain laporan itu."
     )
     text, fetched = _research_with_tools(5, "Bima", prompt, max_steps=18, min_fetched=4, min_viewed=2, min_demo=1, min_source=1)
     if not re.search(r"(?im)^#{1,4}\s*daftar\s+aset\b", text):
+        heads = [h.strip()[:50] for h in re.findall(r"(?m)^#{1,4}\s*(.+)$", text)]
+        print(f"[theme-research] lembar adat {daerah} ditolak: {len(text)} huruf, judul bagian: {heads[:14]}; awal: {text[:160]!r}", flush=True)
         raise RuntimeError("Lembar adat tanpa daftar aset; ditolak.")
     text = _with_verified_sources(text, fetched)
     _save_study_cache(f"adat-{slug}", fetched)
