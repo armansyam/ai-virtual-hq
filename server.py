@@ -12570,7 +12570,7 @@ def _execute_approved_agent_action(item):
 # Hanya draf yang lolos audit + kritik yang dikirim via MCP luxvite_create_draft_theme (tercatat di DB Luxvite, nonaktif).
 THEME_STUDIO_DIR = os.path.join(BASE_DIR, "tools", "theme-studio")
 THEME_ATELIER_LOCK = threading.Lock()
-THEME_ATELIER_MAX_TURNS = 4
+THEME_ATELIER_MAX_TURNS = 8   # giliran tulis+periksa per tema; arahan CEO 17 Des: revisi jangan terlalu ketat agar tema sempat jadi bagus
 THEME_ATELIER_MIN_SCORE = 7
 THEME_WRITER_MODELS = ("gemini-4-neon-high", "gemini-4-carbon-high", "gemini-4-neon-medium")
 THEME_VISION_MODELS = ("gemini-4-neon-medium", "gemini-4-carbon-medium")
@@ -20316,7 +20316,7 @@ def run_target_meeting(kind="bulanan", reason=""):
 
 
 THEME_WEEKLY_TARGET = 3          # tema TERBIT per minggu (arahan CEO 17 Des 2026), bukan sekadar tugas lulus QA
-THEME_DAILY_MAX_ATTEMPTS = 3     # percobaan atelier per hari, terbit atau ditolak: pagar kuota (Vino memakai Claude Opus) tanpa menghentikan tim berhari-hari
+THEME_DAILY_MAX_ATTEMPTS = 4     # percobaan atelier per hari (terbit atau ditolak): pagar kuota Opus, tiap percobaan kini boleh 8 giliran revisi
 
 
 def theme_week_progress(now_ts=None):
