@@ -103,5 +103,26 @@ class ThemeWeekProgressTest(unittest.TestCase):
                 server.load_content_queue, server.CONTENT_QUEUE_DIR = orig
 
 
+class WriterFallbackTest(unittest.TestCase):
+    def test_claude_failure_falls_back_to_api_model(self):
+        names = ("_resolve_agent_model_creds", "_atelier_claude_cli_run", "_resolve_fallback_model_for_agent",
+                 "_resolve_model_creds_by_id", "_atelier_api_run")
+        orig = {n: getattr(server, n) for n in names}
+        calls = []
+        def boom(*a, **k):
+            raise RuntimeError("usage limit")
+        server._resolve_agent_model_creds = lambda aid: ("Claude Opus (Local Session)", "", "")
+        server._atelier_claude_cli_run = boom
+        server._resolve_fallback_model_for_agent = lambda aid, mid: "agnes/agnes-2.5-flash"
+        server._resolve_model_creds_by_id = lambda mid: ("http://router/v1", "k")
+        server._atelier_api_run = lambda *a: calls.append(a[1]) or ("ok", "API")
+        try:
+            self.assertEqual(server._atelier_writer_turn("m", "/tmp", "WEDDING", {}), ("ok", "API"))
+            self.assertEqual(calls, ["agnes/agnes-2.5-flash"])
+        finally:
+            for n, f in orig.items():
+                setattr(server, n, f)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13112,9 +13112,11 @@ def _atelier_writer_turn(message, work, event_type, state):
             primary_err = e
 
     # Otomatis pindah ke Model Cadangan (Fallback) Vino dari Pengaturan UI bila CLI utama gagal / habis kuota
+    print(f"[atelier] model utama Vino '{mid}' gagal: {str(primary_err)[:300]}", flush=True)
     fb_id = (_resolve_fallback_model_for_agent(13, mid) or "").strip()
     if fb_id:
-        fb_m, fb_ep, fb_key = _resolve_model_creds_by_id(fb_id)
+        fb_m = fb_id
+        fb_ep, fb_key = _resolve_model_creds_by_id(fb_id)
         if fb_m in CLAUDE_LOCAL_MODELS and not is_claude:
             return _atelier_claude_cli_run(fb_m, message, work, state)
         if fb_ep and fb_key and fb_m not in MODEL_DISPLAY_TO_AGY_ID:
