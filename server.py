@@ -13058,7 +13058,10 @@ def _atelier_api_run(agent_id, model_id, endpoint, api_key, message, work, event
 
 
 def _atelier_claude_cli_run(model_display, message, work, state):
-    """Jalur penulis Theme Atelier via Claude Code CLI lokal (bila CEO memilih Claude Local Session untuk Vino)."""
+    """Jalur penulis Theme Atelier via Claude Code CLI lokal (bila CEO memilih Claude Local Session untuk Vino).
+    Tiap giliran memakai percakapan BARU (tanpa --resume): melanjutkan sesi membuat konteks menumpuk sampai ±350 ribu
+    token yang dibaca ulang di setiap langkah dan menghabiskan kuota Claude. Pesan revisi sudah mandiri, dan master.html
+    terakhir ada di folder kerja."""
     claude_bin = find_claude_cli_bin()
     if not claude_bin or not detect_claude_local_session(force=False).get("logged_in"):
         raise RuntimeError("Claude Code CLI belum login di server ini.")
@@ -13067,8 +13070,6 @@ def _atelier_claude_cli_run(model_display, message, work, state):
     env.pop("ANTHROPIC_API_KEY", None)
     cmd = [claude_bin, "-p", message, "--model", alias, "--output-format", "json",
            "--tools", "Read,Write,Edit,Glob,Grep", "--allowedTools", "Read,Write,Edit,Glob,Grep", *CLAUDE_CLI_LEAN_FLAGS]
-    if state.get("claude_session"):
-        cmd += ["--resume", state["claude_session"]]
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800, cwd=work, env=env)
     out = (proc.stdout or "").strip()
     try:
@@ -13077,8 +13078,6 @@ def _atelier_claude_cli_run(model_display, message, work, state):
         parsed = {}
     text = str(parsed.get("result") or "").strip() if isinstance(parsed, dict) else ""
     if proc.returncode == 0 and text and not parsed.get("is_error"):
-        if parsed.get("session_id"):
-            state["claude_session"] = str(parsed["session_id"])
         return text, f"Claude Code Local ({alias})"
     raise RuntimeError(f"Claude Code CLI ({alias}) gagal: {((proc.stderr or '').strip() or out)[-200:]}")
 
@@ -13879,6 +13878,21 @@ def _vision_judge(prompt, images, agent_id, agent_name, room="", cli_models=(), 
     return text
 
 
+_UNSEEN_BLOCKER_RE = re.compile(
+    r"belum\s+(ter)?verifikasi|tidak\s+terverifikasi|belum\s+terbukti|bukti\s+(tangkapan\s+layar\s+|screenshot\s+)?kurang|"
+    r"tidak\s+(tertangkap|terlihat|tampak|termuat)\s+(di|dalam|pada)\s+(foto|screenshot|tangkapan|sheet)|"
+    r"screenshot\s+tidak\s+memuat|tangkapan\s+layar\s+tidak\s+memuat|celah\s+tangkapan|unverified|not\s+verified", re.I)
+
+
+def _split_unseen_blockers(blocking):
+    """Pisahkan 'pemblokir' yang sebenarnya cuma bagian tak tertangkap foto (mis. slide geser) dari cacat yang terlihat.
+    Tanpa ini Bima bisa menolak tema bernilai lulus berkali-kali karena 'belum terverifikasi', dan tiap putaran menghabiskan kuota."""
+    real, unseen = [], []
+    for b in blocking:
+        (unseen if _UNSEEN_BLOCKER_RE.search(b) else real).append(b)
+    return real, unseen
+
+
 def critique_theme_draft(meta, sheets, research, round_no, prev_issues):
     names = {"mobile": "sheet-mobile.png", "desktop": "sheet-desktop.png", "bg": "sheet-bg.png", "catalog": "sheet-catalog.png",
              "blueprint": "ref-blueprint.png"}
@@ -13901,6 +13915,8 @@ def critique_theme_draft(meta, sheets, research, round_no, prev_issues):
         "area kosong janggal, tombol tenggelam).\n"
         "Pisahkan CACAT PEMBLOKIR: layar kosong, seksi tanpa gaya/rusak, teks tidak terbaca atau terpotong, elemen bertumpuk, tombol tidak "
         "terlihat. Satu cacat pemblokir saja sudah cukup untuk tidak lulus, berapa pun skornya.\n"
+        "Blocking HANYA untuk cacat yang TERLIHAT di gambar. Bagian yang tidak tertangkap foto (mis. slide geser berikutnya, isi yang "
+        "tersembunyi animasi) BUKAN cacat: jangan blokir dengan alasan 'belum terverifikasi' atau 'bukti kurang', cukup catat di issues.\n"
         f"Lulus hanya bila skor >= {THEME_ATELIER_MIN_SCORE} DAN blocking kosong. Bila belum, tulis perbaikan konkret yang bisa dikerjakan di HTML/CSS.\n"
         'Jawab HANYA JSON valid: {"score":0,"blocking":["cacat pemblokir"],"strengths":["..."],"issues":["..."],"fixes":["instruksi perbaikan spesifik"]}'
     )
@@ -13911,19 +13927,20 @@ def critique_theme_draft(meta, sheets, research, round_no, prev_issues):
         raise RuntimeError(f"Kritik visual tidak berbentuk JSON: {text[:200]}")
     res = json.loads(m.group(0), strict=False)
     score = int(res.get("score") or 0)
-    blocking = [str(x) for x in (res.get("blocking") or []) if str(x).strip()][:8]
+    blocking, unseen = _split_unseen_blockers([str(x) for x in (res.get("blocking") or []) if str(x).strip()][:8])
     return {
         "round": round_no,
         "score": score,
         "verdict": "PASS" if score >= THEME_ATELIER_MIN_SCORE and not blocking else "REVISE",
         "strengths": [str(x) for x in (res.get("strengths") or [])][:6],
-        "issues": [f"[PEMBLOKIR] {b}" for b in blocking] + [str(x) for x in (res.get("issues") or [])][:8],
+        "issues": ([f"[PEMBLOKIR] {b}" for b in blocking] + [f"[TIDAK TERLIHAT DI FOTO] {u}" for u in unseen]
+                   + [str(x) for x in (res.get("issues") or [])][:8]),
         "fixes": [str(x) for x in (res.get("fixes") or [])][:8],
     }
 
 
 ATELIER_SEE_HINT = ("\nSebelum memperbaiki, LIHAT SENDIRI hasilmu: buka foto/sheet-mobile.png, foto/sheet-desktop.png, dan foto/sheet-bg.png "
-                    "(render terbaru dari HQ) serta PNG ornamen di assets/. Nilai seperti desainer: apa yang jelek, datar, atau mirip template, lalu perbaiki.")
+                    "(render terbaru dari HQ) untuk melihat bagian yang dikritik, lalu perbaiki bagian itu saja.")
 
 
 def _share_render_with_writer(work, sheets):
@@ -13935,6 +13952,21 @@ def _share_render_with_writer(work, sheets):
         src = sheets.get(key)
         if src and os.path.isfile(src):
             shutil.copy(src, os.path.join(fdir, f"sheet-{key}.png"))
+
+
+def _atelier_revision_message(spec, event_type, body):
+    """Pesan revisi yang MANDIRI: tiap giliran revisi memakai percakapan baru, jadi konteks penting disebut ulang singkat.
+    Vino hanya menyunting bagian yang dikritik, tidak menulis ulang master.html dari awal (hemat kuota)."""
+    return (
+        f"Kamu Vino, desainer-developer tema Luxvite. Di folder kerja ini sudah ada master.html tema '{spec.get('name')}' "
+        f"(mode {event_type}, gaya {spec.get('style')}) hasil giliran sebelumnya, beserta KONTRAK.md, BRIEF.md, dan assets/.\n"
+        "Ini giliran REVISI. Aturan hemat:\n"
+        "- JANGAN menulis ulang master.html dari awal dan jangan memakai Write pada master.html. Pakai Edit pada bagian yang dikritik saja.\n"
+        "- Jangan membaca seluruh master.html; pakai Grep untuk menemukan kelas/seksi yang perlu diubah, lalu Read bagian itu saja.\n"
+        "- Baca KONTRAK.md/BRIEF.md hanya bila perlu memastikan aturan.\n"
+        "- Pertahankan bagian yang tidak dikritik apa adanya.\n\n"
+        f"{body}\n\nSetelah selesai, balas ringkas: apa yang kamu ubah."
+    )
 
 
 def _atelier_writer_prompt(spec, event_type):
@@ -14116,8 +14148,8 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
                 _share_render_with_writer(work, chk.get("sheets") or {})
                 if not chk["sheets"] or (chk["issues"] and turn < THEME_ATELIER_MAX_TURNS):
                     rounds.append({"round": turn, "score": 0, "verdict": "TEKNIS", "strengths": [], "issues": chk["issues"], "fixes": []})
-                    message = ("Audit teknis master.html GAGAL. Perbaiki semua masalah ini di master.html lalu balas ringkas:\n- "
-                               + "\n- ".join(chk["issues"]) + ATELIER_SEE_HINT)
+                    message = _atelier_revision_message(spec, event_type, "Audit teknis master.html GAGAL. Perbaiki semua masalah ini:\n- "
+                                                        + "\n- ".join(chk["issues"]) + ATELIER_SEE_HINT)
                     _save_atelier_checkpoint(slug, work, turn, rounds, message)
                     continue
                 update_world_state({"liveStepStatus": f"🧐 Bima mengkritik tampilan '{name}' (giliran {turn})"})
@@ -14129,9 +14161,10 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
                 if crit["verdict"] == "PASS" and not chk["issues"]:
                     best = dict(crit, html=chk["html"], sheets=chk["sheets"])
                     break
-                message = (f"Kritik visual Bima: skor {crit['score']}/10 (lulus >= {THEME_ATELIER_MIN_SCORE}). Masalah: "
-                           + "; ".join(crit["issues"] + chk["issues"]) + "\nPerbaiki di master.html:\n- " + "\n- ".join(crit["fixes"] or crit["issues"])
-                           + ATELIER_SEE_HINT)
+                message = _atelier_revision_message(spec, event_type,
+                    f"Kritik visual Bima: skor {crit['score']}/10 (lulus >= {THEME_ATELIER_MIN_SCORE}). Masalah: "
+                    + "; ".join(crit["issues"] + chk["issues"]) + "\nPerbaiki di master.html:\n- " + "\n- ".join(crit["fixes"] or crit["issues"])
+                    + ATELIER_SEE_HINT)
                 _save_atelier_checkpoint(slug, work, turn, rounds, message)
             completed_all = True
             if best is not None:

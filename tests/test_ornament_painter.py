@@ -124,5 +124,45 @@ class WriterFallbackTest(unittest.TestCase):
                 setattr(server, n, f)
 
 
+class UnseenBlockerTest(unittest.TestCase):
+    def test_unverified_blockers_do_not_block(self):
+        real, unseen = server._split_unseen_blockers([
+            "BELUM TERVERIFIKASI (bukti tangkapan layar kurang): isi slide Kisah",
+            "Kisah: BELUM TERBUKTI LULUS (bukan cacat yang terlihat, tetapi bukti kurang)",
+            "screenshot tidak memuat isi beberapa seksi",
+            "Sampul HP: selotip menimpa teks undangan",
+        ])
+        self.assertEqual(real, ["Sampul HP: selotip menimpa teks undangan"])
+        self.assertEqual(len(unseen), 3)
+
+
+class LeanRevisionTest(unittest.TestCase):
+    def test_revision_message_is_self_contained_and_edit_only(self):
+        msg = server._atelier_revision_message({"name": "Sage & Cream", "style": "modern"}, "WEDDING", "Kritik: X")
+        self.assertIn("Sage & Cream", msg)
+        self.assertIn("jangan memakai Write pada master.html", msg)
+        self.assertIn("Kritik: X", msg)
+
+    def test_claude_cli_never_resumes_old_session(self):
+        names = ("find_claude_cli_bin", "detect_claude_local_session")
+        orig = {n: getattr(server, n) for n in names}
+        orig_run = server.subprocess.run
+        seen = []
+        class P:
+            returncode, stdout, stderr = 0, '{"result":"ok","session_id":"s1"}', ""
+        server.find_claude_cli_bin = lambda: "/bin/claude"
+        server.detect_claude_local_session = lambda force=False: {"logged_in": True}
+        server.subprocess.run = lambda cmd, **k: seen.append(cmd) or P()
+        try:
+            state = {}
+            server._atelier_claude_cli_run("Claude Opus (Local Session)", "m1", "/tmp", state)
+            server._atelier_claude_cli_run("Claude Opus (Local Session)", "m2", "/tmp", state)
+            self.assertTrue(all("--resume" not in c for c in seen))
+        finally:
+            server.subprocess.run = orig_run
+            for n, f in orig.items():
+                setattr(server, n, f)
+
+
 if __name__ == "__main__":
     unittest.main()
