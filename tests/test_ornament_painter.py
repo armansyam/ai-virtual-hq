@@ -1,6 +1,7 @@
 import os
 import shutil
 import sys
+import os
 import tempfile
 import time
 import unittest
@@ -84,18 +85,22 @@ class ThemePublishTest(unittest.TestCase):
 
 
 class ThemeWeekProgressTest(unittest.TestCase):
-    def test_counts_only_theme_items_this_week(self):
+    def test_counts_published_this_week_and_attempts_today(self):
         today = time.strftime("%Y-%m-%d %H:%M:%S")
+        stamp = time.strftime("%Y%m%d-%H%M%S")
         q = [{"id": "theme_1", "dept": "THEMES", "status": "DIPAKAI", "createdAt": today},
              {"id": "theme_2", "dept": "THEMES", "status": "SIAP_DIPAKAI", "createdAt": today},
              {"id": "laporan_3", "dept": "THEMES", "status": "DIPAKAI", "createdAt": today},
              {"id": "theme_4", "dept": "THEMES", "status": "DIPAKAI", "createdAt": "2020-01-01 10:00:00"}]
-        orig = server.load_content_queue
-        server.load_content_queue = lambda: q
-        try:
-            self.assertEqual(server.theme_week_progress(), (1, 2))
-        finally:
-            server.load_content_queue = orig
+        with tempfile.TemporaryDirectory() as d:
+            for n in (f"{stamp}-tema-a", f"{stamp}-tema-b", f"{stamp}-tema-ditolak", "20200101-100000-tema-lama", f"{stamp[:6]}{int(stamp[6:8]) % 28 + 1:02d}-000000-tema-hari-lain", f"{stamp}-laporan-x"):
+                os.makedirs(os.path.join(d, n))
+            orig = (server.load_content_queue, server.CONTENT_QUEUE_DIR)
+            server.load_content_queue, server.CONTENT_QUEUE_DIR = (lambda: q), d
+            try:
+                self.assertEqual(server.theme_week_progress(), (1, 3))
+            finally:
+                server.load_content_queue, server.CONTENT_QUEUE_DIR = orig
 
 
 if __name__ == "__main__":

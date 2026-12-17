@@ -20316,15 +20316,22 @@ def run_target_meeting(kind="bulanan", reason=""):
 
 
 THEME_WEEKLY_TARGET = 3          # tema TERBIT per minggu (arahan CEO 17 Des 2026), bukan sekadar tugas lulus QA
-THEME_WEEKLY_MAX_ATTEMPTS = 6    # draf yang dikirim per minggu, terbit atau tidak: pagar token bila tema terus gagal lolos
+THEME_DAILY_MAX_ATTEMPTS = 3     # percobaan atelier per hari, terbit atau ditolak: pagar kuota (Vino memakai Claude Opus) tanpa menghentikan tim berhari-hari
 
 
 def theme_week_progress(now_ts=None):
-    """(tema terbit minggu ini, draf tema yang dikirim minggu ini) dari antrean hasil Themes."""
+    """(tema terbit minggu ini, percobaan tema HARI INI). Percobaan = setiap putaran atelier (folder laporannya),
+    termasuk yang ditolak Bima sebelum sempat dikirim; tanpa itu tema yang terus gagal bisa diulang tanpa batas."""
     week_day = time.strftime("%Y-%m-%d", time.localtime(hq_team.week_start(now_ts)))
-    items = [q for q in load_content_queue() if q.get("dept") == "THEMES" and str(q.get("id") or "").startswith("theme_")
-             and str(q.get("createdAt") or "")[:10] >= week_day]
-    return sum(1 for q in items if q.get("status") == "DIPAKAI"), len(items)
+    published = sum(1 for q in load_content_queue() if q.get("dept") == "THEMES" and str(q.get("id") or "").startswith("theme_")
+                    and q.get("status") == "DIPAKAI" and str(q.get("createdAt") or "")[:10] >= week_day)
+    try:
+        names = os.listdir(CONTENT_QUEUE_DIR)
+    except FileNotFoundError:
+        names = []
+    today = time.strftime("%Y%m%d", time.localtime(now_ts)) if now_ts else time.strftime("%Y%m%d")
+    attempts = sum(1 for n in names if re.match(r"^\d{8}-\d{6}-tema-", n) and n[:8] == today)
+    return published, attempts
 
 
 def run_autonomous_department_self_plan(dept_key):
@@ -20370,7 +20377,7 @@ def run_autonomous_department_self_plan(dept_key):
         pool = []
         if dept == "THEMES":
             published, attempts = theme_week_progress()
-            if published < THEME_WEEKLY_TARGET and attempts < THEME_WEEKLY_MAX_ATTEMPTS:
+            if published < THEME_WEEKLY_TARGET and attempts < THEME_DAILY_MAX_ATTEMPTS:
                 pool = [m for m in hq_team.makers(dept) if m["output"] == "THEME_DRAFT"]
         if not pool:
             return
