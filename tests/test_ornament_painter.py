@@ -136,6 +136,33 @@ class UnseenBlockerTest(unittest.TestCase):
         self.assertEqual(len(unseen), 3)
 
 
+class StuckTechnicalTest(unittest.TestCase):
+    def test_stops_after_same_technical_issue_three_times(self):
+        t = lambda iss: {"verdict": "TEKNIS", "issues": iss}
+        same = ["Token engine hilang: landingCoverUrl"]
+        self.assertFalse(server._atelier_stuck_on_same_technical([t(same), t(same)]))
+        self.assertTrue(server._atelier_stuck_on_same_technical([t(["x"]), t(same), t(same), t(same)]))
+        self.assertFalse(server._atelier_stuck_on_same_technical([t(same), t(["lain"]), t(same)]))
+        self.assertFalse(server._atelier_stuck_on_same_technical([t(same), t(same), {"verdict": "REVISE", "issues": same}]))
+
+
+class DailyCapTest(unittest.TestCase):
+    def test_theme_draft_refused_when_daily_cap_reached(self):
+        orig = (server.theme_week_progress, server.tools_readiness, server._active_theme_list)
+        server.theme_week_progress = lambda now_ts=None: (0, server.THEME_DAILY_MAX_ATTEMPTS)
+        server.tools_readiness = lambda: []
+        server._active_theme_list = lambda: []
+        spec = {"slug": "uji-cap", "name": "Uji", "style": "modern", "eventType": "WEDDING", "concept": "k" * 220,
+                "sections": {k: "x" * 50 for k in server.THEME_BRIEF_SECTIONS}}
+        try:
+            res = server.create_theme_draft_from_spec(spec)
+            self.assertFalse(res["ok"])
+            self.assertTrue(res.get("internal"))
+            self.assertIn("batas", res["error"])
+        finally:
+            server.theme_week_progress, server.tools_readiness, server._active_theme_list = orig
+
+
 class LeanRevisionTest(unittest.TestCase):
     def test_revision_message_is_self_contained_and_edit_only(self):
         msg = server._atelier_revision_message({"name": "Sage & Cream", "style": "modern"}, "WEDDING", "Kritik: X")

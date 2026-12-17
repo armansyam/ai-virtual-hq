@@ -13954,6 +13954,18 @@ def _share_render_with_writer(work, sheets):
             shutil.copy(src, os.path.join(fdir, f"sheet-{key}.png"))
 
 
+ATELIER_SAME_TECH_LIMIT = 3
+
+
+def _atelier_stuck_on_same_technical(rounds):
+    """True bila N giliran terakhir semuanya gagal teknis dengan masalah yang persis sama: penulis tidak mampu
+    memperbaikinya, jadi giliran berikutnya hanya membuang kuota."""
+    last = rounds[-ATELIER_SAME_TECH_LIMIT:]
+    if len(last) < ATELIER_SAME_TECH_LIMIT or any(r.get("verdict") != "TEKNIS" for r in last):
+        return False
+    return len({tuple(sorted(r.get("issues") or [])) for r in last}) == 1
+
+
 def _atelier_revision_message(spec, event_type, body):
     """Pesan revisi yang MANDIRI: tiap giliran revisi memakai percakapan baru, jadi konteks penting disebut ulang singkat.
     Vino hanya menyunting bagian yang dikritik, tidak menulis ulang master.html dari awal (hemat kuota)."""
@@ -14111,6 +14123,12 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
                                        + ", ".join(thin) + ". Contoh story: 'film strip horizontal scroll-snap, tiap bab kartu foto miring bernomor besar'.")}
     if any(slug == t.split(" ")[0] for t in _active_theme_list()):
         return {"ok": False, "error": f"slug '{slug}' sudah dipakai tema aktif."}
+    _published, attempts_today = theme_week_progress()
+    if attempts_today >= THEME_DAILY_MAX_ATTEMPTS:
+        # Batas harian juga berlaku untuk tugas tema yang diulang, bukan hanya rencana tema baru.
+        return {"ok": False, "internal": True,
+                "error": (f"batas {THEME_DAILY_MAX_ATTEMPTS} percobaan tema per hari sudah tercapai ({attempts_today} hari ini). "
+                          "Tema ini dilanjutkan besok; jangan kirim ulang tag THEME_DRAFT hari ini.")}
     meta = {"name": name, "eventType": event_type, "style": style, "concept": concept,
             "sections": {k: str(sections[k]).strip()[:400] for k in THEME_BRIEF_SECTIONS}}
     research, _age = latest_theme_research()
@@ -14148,7 +14166,10 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
                 _share_render_with_writer(work, chk.get("sheets") or {})
                 if not chk["sheets"] or (chk["issues"] and turn < THEME_ATELIER_MAX_TURNS):
                     rounds.append({"round": turn, "score": 0, "verdict": "TEKNIS", "strengths": [], "issues": chk["issues"], "fixes": []})
-                    message = _atelier_revision_message(spec, event_type, "Audit teknis master.html GAGAL. Perbaiki semua masalah ini:\n- "
+                    if _atelier_stuck_on_same_technical(rounds):
+                        print(f"[atelier] '{name}' berhenti: masalah teknis yang sama {ATELIER_SAME_TECH_LIMIT} giliran berturut-turut.", flush=True)
+                        break
+                    message =_atelier_revision_message(spec, event_type, "Audit teknis master.html GAGAL. Perbaiki semua masalah ini:\n- "
                                                         + "\n- ".join(chk["issues"]) + ATELIER_SEE_HINT)
                     _save_atelier_checkpoint(slug, work, turn, rounds, message)
                     continue
