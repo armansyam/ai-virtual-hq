@@ -2,6 +2,7 @@ import os
 import shutil
 import sys
 import os
+import json
 import tempfile
 import time
 import unittest
@@ -161,6 +162,44 @@ class DailyCapTest(unittest.TestCase):
             self.assertIn("batas", res["error"])
         finally:
             server.theme_week_progress, server.tools_readiness, server._active_theme_list = orig
+
+
+class PhotoSlotAutofixTest(unittest.TestCase):
+    BP = ("<html><head><style>/* {x} */ .cover-overlay { background: url('{{landingCoverUrl}}') center/cover; }\n"
+          "@media (min-width: 1024px) { .desktop-hero { background: url('{{sidebarPhotoUrl}}'); } .cover-overlay { background-image: url('{{landingCoverDesktopUrl}}'); } }\n"
+          ".x{color:var(--primary)}</style></head><body></body></html>")
+
+    def test_restores_rules_for_elements_present(self):
+        master = '<html><head><style>.cover-overlay{background:var(--bg-dark)}</style></head><body><div class="cover-overlay big"></div></body></html>'
+        html, fixed = server._autofix_photo_slots(master, self.BP)
+        self.assertEqual(fixed, ["landingCoverUrl", "landingCoverDesktopUrl"])
+        self.assertIn("{{landingCoverUrl}}", html)
+        self.assertIn("@media (min-width: 1024px) { .cover-overlay", html)
+        self.assertNotIn("{{sidebarPhotoUrl}}", html)   # .desktop-hero tidak ada di master: tidak dipasang
+
+    def test_no_change_when_tokens_present(self):
+        master = "<style>.a{background:url('{{landingCoverUrl}}')}.b{background:url('{{landingCoverDesktopUrl}}')}.c{background:url('{{sidebarPhotoUrl}}')}</style>"
+        self.assertEqual(server._autofix_photo_slots(master, self.BP), (master, []))
+
+
+class RecipeTest(unittest.TestCase):
+    def test_recipe_includes_blueprint_traits(self):
+        d = tempfile.mkdtemp()
+        orig = server.THEME_REF_DIR
+        server.THEME_REF_DIR = d
+        row = "|".join(["DIV", "block", "row", "center", "static", "none", "1", "-", "0", "0", "0", "16", "normal", "none", "0", "horizontal-tb", "0", "0.9"])
+        with open(os.path.join(d, "blueprint-wedding-1.json"), "w") as f:
+            json.dump({"fingerprint": {"story": [row] * 5}}, f)
+        os.makedirs(os.path.join(d, "blueprint-wedding-1"))
+        with open(os.path.join(d, "blueprint-wedding-1", "preview.html"), "w") as f:
+            f.write('<section id="story"><div class="journey-timeline story-chapter-block"></div></section>')
+        try:
+            recipe = server._atelier_recipe("WEDDING")
+            self.assertIn("Resep tema Luxvite", recipe)
+            self.assertIn("**#story**: rata center (5/5 elemen), 1 kolom", recipe)
+            self.assertIn("journey-timeline", recipe)
+        finally:
+            server.THEME_REF_DIR = orig
 
 
 class LeanRevisionTest(unittest.TestCase):

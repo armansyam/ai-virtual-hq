@@ -12892,6 +12892,7 @@ def _atelier_api_run(agent_id, model_id, endpoint, api_key, message, work, event
 
     if not state.get("bootstrapped"):
         ctx_block = (
+            f"=== RESEP.md (ikuti urutannya) ===\n{_read_work_txt('RESEP.md', 9000)}\n\n"
             f"=== KONTRAK.md ===\n{_read_work_txt('KONTRAK.md', 6000)}\n\n"
             f"=== BRIEF.md ===\n{_read_work_txt('BRIEF.md', 5000)}\n\n"
             f"=== RISET.md (ringkas) ===\n{_read_work_txt('RISET.md', 4000)}\n\n"
@@ -13526,6 +13527,62 @@ def _blueprint_contract(event_type):
     return path, html, tokens, fields, ids
 
 
+THEME_RECIPE_PATH = os.path.join(BASE_DIR, "tools", "theme-studio", "RESEP-TEMA.md")
+_FP_KEYS = ("tag", "display", "flex", "align", "position", "float", "cols", "border", "radius", "shadow", "bgimg",
+            "font", "fstyle", "transform", "spacing", "wmode", "clip", "width")
+
+
+def _blueprint_section_traits(event_type):
+    """Ciri bawaan tiap seksi blueprint (dari sidik render yang sudah di-cache) + kelas engine di seksi itu.
+    Bahan bagian E resep: penulis tahu persis apa yang harus diubah agar seksi tidak dinilai 'masih bawaan'."""
+    from collections import Counter
+    key = f"blueprint-{event_type.lower()}-"
+    try:
+        cands = sorted((f for f in os.listdir(THEME_REF_DIR) if f.startswith(key) and f.endswith(".json")),
+                       key=lambda f: os.path.getmtime(os.path.join(THEME_REF_DIR, f)))
+    except FileNotFoundError:
+        return ""
+    if not cands:
+        return ""
+    with open(os.path.join(THEME_REF_DIR, cands[-1]), encoding="utf-8") as f:
+        fp = json.load(f).get("fingerprint") or {}
+    preview = os.path.join(THEME_REF_DIR, cands[-1][:-5], "preview.html")
+    html = ""
+    if os.path.isfile(preview):
+        with open(preview, encoding="utf-8") as f:
+            html = f.read()
+    checked = {v for k, v in THEME_SECTION_IDS.items() if k not in ("cover", "opening", "closing")}
+    lines = []
+    for sec, items in fp.items():
+        if sec not in checked or len(items) < 3:
+            continue
+        rows = [i.split("|") for i in items]
+        col = lambda name: Counter(r[_FP_KEYS.index(name)] for r in rows if len(r) == len(_FP_KEYS)).most_common(1)
+        top = {n: (col(n) or [("?", 0)])[0] for n in ("align", "cols", "width", "font", "radius")}
+        n = len(rows)
+        traits = (f"rata {top['align'][0]} ({top['align'][1]}/{n} elemen), {top['cols'][0]} kolom, lebar dominan {top['width'][0]} seksi, "
+                  f"huruf dominan {top['font'][0]}px, radius {top['radius'][0]}px")
+        classes = []
+        m = re.search(r'<section[^>]*\bid="%s"[\s\S]*?</section>' % re.escape(sec), html)
+        if m:
+            for c in re.findall(r'class="([^"]+)"', m.group(0)):
+                for x in c.split():
+                    if x not in classes:
+                        classes.append(x)
+        lines.append(f"- **#{sec}**: {traits}." + (f" Kelas: `{' '.join(classes[:30])}`" if classes else ""))
+    return "\n".join(lines)
+
+
+def _atelier_recipe(event_type):
+    try:
+        with open(THEME_RECIPE_PATH, encoding="utf-8") as f:
+            base = f.read()
+    except FileNotFoundError:
+        return ""
+    traits = _blueprint_section_traits(event_type)
+    return base + "\n" + (traits or "(Belum ada render blueprint; pelajari kelas di blueprint.html dan referensi/.)") + "\n"
+
+
 def _prepare_atelier_workdir(work, spec, event_type, research):
     bp_path, bp_html, tokens, fields, ids = _blueprint_contract(event_type)
     shutil.copy(bp_path, os.path.join(work, "blueprint.html"))
@@ -13582,6 +13639,10 @@ def _prepare_atelier_workdir(work, spec, event_type, research):
             "9. Tema harus responsif: HP 390px dan desktop 1440px (pola split/kolom seperti blueprint boleh dirombak, asal rapi).\n"
             "10. Referensi di folder `referensi/` hanya untuk dipelajari polanya (master lama, sebagian token-nya usang). Jangan menyalin desainnya.\n"
         )
+    recipe = _atelier_recipe(event_type)
+    if recipe:
+        with open(os.path.join(work, "RESEP.md"), "w", encoding="utf-8") as f:
+            f.write(recipe)
     return copied
 
 
@@ -13811,6 +13872,67 @@ def _bundle_theme_assets(work, html):
     return out, issues
 
 
+PHOTO_SLOT_TOKENS = ("landingCoverUrl", "landingCoverDesktopUrl", "sidebarPhotoUrl")
+
+
+def _css_rules_containing(css, needle):
+    """[(prelude @media/@supports atau '', selektor, isi)] untuk aturan CSS yang isinya memuat needle (parser kurung sederhana)."""
+    css = re.sub(r"/\*[\s\S]*?\*/", "", css)
+    out = []
+
+    def walk(text, media):
+        i = 0
+        while True:
+            ob = text.find("{", i)
+            if ob < 0:
+                return
+            depth, j = 0, ob
+            while j < len(text):
+                if text[j] == "{":
+                    depth += 1
+                elif text[j] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            prelude, body = text[i:ob].strip(), text[ob + 1:j]
+            if prelude.startswith(("@media", "@supports")):
+                walk(body, prelude)
+            elif needle in body and not prelude.startswith("@"):
+                out.append((media, prelude, body.strip()))
+            i = j + 1
+
+    walk(css, "")
+    return out
+
+
+def _autofix_photo_slots(html, bp_html):
+    """Token foto klien (sampul HP/desktop, panel kiri) sering hilang saat penulis merombak sampul, dan model lemah gagal
+    mengembalikannya berputar-putar. Pasang kembali aturan CSS blueprint yang memakai token itu, hanya untuk elemen yang
+    memang ada di master. Mengembalikan (html, token yang dipulihkan)."""
+    missing = [t for t in PHOTO_SLOT_TOKENS if "{{" + t + "}}" in bp_html and "{{" + t + "}}" not in html]
+    if not missing:
+        return html, []
+    css = "\n".join(re.findall(r"<style[^>]*>([\s\S]*?)</style>", bp_html, re.I))
+    has = lambda n: re.search(r'(?:class="[^"]*(?<![\w-])%s(?![\w-])|id="%s")' % (re.escape(n), re.escape(n)), html)
+    rules, fixed = [], []
+    for tok in missing:
+        for media, sel, body in _css_rules_containing(css, "{{" + tok + "}}"):
+            parts = [p.strip() for p in sel.split(",")
+                     if re.findall(r"[.#]([A-Za-z_][\w-]*)", p) and all(has(n) for n in re.findall(r"[.#]([A-Za-z_][\w-]*)", p))]
+            if not parts:
+                continue
+            rule = f"{', '.join(parts)} {{ {body} }}"
+            rules.append(f"{media} {{ {rule} }}" if media else rule)
+            if tok not in fixed:
+                fixed.append(tok)
+    if not rules:
+        return html, []
+    block = '<style data-lux-autofix="photo-slots">\n' + "\n".join(rules) + "\n</style>\n"
+    html = html.replace("</head>", block + "</head>", 1) if "</head>" in html else block + html
+    return html, fixed
+
+
 def _atelier_check(work, event_type):
     """Audit kontrak + render data demo + foto. Mengembalikan dict berisi masalah teknis dan lembar foto."""
     src_master = os.path.join(work, "master.html")
@@ -13818,6 +13940,14 @@ def _atelier_check(work, event_type):
         return {"ok": False, "issues": ["master.html belum ditulis di folder kerja."], "sheets": {}}
     with open(src_master, encoding="utf-8") as f:
         html = f.read()
+    try:
+        html, restored = _autofix_photo_slots(html, _blueprint_contract(event_type)[1])
+    except OSError:
+        restored = []
+    if restored:
+        with open(src_master, "w", encoding="utf-8") as f:
+            f.write(html)
+        print(f"[atelier] slot foto dipulihkan otomatis: {', '.join(restored)}", flush=True)
     asset_issues = _rasterize_theme_assets(work, html)
     html, bundle_issues = _bundle_theme_assets(work, html)
     asset_issues += bundle_issues
@@ -13975,7 +14105,7 @@ def _atelier_revision_message(spec, event_type, body):
         "Ini giliran REVISI. Aturan hemat:\n"
         "- JANGAN menulis ulang master.html dari awal dan jangan memakai Write pada master.html. Pakai Edit pada bagian yang dikritik saja.\n"
         "- Jangan membaca seluruh master.html; pakai Grep untuk menemukan kelas/seksi yang perlu diubah, lalu Read bagian itu saja.\n"
-        "- Baca KONTRAK.md/BRIEF.md hanya bila perlu memastikan aturan.\n"
+        "- Baca KONTRAK.md/BRIEF.md hanya bila perlu memastikan aturan. Untuk masalah teknis, cari jawabannya di RESEP.md bagian B–E.\n"
         "- Pertahankan bagian yang tidak dikritik apa adanya.\n\n"
         f"{body}\n\nSetelah selesai, balas ringkas: apa yang kamu ubah."
     )
@@ -13984,7 +14114,8 @@ def _atelier_revision_message(spec, event_type, body):
 def _atelier_writer_prompt(spec, event_type):
     return (
         "Kamu Vino, desainer-developer master tema di Dept Theme Lab Luxvite. Kamu bekerja di folder kerja ini saja.\n"
-        "Baca dulu: KONTRAK.md (aturan wajib), BRIEF.md (konsep), RISET.md (tren dari web), blueprint.html (kerangka engine & skrip runtime "
+        "Baca dulu RESEP.md (urutan kerja dan cara lolos pemeriksaan, ikuti urutannya), lalu KONTRAK.md (aturan wajib), BRIEF.md (konsep), "
+        "RISET.md (tren dari web), blueprint.html (kerangka engine & skrip runtime "
         "terbaru), dan folder referensi/ (tema katalog untuk dipelajari polanya).\n"
         f"Tugas: tulis tema BARU '{spec.get('name')}' (mode {event_type}, gaya {spec.get('style')}) sebagai berkas master.html.\n"
         "blueprint.html hanya KONTRAK teknis (skrip, token, label, id), BUKAN acuan gaya. Gaya bawaannya (label kecil + judul tengah + "
