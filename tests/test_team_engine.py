@@ -41,6 +41,15 @@ class TeamRules(unittest.TestCase):
             for m in hq_team.makers(d):
                 self.assertNotEqual(hq_team.checker_for(m, d)["id"], m["id"])
 
+    def test_explicit_gm_pick_and_friday_report(self):
+        self.assertEqual(hq_team.pick_pic("ADMIN", "Pegang target order", pic_id=10)["name"], "Raka")
+        friday = time.mktime((2026, 12, 18, 10, 0, 0, 0, 0, -1))
+        monday = time.mktime((2026, 12, 14, 10, 0, 0, 0, 0, -1))
+        self.assertEqual(hq_team.routine_due("ADMIN", [], [], now_ts=friday)[1], hq_team.GM_REPORT_TITLE)
+        self.assertNotEqual((hq_team.routine_due("ADMIN", [], [], now_ts=monday) or (None, ""))[1], hq_team.GM_REPORT_TITLE)
+        done = [{"dept": "ADMIN", "status": "DONE", "title": hq_team.GM_REPORT_TITLE, "updatedAt": "2026-12-18 11:00:00"}]
+        self.assertNotEqual((hq_team.routine_due("ADMIN", [], done, now_ts=friday) or (None, ""))[1], hq_team.GM_REPORT_TITLE)
+
     def test_pick_pic(self):
         self.assertEqual(hq_team.pick_pic("SOCIAL", "Buat reels tema Bugis")["name"], "Arka")
         self.assertEqual(hq_team.pick_pic("SOCIAL", "Carousel checklist H-90")["name"], "Cleo")
@@ -108,9 +117,10 @@ class TeamRules(unittest.TestCase):
         usage = [{"agentName": "Cleo", "tsEpoch": time.time()}, {"agentName": "Senna (QA)", "tsEpoch": time.time()}]
         b = hq_team.build_scoreboard(events, queue, usage, business=[], tasks=[{"status": "REVISI", "picId": 1, "dept": "SOCIAL"}])
         row = {r["name"]: r for r in b["rows"]}
-        self.assertEqual((row["Cleo"]["done"], row["Cleo"]["firstPassPct"], row["Cleo"]["used"], row["Cleo"]["rejected"], row["Cleo"]["calls"]), (2, 50, 1, 1, 1))
+        self.assertEqual((row["Cleo"]["done"], row["Cleo"]["firstPassPct"], row["Cleo"]["used"], row["Cleo"]["rejected"], row["Cleo"]["calls"]), (1, 50, 1, 1, 1))
+        self.assertIn("1/4 hasil dipakai (tayang/terbit) · 2 lulus QA", row["Cleo"]["note"])
         self.assertEqual((row["Arka"]["done"], row["Arka"]["waitingCeo"]), (0, 1))
-        self.assertEqual((row["Senna"]["done"], row["Senna"]["calls"], row["Senna"]["checked"]), (2, 1, 4))
+        self.assertEqual((row["Senna"]["done"], row["Senna"]["calls"], row["Senna"]["checked"]), (1, 1, 4))
         self.assertEqual(row["Raka"]["status"], "BELUM DITETAPKAN")
         self.assertEqual(b["summary"]["target"], sum(m["kpi"]["target"] for m in hq_team.TEAM if m["kpi"]["scope"] == "pic"))
 
@@ -224,6 +234,17 @@ class Engine(unittest.TestCase):
         self.assertEqual(self.calls, ["Tika", "Tika"])
         self.assertEqual(self.vault, [])
 
+    def test_report_written_without_the_tag_is_still_saved_and_reviewed(self):
+        """Pada percobaan ulang, model kadang menulis laporan utuh tetapi lupa tag: simpan, biar pemeriksa yang menilai."""
+        self.stub("gm_triage_task", lambda *a, **k: None)
+        self.pic_reply = ["Saya akan menghitung dulu.", "# Laporan Diagnostik\n\n" + "Temuan beserta angka dan langkahnya. " * 20]
+        t = self.run_task()
+        self.assertEqual(t["status"], "DONE")
+        self.assertEqual(self.calls, ["Tika", "Tika", "Raka (QA)"])
+        saved = [x for x in server.load_content_queue() if x.get("platform") == "file"]
+        self.assertEqual(len(saved), 1)
+        self.assertTrue(os.path.exists(os.path.join(server.DATA_DIR, saved[0]["file"])))
+
     def test_revision_round_posts_nothing_to_room_chat(self):
         server.save_chat_histories({})
         self.qa_reply = "[[GATE:REVISI]] angka salah"
@@ -239,6 +260,15 @@ class Engine(unittest.TestCase):
         self.qa_reply = "[[GATE:BUTUH_CEO]] perlu kunci Midtrans"
         self.assertEqual(self.run_task()["status"], "BUTUH_CEO")
         self.assertEqual(server.dept_quota_status("FINANCE")["passed"], 0)
+
+    def test_stuck_message_names_the_tasks_so_nobody_reads_them_as_broken_products(self):
+        for i in range(hq_team.STUCK_UNRESOLVED_LIMIT):
+            server.record_performance(f"t{i}", f"Brief tema {i}", "THEMES", hq_team.TEAM_BY_ID[13], hq_team.GM, "REVISI")
+        gate = hq_team.dept_quota("THEMES", server.load_performance_log())
+        self.assertEqual(gate["code"], "stuck")
+        self.assertIn("revisi/gagal belum selesai", gate["reason"])
+        self.assertIn("BUKAN produk atau tema yang rusak", gate["reason"])
+        self.assertIn("Brief tema 0", gate["reason"])
 
     def test_missing_gate_tag_is_not_pass(self):
         self.qa_reply = "Kelihatannya bagus, PASS"
@@ -301,11 +331,11 @@ class Engine(unittest.TestCase):
         self.stub("run_agent_llm_unified", lambda *a, **k: self.fail("rutin tidak boleh memanggil AI untuk merencanakan"))
         server.run_autonomous_department_self_plan("FINANCE")
         self.assertEqual(self.calls, ["Tika", "Raka (QA)"])
-        # Target mingguan = minimum: setelah tercapai, kepala departemen tetap merencanakan kerja lanjutan dari strategi.
+        # Di luar Themes tidak ada tugas karangan sendiri: setelah rutinitas selesai, tim istirahat.
         self.stub("run_agent_llm_unified", lambda *a, **k: ('{"status":"CREATE_TASK","title":"Audit biaya model AI per departemen bulan ini",'
                                                            '"instruction":"Hitung biaya per departemen, beri 3 usulan hemat.","priority":"HIGH"}', "FAKE"))
         server.run_autonomous_department_self_plan("FINANCE")
-        self.assertEqual(len(self.calls), 4, "kerja lanjutan setelah target tercapai harus berjalan (PIC + QA)")
+        self.assertEqual(len(self.calls), 2, "tidak boleh mengarang tugas tambahan")
 
 
 def good_carousel():
@@ -1544,6 +1574,20 @@ class SloppyTagClosingStillCounts(unittest.TestCase):
         self.assertEqual([server.json.loads(r)["title"] for r in server.extract_tag_payloads(text, "OUTPUT_FILE")], ["A", "B"])
         left = server.strip_tag_blocks(text, ("OUTPUT_FILE",))
         self.assertEqual([l for l in left.splitlines() if l.strip()], ["Pembuka", "Tengah", "Penutup"])
+
+    def test_output_file_body_may_be_written_as_is(self):
+        """Dokumen di dalam string JSON sering ditolak (kutip, \, rumus). Isi boleh ditulis polos sampai [[END_FILE]]."""
+        body = '# Judul "kutip"\n] bukan penutup, rumus =IF($G$2="1",1,0) \\li>\nbaris akhir [[00-INDEX]]'
+        text = 'Awal\n[[OUTPUT_FILE:{"title":"A","format":"md","purpose":"p"}]]\n' + body + '\n[[END_FILE]]\nAkhir'
+        raws = server.extract_tag_payloads(text, "OUTPUT_FILE")
+        self.assertEqual(server.json.loads(raws[0])["content"], body)
+        self.assertEqual(server.strip_tag_blocks(text, ("OUTPUT_FILE",)).split(), ["Awal", "Akhir"])
+
+    def test_output_file_without_end_marker_is_not_saved_as_complete(self):
+        text = '[[OUTPUT_FILE:{"title":"A","format":"md","purpose":"p"}]]\nisi terpotong'
+        self.assertNotIn("content", server.json.loads(server.extract_tag_payloads(text, "OUTPUT_FILE")[0]))
+        res = server.save_output_file({"title": "A", "format": "md", "purpose": "p"}, room="FINANCE")
+        self.assertIn("END_FILE", res["error"])
 
     def test_broken_json_still_returned_so_staff_hear_why(self):
         raws = server.extract_tag_payloads('[[POST_PACKAGE:{"title": "A", }]]', "POST_PACKAGE")

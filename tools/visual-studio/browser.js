@@ -1,6 +1,7 @@
 // Peramban & ffmpeg dipinjam dari tools/reel-factory supaya hanya ada satu pemasangan npm.
 const fs = require("fs");
 const path = require("path");
+const dns = require("dns").promises;
 const RF = path.join(__dirname, "..", "reel-factory");
 const puppeteer = require(path.join(RF, "node_modules", "puppeteer-core"));
 const ffmpeg = require(path.join(RF, "node_modules", "ffmpeg-static"));
@@ -34,8 +35,23 @@ async function withBrowser(fn) {
     browser.process()?.kill("SIGKILL");
   }
 }
+// Halaman yang diperiksa tidak boleh menyeret peramban ke jaringan dalam (pengalihan atau sumber daya ke localhost/LAN).
+const PRIVATE_IP = /^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|::$|f[cd]|fe80)/i;
+async function guardInternal(page) {
+  const cache = new Map();
+  const internal = (host) => {
+    if (!cache.has(host)) cache.set(host, dns.lookup(host.replace(/^\[|\]$/g, ""), { all: true }).then((a) => a.some((x) => PRIVATE_IP.test(x.address.replace(/^::ffff:/i, ""))), () => false));
+    return cache.get(host);
+  };
+  await page.setRequestInterception(true);
+  page.on("request", async (req) => {
+    const u = req.url();
+    const blocked = /^https?:/i.test(u) && (await internal(new URL(u).hostname));
+    (blocked ? req.abort("blockedbyclient") : req.continue()).catch(() => {});
+  });
+}
 function done(p) {
   p.then((r) => { console.log(JSON.stringify({ ok: true, ...r })); process.exit(0); })
     .catch((e) => { console.log(JSON.stringify({ ok: false, error: String((e && e.message) || e) })); process.exit(1); });
 }
-module.exports = { withBrowser, ffmpeg, done };
+module.exports = { withBrowser, ffmpeg, guardInternal, done };

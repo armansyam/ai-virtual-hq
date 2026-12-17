@@ -65,6 +65,34 @@ class DmFlow(unittest.TestCase):
             with self.patches():
                 return server.poll_social_dms(force=True)
 
+    def test_staff_are_told_dm_replies_already_exist(self):
+        """Tanpa ini GM mengira DM belum bisa dibalas lalu membuat tugas engineering yang mubazir."""
+        with self.patches():
+            line = server.dm_capability_note()
+        self.assertIn("DM_REPLY", line)
+        self.assertIn("jangan membuat proposal atau tugas engineering", line)
+        self.state["lastError"] = "Instagram: izin belum ada"
+        with self.patches():
+            self.assertIn("izin belum ada", server.dm_capability_note())
+        with self.patches(_social_dm_ids=lambda: {}):
+            self.assertEqual(server.dm_capability_note(), "")
+        with _Patch(hq_social, load_config=lambda: {"meta": {"pageId": PAGE, "pageToken": "t", "igUserId": IG}}):
+            with self.patches():
+                self.assertIn("DM_REPLY", server.social_live_status_line())
+
+    def test_dm_rules_reach_the_reviewer_even_with_a_long_message(self):
+        """Pemeriksa hanya membaca 2500 huruf pertama: batas topik harus ada sebelum isi pesan pelanggan."""
+        text = server._dm_task_instruction("abc", {"platform": "instagram", "fromName": "rina", "text": "x" * 2000})[:2500]
+        for rule in ("hanya membahas produk dan layanan Luxvite", "Topik lain", "support@luxvite.id", "password", "dibantu sistem otomatis"):
+            self.assertIn(rule, text)
+
+    def test_waiting_customers_are_served_first(self):
+        tb = [{"id": f"t{i}", "status": "TODO", "dept": "FINANCE"} for i in range(5)] + [{"id": "dm", "status": "TODO", "dept": "ADMIN", "taskType": "dm_cs"}]
+        ran = []
+        with _Patch(server, load_taskboard=lambda: tb, save_taskboard=lambda t: None, _execute_meeting_tasks_background=lambda t: ran.extend(t)):
+            server.resume_in_progress_tasks()
+        self.assertEqual(ran[0]["id"], "dm")
+
     def test_customer_dm_becomes_cs_task(self):
         self.assertEqual(self.poll(), 1)
         t = self.tb[0]

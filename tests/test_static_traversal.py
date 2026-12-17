@@ -84,6 +84,20 @@ class StaticOverHttp(unittest.TestCase):
             self.assertEqual(status, 403, p)
             self.assertNotIn(b"def _verify_session_token", body)
 
+    def test_head_does_not_reveal_private_files(self):
+        def head(path):
+            c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            c.request("HEAD", path)
+            r = c.getresponse()
+            r.read()
+            c.close()
+            return r.status, r.headers.get("Content-Length"), r.headers.get("Last-Modified")
+
+        for p in ("/server.py", "/.env", "/config/admin_auth.json", "/brand/%2e%2e/server.py", "/tidak-ada"):
+            self.assertEqual(head(p), (403, "0", None), p)
+        self.assertEqual(head("/")[0], 200)
+        self.assertEqual(head("/three.min.js")[0], 200)
+
     def test_legit_static_still_served(self):
         status, body = self.get("/three.min.js")
         self.assertEqual(status, 200)

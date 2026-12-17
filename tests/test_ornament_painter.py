@@ -1,0 +1,86 @@
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+import server
+
+
+@unittest.skipUnless(shutil.which("bwrap") or shutil.which("sandbox-exec"), "butuh sandbox OS")
+class OrnamentPainterTest(unittest.TestCase):
+    def setUp(self):
+        self.work = tempfile.mkdtemp()
+        self.assets = os.path.join(self.work, "assets")
+        os.makedirs(self.assets)
+
+    def tearDown(self):
+        shutil.rmtree(self.work, ignore_errors=True)
+
+    def _script(self, name, body):
+        with open(os.path.join(self.assets, name), "w", encoding="utf-8") as f:
+            f.write(body)
+
+    def test_pillow_script_paints_referenced_png(self):
+        self._script("siger.py", "import sys\nfrom PIL import Image, ImageDraw\nim = Image.new('RGBA', (64, 64))\n"
+                                 "ImageDraw.Draw(im).ellipse((8, 8, 56, 56), fill=(200, 160, 60, 255))\nim.save(sys.argv[1])\n")
+        issues = server._rasterize_theme_assets(self.work, '<div style="background:url(assets/siger.png)"></div>')
+        self.assertEqual(issues, [])
+        from PIL import Image
+        self.assertEqual(Image.open(os.path.join(self.assets, "siger.png")).size, (64, 64))
+
+    def test_script_has_no_network(self):
+        self._script("curi.py", "import sys, socket\nsocket.create_connection(('1.1.1.1', 80), timeout=5)\nopen(sys.argv[1], 'wb').write(b'x')\n")
+        issues = server._rasterize_theme_assets(self.work, "url(assets/curi.png)")
+        self.assertEqual(len(issues), 1)
+        self.assertFalse(os.path.isfile(os.path.join(self.assets, "curi.png")))
+
+    def test_script_cannot_write_outside_work(self):
+        target = os.path.join(tempfile.gettempdir(), "ornamen-bocor-test.txt")
+        if os.path.exists(target):
+            os.remove(target)
+        self._script("bocor.py", f"import sys\nopen({target!r}, 'w').write('x')\nopen(sys.argv[1], 'wb').write(b'x')\n")
+        server._rasterize_theme_assets(self.work, "url(assets/bocor.png)")
+        self.assertFalse(os.path.exists(target))
+
+    def test_render_photos_shared_with_writer(self):
+        sheet = os.path.join(self.work, "m.png")
+        open(sheet, "wb").write(b"png")
+        server._share_render_with_writer(self.work, {"mobile": sheet, "catalog": sheet})
+        self.assertEqual(sorted(os.listdir(os.path.join(self.work, "foto"))), ["sheet-mobile.png"])
+
+
+class ThemePublishTest(unittest.TestCase):
+    def test_slots_come_from_tokens_in_master(self):
+        html = "<img src='{{landingCoverUrl}}'><div style='{{closingBgStyle}}'></div><img src='{{mainPhotoUrl}}'>"
+        self.assertEqual(server.theme_media_slots(html, "EVENT"),
+                         {"LANDING_COVER": {"places": ["Sampul"]}, "CLOSING_COVER": {"places": ["Penutup"]}, "EVENT_PHOTO": {"places": ["Profil"]}})
+        self.assertEqual(server.theme_media_slots("<p>tanpa foto</p>", "WEDDING"), {})
+
+    def _publish(self, verdict, mcp_ok=True):
+        calls = []
+        orig = (server._vision_judge, server.call_remote_mcp_tool)
+        server._vision_judge = lambda *a, **k: verdict
+        server.call_remote_mcp_tool = lambda name, args, **k: (calls.append((name, args)) or {"ok": mcp_ok, "error": "x"})
+        try:
+            meta = {"name": "Uji", "eventType": "WEDDING", "style": "traditional", "concept": "c"}
+            out = server.publish_reviewed_theme("uji-tema", meta, "{{homePhotoUrl}}", {"mobile": "/tmp/m.png"})
+        finally:
+            server._vision_judge, server.call_remote_mcp_tool = orig
+        return out, calls
+
+    def test_dimas_pass_lets_bima_publish(self):
+        (ok, note), calls = self._publish('{"hp":true,"adat":true,"foto":true,"beda":true,"issues":[]}')
+        self.assertTrue(ok)
+        self.assertEqual(calls, [("luxvite_set_theme_active", {"themeId": "uji-tema", "active": True, "reviewedBy": "Dimas",
+                                                               "mediaSlots": {"HOME_PHOTO": {"places": ["Seksi pembuka"]}}})])
+
+    def test_any_failed_check_keeps_draft(self):
+        (ok, note), calls = self._publish('{"hp":true,"adat":false,"foto":true,"beda":true,"issues":["siger dipakai sebagai pola"]}')
+        self.assertFalse(ok)
+        self.assertEqual(calls, [])
+        self.assertIn("adat", note)
+
+
+if __name__ == "__main__":
+    unittest.main()

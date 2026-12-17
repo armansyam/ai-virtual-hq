@@ -222,6 +222,14 @@ def build_reply(from_addr, from_name, to_addr, subject, body, in_reply_to, refer
     return m
 
 
+def build_new(from_addr, from_name, to_addr, subject, body, support_footer_addr=""):
+    """Email pertama (bukan balasan): subjek apa adanya, plus cara berhenti dihubungi bagi klien email."""
+    m = build_reply(from_addr, from_name, to_addr, subject, body, "", "", support_footer_addr)
+    m.replace_header("Subject", _clean_hdr(subject))
+    m["List-Unsubscribe"] = f"<mailto:{_clean_hdr(from_addr)}?subject=berhenti>"
+    return m
+
+
 def send_reply(user, password, msg):
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=TIMEOUT) as s:
         s.starttls(context=ssl.create_default_context())

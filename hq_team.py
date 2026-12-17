@@ -20,8 +20,8 @@ DEPT_KEYS = ("SOCIAL", "THEMES", "GROWTH", "ENGINEERING", "FINANCE", "ADMIN")
 TEAM = [
     {
         "id": 10, "skill": "luxvite-strategi-bisnis", "name": "Raka", "room": "ADMIN", "lead": True, "role": "General Manager",
-        "job": "Menetapkan 3 prioritas mingguan dari angka live dan memeriksa hasil lead yang bekerja sendiri.",
-        "output": "Prioritas minggu ini + keputusan QA",
+        "job": "Memegang target order: menetapkan 1-2 percobaan tiap minggu (pemilik + ukuran), menghentikan kerja yang tidak menuju order (kecuali tema), dan melapor ke CEO tiap Jumat.",
+        "output": "Laporan target order mingguan + percobaan minggu depan",
         "kpi": {"scope": "business", "target": 0, "label": "Order lunas & omzet bulan ini vs target CEO"},
         "kw": [], "shirtColor": 0xf59e0b, "hairColor": 0x1c1917,
     },
@@ -49,22 +49,22 @@ TEAM = [
     {
         "id": 5, "skill": "luxvite-theme-lab", "name": "Bima", "room": "THEMES", "lead": True, "role": "Lead Produk Tema & Kurator Desain",
         "job": "Meriset tren dari sumber web, memilih konsep yang belum ada di katalog, dan mengkritik tampilan draf sampai lolos.",
-        "output": "1 draf tema lolos kritik visual >= 7 per minggu (dikerjakan Vino)",
-        "kpi": {"scope": "dept", "target": 1, "label": "Draf tema lolos / minggu"},
+        "output": "3 tema per minggu lolos kritik visual >= 7 dan terbit setelah cek Dimas (dikerjakan Vino)",
+        "kpi": {"scope": "dept", "target": 3, "label": "Tema lolos / minggu"},
         "kw": ["riset tren", "portfolio", "kurasi"], "shirtColor": 0xf97316, "hairColor": 0x1c1917,
     },
     {
         "id": 13, "skill": "luxvite-theme-lab", "name": "Vino", "room": "THEMES", "lead": False, "role": "Desainer & Pengembang Tema",
         "job": "Menulis brief per seksi dan master tema baru di Theme Atelier sampai masuk Draft Themes.",
         "output": "THEME_DRAFT",
-        "kpi": {"scope": "pic", "target": 1, "label": "Draf tema terkirim / minggu"},
+        "kpi": {"scope": "pic", "target": 3, "label": "Tema terkirim / minggu"},
         "kw": ["tema", "draf", "master", "html", "palet", "desain", "theme", "builder"], "shirtColor": 0x6366f1, "hairColor": 0x1e293b,
     },
     {
         "id": 15, "skill": "luxvite-mitra-wo", "name": "Aldo", "room": "GROWTH", "lead": True, "role": "Lead Growth & Mitra WO",
-        "job": "Menyiapkan paket penawaran mitra (WO, MUA, fotografer, venue) siap kirim dan kupon kampanye dalam batas Finance.",
-        "output": "OUTPUT_FILE (paket outreach)",
-        "kpi": {"scope": "pic", "target": 1, "label": "Paket outreach mitra / minggu"},
+        "job": "Menyiapkan kupon kampanye dalam batas Finance dan materi promo saat diminta. Tidak mencari calon mitra.",
+        "output": "OUTPUT_FILE (materi promo)",
+        "kpi": {"scope": "pic", "target": 0, "label": "Materi promo / minggu (sesuai permintaan)"},
         "kw": ["mitra", "wo", "mua", "eo", "fotografer", "venue", "outreach", "b2b", "partner", "kupon", "komunitas"], "shirtColor": 0x10b981, "hairColor": 0x1e293b,
     },
     {
@@ -100,11 +100,13 @@ TEAM = [
 ]
 
 TEAM_BY_ID = {m["id"]: m for m in TEAM}
+USED_BASED_ROOMS = ("SOCIAL", "THEMES")
 GM = TEAM_BY_ID[GM_ID]
 
 # Bukti kerja yang ditulis sistem (bukan agen) saat hasil benar-benar tersimpan.
 EVIDENCE_BY_DEPT = {
-    "SOCIAL": ("✅ Paket posting tersimpan", "✅ Reels dirender"),
+    # "✅ Posting " ditempel sistem setelah social.publish berhasil (tayang atau masuk antrean persetujuan posting pertama).
+    "SOCIAL": ("✅ Paket posting tersimpan", "✅ Reels dirender", "✅ Posting "),
     "THEMES": ("✅ Draf tema",),
     "GROWTH": ("✅ File hasil kerja tersimpan", "✅ Kampanye DM diajukan"),
     "ADMIN": ("✅ File hasil kerja tersimpan", "✅ Draf balasan email tersimpan", "✅ Draf balasan DM tersimpan"),
@@ -176,7 +178,9 @@ def pick_pic(dept, text, pic_id=None, delivered=None):
     if not pool:
         raise ValueError(f"Departemen {dept} tidak punya pembuat hasil.")
     if pic_id is not None:
-        chosen = next((m for m in pool if m["id"] == int(pic_id)), None)
+        # Pilihan eksplisit dihormati untuk siapa pun di departemen itu, termasuk GM/lead (mis. CEO menugaskan Raka langsung).
+        chosen = next((m for m in pool if m["id"] == int(pic_id)), None) or next(
+            (m for m in TEAM if m["id"] == int(pic_id) and m["room"] == dept), None)
         if chosen:
             return chosen
     low = str(text or "").lower()
@@ -282,14 +286,37 @@ def dept_quota(dept, events, active_tasks=0, backlog=0, now_ts=None):
     if passed >= target and active_tasks >= EXTRA_ACTIVE_LIMIT:
         return {**base, "open": False, "code": "busy", "reason": f"{active_tasks} tugas lanjutan masih berjalan (batas paralel {EXTRA_ACTIVE_LIMIT}); target minimum sudah {passed}/{target}"}
     if unresolved >= STUCK_UNRESOLVED_LIMIT:
-        return {**base, "open": False, "code": "stuck", "reason": f"{unresolved} tugas revisi/gagal belum selesai; tim mendiagnosis penyebabnya dulu"}
+        # Tanpa judul, rapat pernah membaca "9 tugas" Themes sebagai "9 tema rusak di toko" lalu mengejarnya berhari-hari.
+        names = "; ".join(f"'{str(e.get('title') or '')[:45]}'" for e in [x for x in latest if x.get("result") != "PASS"][:3])
+        return {**base, "open": False, "code": "stuck", "reason":
+                f"{unresolved} tugas revisi/gagal belum selesai (tugas kerja internal tim, BUKAN produk atau tema yang rusak di toko; "
+                f"contoh: {names}); tim mendiagnosis penyebabnya dulu"}
     if backlog >= limit:
         return {**base, "open": False, "code": "backlog", "reason": f"{backlog} hasil belum dipakai (batas {limit}); produksi berhenti dulu"}
     return {**base, "open": True, "code": "", "reason": ""}
 
 
+# Laporan Jumat GM kepada CEO (arahan CEO 17 Des 2026): empat baris, berbasis angka dari alat, bukan dokumen panjang.
+GM_REPORT_TITLE = "Laporan target order mingguan"
+GM_REPORT_INSTRUCTION = (
+    "Kamu Raka, pemegang target order (10 orang coba gratis dan 1 pembayar sampai 31 Des 2026; target berikutnya ditetapkan CEO). "
+    "Tulis SATU laporan singkat (OUTPUT_FILE md) dengan empat baris wajib:\n"
+    "1. Angka minggu ini dari alat (luxvite_get_business_kpi_report): pendaftar, coba gratis, order lunas, dibanding minggu lalu. Yang tidak terbaca tulis 'belum terbaca'.\n"
+    "2. Yang dicoba minggu ini, dengan bukti (file, posting tayang, angka). Tanpa bukti = tulis 'tidak dijalankan'.\n"
+    "3. Hasilnya: berhasil, gagal, atau belum terukur. Cara yang gagal dua minggu berturut-turut WAJIB diganti, bukan diulang.\n"
+    "4. Yang kamu butuhkan dari CEO (tindakan yang hanya CEO bisa), maksimal 3.\n"
+    "Lalu 1-2 percobaan minggu depan: pemilik, langkah, ukuran berhasil, kapan dinilai, hanya dengan kemampuan yang benar-benar ada "
+    "(tim tidak bisa mengirim DM atau menyapa orang). Teruskan ke pemiliknya lewat team propose."
+)
+GM_REPORT_WEEKDAY = 4  # Jumat
+
+
 def routine_due(dept, events, tasks, now_ts=None):
     """(PIC, judul, instruksi) pekerjaan wajib minggu ini yang belum dibuat, atau None."""
+    now_ts = now_ts if now_ts is not None else time.time()
+    if (dept == GM["room"] and datetime.fromtimestamp(now_ts).weekday() >= GM_REPORT_WEEKDAY
+            and not find_duplicate(GM_REPORT_TITLE, dept, tasks, threshold=0.9, now_ts=now_ts)):
+        return GM, GM_REPORT_TITLE, GM_REPORT_INSTRUCTION
     for m in underfilled_makers(dept, events, now_ts):
         if m["id"] in ROUTINES:
             title, instr = ROUTINES[m["id"]]
@@ -351,6 +378,12 @@ def build_scoreboard(events, queue, usage, business=None, tasks=None, now_ts=Non
                 row["status"] = "TIDAK TERBACA" if not pct else ("TERCAPAI" if row["percent"] >= 100 else ("SESUAI JALUR" if row["percent"] >= 60 else "TERTINGGAL"))
                 row["note"] = "rata-rata capaian target bisnis"
         else:
+            # Social & Themes dinilai dari hasil yang benar-benar dipakai (posting tayang, tema terbit), bukan sekadar lulus QA.
+            if m["room"] in USED_BASED_ROOMS:
+                lulus = done
+                done = row["used"]
+                row["done"] = done
+                row["percent"] = min(100, round(done * 100 / target)) if target else None
             if done >= target:
                 row["status"] = "TERCAPAI"
             elif waiting and done + len(waiting) >= target:
@@ -359,7 +392,8 @@ def build_scoreboard(events, queue, usage, business=None, tasks=None, now_ts=Non
                 row["status"] = "SESUAI JALUR" if done else "BELUM MULAI"
             else:
                 row["status"] = "TERTINGGAL"
-            row["note"] = f"{done}/{target} hasil lulus QA"
+            row["note"] = (f"{done}/{target} hasil dipakai (tayang/terbit) · {lulus} lulus QA" if m["room"] in USED_BASED_ROOMS
+                           else f"{done}/{target} hasil lulus QA")
         rows.append(row)
     makers_rows = [r for r in rows if r["scope"] == "pic"]
     return {

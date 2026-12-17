@@ -2,7 +2,7 @@
 // Pemakaian: node snap-url.js <url> <outDir>   → {"ok":true,"files":[...]}
 const fs = require("fs");
 const path = require("path");
-const { withBrowser, done } = require("./browser");
+const { withBrowser, guardInternal, done } = require("./browser");
 const [url, outDir] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -12,6 +12,7 @@ done(withBrowser(async (browser) => {
   const files = [];
   const open = async (vp, ua) => {
     const page = await browser.newPage();
+    await guardInternal(page);
     if (ua) await page.setUserAgent(ua);
     await page.setViewport(vp);
     await page.goto(url, { waitUntil: "networkidle2", timeout: 30000 }).catch(async () => {
