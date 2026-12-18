@@ -164,6 +164,47 @@ class DailyCapTest(unittest.TestCase):
             server.theme_week_progress, server.tools_readiness, server._active_theme_list = orig
 
 
+class PublishSeesSheetsTest(unittest.TestCase):
+    def test_dimas_gets_sheets_that_still_exist_after_workdir_cleanup(self):
+        import tempfile
+        data = tempfile.mkdtemp(prefix="hq-uji-terbit-")
+        seen = {}
+
+        def fake_check(work, event_type):
+            shots = os.path.join(work, "shots")
+            os.makedirs(shots, exist_ok=True)
+            p = os.path.join(shots, "sheet-mobile.png")
+            open(p, "wb").write(b"png")
+            return {"ok": True, "issues": [], "sheets": {"mobile": p}, "html": "<html>{{landingCoverUrl}}</html>"}
+
+        def fake_publish(slug, meta, html, sheets, research=""):
+            seen["exists"] = all(os.path.isfile(p) for p in sheets.values())
+            return False, "uji"
+
+        patches = {
+            "DATA_DIR": data, "theme_week_progress": lambda now_ts=None: (0, 0), "tools_readiness": lambda: [],
+            "_active_theme_list": lambda: [], "latest_theme_research": lambda: ("", 0),
+            "_prepare_atelier_workdir": lambda work, spec, et, research: [], "_atelier_writer_prompt": lambda spec, et: "tulis",
+            "_load_atelier_checkpoint": lambda slug, work: None, "_atelier_writer_turn": lambda m, w, et, st: ("ok", "uji"),
+            "_atelier_check": fake_check, "_share_render_with_writer": lambda w, s: None,
+            "critique_theme_draft": lambda *a, **k: {"round": 1, "score": 8, "verdict": "PASS", "strengths": [], "issues": [], "fixes": []},
+            "call_remote_mcp_tool": lambda *a, **k: {"ok": True}, "publish_reviewed_theme": fake_publish,
+            "update_world_state": lambda *a, **k: None, "bump_world_chat_version": lambda *a, **k: None,
+            "load_content_queue": lambda: [], "save_content_queue": lambda q: None,
+        }
+        orig = {k: getattr(server, k) for k in patches}
+        for k, v in patches.items():
+            setattr(server, k, v)
+        spec = {"slug": "uji-terbit", "name": "Uji", "style": "modern", "eventType": "WEDDING", "concept": "k" * 220,
+                "sections": {k: "x" * 50 for k in server.THEME_BRIEF_SECTIONS}}
+        try:
+            server.create_theme_draft_from_spec(spec)
+        finally:
+            for k, v in orig.items():
+                setattr(server, k, v)
+        self.assertTrue(seen.get("exists"), "foto untuk Dimas harus masih ada setelah folder kerja dihapus")
+
+
 class PhotoSlotAutofixTest(unittest.TestCase):
     BP = ("<html><head><style>/* {x} */ .cover-overlay { background: url('{{landingCoverUrl}}') center/cover; }\n"
           "@media (min-width: 1024px) { .desktop-hero { background: url('{{sidebarPhotoUrl}}'); } .cover-overlay { background-image: url('{{landingCoverDesktopUrl}}'); } }\n"

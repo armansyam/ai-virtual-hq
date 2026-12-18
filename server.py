@@ -14322,6 +14322,8 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
             if best is not None:
                 for src in best["sheets"].values():
                     shutil.copy(src, os.path.join(out_dir, os.path.basename(src)))
+                # Folder kerja dihapus di finally; Dimas harus melihat salinan di out_dir, bukan path folder kerja.
+                best["sheets"] = {k: os.path.join(out_dir, os.path.basename(src)) for k, src in best["sheets"].items()}
             # Hemat disk: draf lolos cukup foto final; draf gagal cukup foto giliran terakhir sebagai bukti untuk QA.
             keep_prefix = "" if best is not None else f"r{turn}-"
             for fname in os.listdir(out_dir):
