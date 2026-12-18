@@ -12914,7 +12914,8 @@ def _atelier_api_run(agent_id, model_id, endpoint, api_key, message, work, event
 
     if not state.get("bootstrapped"):
         ctx_block = (
-            f"=== RESEP.md (ikuti urutannya) ===\n{_read_work_txt('RESEP.md', 9000)}\n\n"
+            f"=== RESEP.md (ikuti urutannya) ===\n{_read_work_txt('RESEP.md', 14000)}\n\n"
+            f"=== PANDUAN-TEKS.md ===\n{_read_work_txt('PANDUAN-TEKS.md', 5000)}\n\n"
             f"=== KONTRAK.md ===\n{_read_work_txt('KONTRAK.md', 6000)}\n\n"
             f"=== BRIEF.md ===\n{_read_work_txt('BRIEF.md', 5000)}\n\n"
             f"=== RISET.md (ringkas) ===\n{_read_work_txt('RISET.md', 4000)}\n\n"
@@ -13524,11 +13525,11 @@ def _theme_sheets(shots_dir, event_type):
     files = sorted(f for f in os.listdir(shots_dir) if f.endswith(".png") and not f.startswith("sheet-"))
     pick = lambda pre: [os.path.join(shots_dir, f) for f in files if f.startswith(pre)]
     sheets = {
-        "mobile": grid(pick("mobile-"), (300, 650), 5, os.path.join(shots_dir, "sheet-mobile.png")),
+        "mobile": grid(pick("mobile-"), (300, 508), 5, os.path.join(shots_dir, "sheet-mobile.png")),  # 390x660 = HP di browser
         "desktop": grid(pick("desktop-"), (960, 600), 2, os.path.join(shots_dir, "sheet-desktop.png")),
     }
     if pick("bg-mobile-"):
-        sheets["bg"] = grid(pick("bg-mobile-"), (300, 650), 4, os.path.join(shots_dir, "sheet-bg.png"))
+        sheets["bg"] = grid(pick("bg-mobile-"), (300, 508), 4, os.path.join(shots_dir, "sheet-bg.png"))
     peers = [t.split(" ")[0] for t in _active_theme_list() if f"({event_type}," in t][:15]
     thumbs = [p for p in (_theme_shot(t, "mobile") for t in peers) if p]
     if thumbs:
@@ -13658,14 +13659,35 @@ def _prepare_atelier_workdir(work, spec, event_type, research):
             "7. Semua token engine berikut WAJIB tetap ada persis (diisi engine saat render): " + ", ".join("{{" + t + "}}" for t in tokens) + ".\n"
             "8. Semua label Studio berikut WAJIB tetap ada sebagai atribut data-lux-field pada elemen teksnya (tanpa ornamen di dalam elemen itu): "
             + ", ".join(fields) + ".\n"
-            "9. Tema harus responsif: HP 390px dan desktop 1440px (pola split/kolom seperti blueprint boleh dirombak, asal rapi).\n"
-            "10. Referensi di folder `referensi/` hanya untuk dipelajari polanya (master lama, sebagian token-nya usang). Jangan menyalin desainnya.\n"
+            "9. Tema harus responsif di HP 360x640, 375x667, 390x660 (iPhone di browser), 430x932 dan desktop 1366x768/1440x900. Sampul tepat satu layar tanpa scroll; ukuran huruf diskala, bukan angka mati (RESEP bagian F, PANDUAN-TEKS.md).\n"
+            "10. Referensi di folder `referensi/` adalah master katalog yang sudah terbukti. TAMPILANNYA jangan disalin, tetapi TEKNIKNYA wajib dipakai (faktor panjang nama --lux-name-fit, tinggi sampul svh/dvh, token, slot foto): lihat RESEP bagian F.\n"
         )
     recipe = _atelier_recipe(event_type)
     if recipe:
         with open(os.path.join(work, "RESEP.md"), "w", encoding="utf-8") as f:
             f.write(recipe)
+    guide = _display_text_guide()
+    if guide:
+        with open(os.path.join(work, "PANDUAN-TEKS.md"), "w", encoding="utf-8") as f:
+            f.write(guide)
     return copied
+
+
+THEME_GUIDE_DOC = os.path.join("docs", "PANDUAN_PEMBUATAN_TEMA_BARU.md")
+
+
+def _display_text_guide():
+    """Bagian 4B panduan resmi tema Luxvite (teks tampilan diskala, faktor panjang nama). Dulu tidak pernah sampai ke penulis."""
+    try:
+        with open(os.path.join(_theme_project_path(), THEME_GUIDE_DOC), encoding="utf-8") as f:
+            doc = f.read()
+    except OSError:
+        return ""
+    m = re.search(r"^## 4B\.[\s\S]*?(?=^---\s*$|^## (?!4B))", doc, re.M)
+    if not m:
+        return ""
+    return ("# Panduan resmi Luxvite: teks tampilan di ponsel\n(Disalin dari " + THEME_GUIDE_DOC + " bagian 4B. Wajib diikuti.)\n\n"
+            + m.group(0).strip() + "\n")
 
 
 BLANK_SCREEN_STDDEV = 8.0  # dikalibrasi 25 Nov: layar kosong ≈ 2.9, layar berisi 16–98 (simpangan baku piksel abu-abu)
@@ -13955,6 +13977,29 @@ def _autofix_photo_slots(html, bp_html):
     return html, fixed
 
 
+def _cover_fit_issues(fit, fixed_text=()):
+    """Hasil cek sampul shoot.js (5 ukuran layar) → masalah teknis untuk penulis. Satu baris per ukuran layar."""
+    out = []
+    for r in fit or []:
+        if not r.get("found", True):
+            continue
+        if r.get("issues"):
+            out.append(f"Sampul tidak pas satu layar di {r.get('viewport')}: {'; '.join(r['issues'][:4])}. "
+                       "Sampul wajib tepat 100svh tanpa scroll; foto & jarak menyusut lebih dulu, huruf diskala (RESEP bagian F).")
+    if fixed_text:
+        out.append("Ukuran huruf sampul tidak ikut layar (sama persis di 360 dan 430 px): " + "; ".join(list(fixed_text)[:3])
+                   + ". Pakai rumus clamp() + vw/svh, bukan angka mati (RESEP bagian F).")
+    return out
+
+
+def _name_fit_issues(html):
+    """Semua master katalog mengalikan ukuran nama dengan faktor panjang nama dari engine; master baru wajib sama."""
+    if "--lux-name-fit" not in html:
+        return ["Nama mempelai/tokoh tidak memakai faktor panjang nama engine: font-size nama wajib "
+                "calc(clamp(...) * var(--lux-name-fit, 1)) (satu nama: --lux-name-fit-single). Lihat RESEP bagian F."]
+    return []
+
+
 def _atelier_check(work, event_type):
     """Audit kontrak + render data demo + foto. Mengembalikan dict berisi masalah teknis dan lembar foto."""
     src_master = os.path.join(work, "master.html")
@@ -14010,6 +14055,8 @@ def _atelier_check(work, event_type):
         if not extra:
             style_issues, bp_sheet = _section_style_issues(info.get("fingerprint") or {}, event_type)
             tech += style_issues
+            tech += _cover_fit_issues(info.get("fit"), info.get("fixedText") or ())
+            tech += _name_fit_issues(html)
             if bp_sheet and os.path.isfile(bp_sheet):
                 shutil.copy(bp_sheet, os.path.join(shots_dir, "ref-blueprint.png"))
     sheets = _theme_sheets(shots_dir, event_type)
@@ -14051,7 +14098,7 @@ def critique_theme_draft(meta, sheets, research, round_no, prev_issues):
     files = ", ".join(names[k] for k in sheets)
     prompt = (
         "Kamu Bima, manajer Dept Theme Lab Luxvite dan kurator desain yang tegas. Buka dan LIHAT gambar berikut di folder kerja: "
-        f"{files}. sheet-mobile = HP 390px (sampul lalu isi digulir); sheet-desktop = 1440px; sheet-bg = tampilan saat klien mengunggah "
+        f"{files}. sheet-mobile = HP 390x660 (layar iPhone di browser: sampul, sampul di HP kecil 360x640, lalu isi digulir); sheet-desktop = 1440px; sheet-bg = tampilan saat klien mengunggah "
         "foto latar sendiri (slot media); sheet-catalog = tema aktif semode yang sudah dijual (pembanding); ref-blueprint = tampilan "
         "BAWAAN blueprint yang tidak boleh ditiru.\n"
         f"Tema: {meta['name']} ({meta['eventType']}, {meta['style']}). Konsep: {meta.get('concept', '')[:1500]}\n"
@@ -14127,7 +14174,7 @@ def _atelier_revision_message(spec, event_type, body):
         "Ini giliran REVISI. Aturan hemat:\n"
         "- JANGAN menulis ulang master.html dari awal dan jangan memakai Write pada master.html. Pakai Edit pada bagian yang dikritik saja.\n"
         "- Jangan membaca seluruh master.html; pakai Grep untuk menemukan kelas/seksi yang perlu diubah, lalu Read bagian itu saja.\n"
-        "- Baca KONTRAK.md/BRIEF.md hanya bila perlu memastikan aturan. Untuk masalah teknis, cari jawabannya di RESEP.md bagian B–E.\n"
+        "- Baca KONTRAK.md/BRIEF.md hanya bila perlu memastikan aturan. Untuk masalah teknis, cari jawabannya di RESEP.md bagian B–F dan PANDUAN-TEKS.md.\n"
         "- Pertahankan bagian yang tidak dikritik apa adanya.\n\n"
         f"{body}\n\nSetelah selesai, balas ringkas: apa yang kamu ubah."
     )
@@ -14136,7 +14183,7 @@ def _atelier_revision_message(spec, event_type, body):
 def _atelier_writer_prompt(spec, event_type):
     return (
         "Kamu Vino, desainer-developer master tema di Dept Theme Lab Luxvite. Kamu bekerja di folder kerja ini saja.\n"
-        "Baca dulu RESEP.md (urutan kerja dan cara lolos pemeriksaan, ikuti urutannya), lalu KONTRAK.md (aturan wajib), BRIEF.md (konsep), "
+        "Baca dulu RESEP.md (urutan kerja dan cara lolos pemeriksaan, ikuti urutannya; bagian F = teknik yang wajib sama) dan PANDUAN-TEKS.md (ukuran huruf diskala), lalu KONTRAK.md (aturan wajib), BRIEF.md (konsep), "
         "RISET.md (tren dari web), blueprint.html (kerangka engine & skrip runtime "
         "terbaru), dan folder referensi/ (tema katalog untuk dipelajari polanya).\n"
         f"Tugas: tulis tema BARU '{spec.get('name')}' (mode {event_type}, gaya {spec.get('style')}) sebagai berkas master.html.\n"
@@ -14444,12 +14491,12 @@ def dimas_review_theme(meta, sheets, research=""):
     images = [(names[k], sheets[k]) for k in names if sheets.get(k)]
     prompt = (
         "Kamu Dimas, QA Tema & Kurator Katalog Luxvite. Tema ini sudah lolos kritik desain Bima. Tugasmu memutuskan apakah tema LAYAK DIJUAL "
-        "di katalog publik. Lihat: sheet-mobile (HP 390px), sheet-desktop (1440px), sheet-bg (saat klien mengunggah foto latar sendiri), "
+        "di katalog publik. Lihat: sheet-mobile (HP 390x660 = iPhone di browser, termasuk sampul di HP kecil 360x640), sheet-desktop (1440px), sheet-bg (saat klien mengunggah foto latar sendiri), "
         "sheet-catalog (tema yang sudah dijual).\n"
         f"Tema: {meta['name']} ({meta['eventType']}, {meta['style']}). Konsep: {str(meta.get('concept') or '')[:1200]}\n"
         + (f"Lembar riset/adat ringkas: {research[:1500]}\n" if research else "")
         + "Empat syarat, semuanya wajib:\n"
-        "1. hp: tampil benar di HP: tidak ada teks terpotong, bertumpuk, tak terbaca, atau tombol tenggelam.\n"
+        "1. hp: tampil benar di HP: sampul pas satu layar (juga di HP kecil 360x640), tidak ada teks terpotong, bertumpuk, tak terbaca, atau tombol tenggelam.\n"
         "2. adat: unsur budaya (busana, ornamen, warna, istilah) tepat dan sopan; tidak ada simbol sakral sebagai hiasan. Tema non-adat: konsepnya konsisten.\n"
         "3. foto: foto dan teks klien bisa menggantikan isi demo, dan tampilan tetap baik di sheet-bg.\n"
         "4. beda: jelas berbeda dari tema di sheet-catalog, bukan variasi warna saja.\n"

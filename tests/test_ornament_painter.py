@@ -226,6 +226,43 @@ class VisionImageShrinkTest(unittest.TestCase):
         shutil.rmtree(d, ignore_errors=True)
 
 
+class CoverFitTest(unittest.TestCase):
+    def test_cover_fit_results_become_issues(self):
+        fit = [{"viewport": "390x660", "found": True, "issues": ["sampul bisa di-scroll"]},
+               {"viewport": "430x932", "found": True, "issues": []},
+               {"viewport": "1366x768", "found": False}]
+        out = server._cover_fit_issues(fit, ['cover-names "Raditya & Alana" 56px'])
+        self.assertEqual(len(out), 2)
+        self.assertIn("390x660", out[0])
+        self.assertIn("angka mati", out[1])
+        self.assertEqual(server._cover_fit_issues([{"viewport": "360x640", "issues": []}]), [])
+
+    def test_name_fit_required(self):
+        self.assertTrue(server._name_fit_issues(".cover-names{font-size:clamp(3.5rem,15vw,4rem)}"))
+        self.assertEqual(server._name_fit_issues(".n{font-size:calc(clamp(1.7rem,11vw,3.6rem) * var(--lux-name-fit, 1))}"), [])
+
+    def test_display_text_guide_extracts_section_4b(self):
+        import tempfile
+        root = tempfile.mkdtemp(prefix="hq-uji-panduan-")
+        os.makedirs(os.path.join(root, "docs"))
+        with open(os.path.join(root, server.THEME_GUIDE_DOC), "w", encoding="utf-8") as f:
+            f.write("## 4. Lain\nx\n\n## 4B. Teks Tampilan di Ponsel\nPakai --lux-name-fit.\n\n---\n\n## 5. Registrasi\ny\n")
+        orig = server._theme_project_path
+        server._theme_project_path = lambda: root
+        try:
+            g = server._display_text_guide()
+        finally:
+            server._theme_project_path = orig
+            shutil.rmtree(root, ignore_errors=True)
+        self.assertIn("--lux-name-fit", g)
+        self.assertNotIn("Registrasi", g)
+
+    def test_recipe_has_must_keep_section(self):
+        r = server._atelier_recipe("WEDDING")
+        self.assertIn("## F. Boleh beda, wajib sama", r)
+        self.assertIn("100svh", r)
+
+
 class PhotoSlotAutofixTest(unittest.TestCase):
     BP = ("<html><head><style>/* {x} */ .cover-overlay { background: url('{{landingCoverUrl}}') center/cover; }\n"
           "@media (min-width: 1024px) { .desktop-hero { background: url('{{sidebarPhotoUrl}}'); } .cover-overlay { background-image: url('{{landingCoverDesktopUrl}}'); } }\n"

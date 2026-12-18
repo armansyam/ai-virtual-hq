@@ -37,7 +37,8 @@ Artinya: rombak **tata letak** seksi, bukan hanya warnanya. Pola yang terbukti b
 - **Perataan**: blueprint hampir selalu rata tengah. Pakai rata kiri/kanan, atau komposisi asimetris.
 - **Kolom**: blueprint 1 kolom. Pakai `display:grid` 2 kolom (nomor besar | isi), atau baris horizontal `scroll-snap`.
 - **Lebar**: blueprint memakai lebar ±90%. Pakai kartu sempit bertumpuk miring, atau blok penuh tepi ke tepi.
-- **Skala huruf**: angka/judul ekstrem besar (clamp 48–96px) berdampingan dengan label kecil.
+- **Skala huruf**: kontras tegas antara judul besar dan label kecil. Ukuran tetap memakai rumus diskala di bagian F
+  (batas minimum kecil, batas maksimum = ukuran desktop), bukan angka besar yang mati.
 - **Bentuk**: sudut tajam vs pil, bingkai ganda, `clip-path` (lengkung, potongan miring), `writing-mode: vertical-rl` untuk label samping.
 
 Contoh per seksi (sesuaikan dengan brief):
@@ -58,6 +59,48 @@ Seksi `kisah/acara/galeri/hadiah/ucapan` diisi engine dengan kelas tetap; rombak
 - [ ] Tidak ada #hex/rgb()/hsl() di luar `:root`.
 - [ ] Tiap seksi di bagian E berbeda bentuk dari ciri bawaannya (perataan, kolom, lebar, atau skala huruf).
 - [ ] Tidak ada URL luar, @import, atau CDN.
+- [ ] Semua butir "Wajib sama" di bagian F terpenuhi (sampul satu layar, huruf diskala, `--lux-name-fit`).
+
+## F. Boleh beda, wajib sama
+
+Tema di folder `referensi/` adalah master katalog yang sudah terbukti di undangan klien. Pisahkan dua hal ini:
+
+**Boleh (dan harus) beda dari tema katalog:** palet, pasangan font, tata letak tiap seksi, bentuk kartu, ornamen, gerak.
+
+**Wajib sama (teknik, ambil dari referensi/ dan blueprint, jangan dibuang saat merombak):**
+
+1. **Sampul tepat satu layar, tidak bisa di-scroll.** Diperiksa otomatis di 360x640, 375x667, 390x660 (iPhone di browser,
+   bilah alamat sudah memotong layar), 430x932, dan desktop 1366x768. Tinggi HP yang dipakai adalah area yang TERLIHAT.
+   - Wadah sampul: `height: 100vh; height: 100svh; max-height: 100svh; overflow: hidden;` dengan
+     `display: flex; flex-direction: column;` (svh = tinggi saat bilah browser tampil, aman untuk semua HP).
+   - Urutan menyusut di layar pendek: **foto dulu**, lalu jarak, lalu huruf. Foto mengisi sisa ruang:
+     `flex: 1 1 auto; min-height: 0;` (atau tinggi `clamp(120px, 34svh, 420px)`), bukan tinggi tetap atau `aspect-ratio`
+     yang dihitung dari lebar saja.
+   - Jarak antarblok diskala tinggi layar: `margin: clamp(6px, 2svh, 22px) 0;`.
+   - Yang SELALU terlihat: nama, tanggal, nama tamu, tombol Buka Undangan. Yang boleh hilang di layar pendek:
+     ```css
+     @media (max-height: 700px) { .cover-subtitle, .cover-ornament-extra { display: none; } }
+     ```
+   - Desktop (≥ 900px): sampul berada di panel kanan 460px; kembalikan ukuran huruf desktop lewat `@media (min-width: 600px)`.
+
+2. **Ukuran huruf tampilan diskala, bukan angka mati** (lengkapnya di PANDUAN-TEKS.md). Nama, judul, angka besar
+   (≥ 20px) memakai rumus yang mengikuti lebar DAN tinggi layar, dengan batas minimum kecil:
+   ```css
+   .cover-names {
+     font-size: calc(clamp(1.7rem, min(11.4vw - 6px, 7.2svh), 3.6rem) * var(--lux-name-fit, 1));
+     line-height: 1.05;   /* tanpa satuan, ikut mengecil bersama huruf */
+   }
+   ```
+   - Di HP, huruf paling besar 10% lebar layar (39px di 390px). Jangan `clamp(3.5rem, 15vw, 4rem)`: minimumnya
+     56px untuk semua HP, itu angka mati dan membuat sampul meluber.
+   - Ukuran yang sama persis di 360px dan 430px dianggap angka mati dan GAGAL.
+   - Jangan menimpa ukuran nama dengan `@media (max-width: ...)`; rumus di atas sudah menangani HP kecil.
+
+3. **Faktor panjang nama dari engine.** Elemen yang berisi kedua nama / `{{mainName}}` / `{{eventTitle}}` dikali
+   `var(--lux-name-fit, 1)`; satu nama dikali `var(--lux-name-fit-single, 1)`. Semua tema katalog memakainya, sehingga
+   nama panjang ("Muhammad Rizky & Nurul Aisyah") otomatis mengecil dan tidak merusak sampul.
+
+4. Token warna di `:root`, slot foto klien (bagian B), skrip blueprint, id dan `data-lux-field`: sama seperti blueprint.
 
 ## E. Ciri bawaan blueprint per seksi (dari render terakhir)
 
