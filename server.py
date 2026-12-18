@@ -8175,12 +8175,34 @@ def vision_combos():
         return list(_VISION_LIST.get("combos") or [])
 
 
+VISION_SEND_MAX_BYTES = 300 * 1024   # di atas ini gambar dikecilkan sebelum dikirim ke model 9router
+VISION_SEND_MAX_SIDE = 1600
+
+
+def _vision_image_bytes(p):
+    """(mime, bytes) untuk dikirim ke model vision. Foto besar (lembar tema PNG ~1 MB) dikecilkan jadi JPEG:
+    4 lembar asli ~3 MB membuat gpt-4.1 dkk. kehabisan waktu / HTTP 413, lalu penilaian jatuh ke kuota Claude."""
+    with open(p, "rb") as f:
+        data = f.read()
+    mime = mimetypes.guess_type(p)[0] or "image/jpeg"
+    if len(data) <= VISION_SEND_MAX_BYTES:
+        return mime, data
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(data)).convert("RGB")
+        im.thumbnail((VISION_SEND_MAX_SIDE, VISION_SEND_MAX_SIDE))
+        buf = io.BytesIO()
+        im.save(buf, format="JPEG", quality=82)
+        return "image/jpeg", buf.getvalue()
+    except Exception:
+        return mime, data
+
+
 def _vision_post(ep, key, model, system_prompt, user_text, images, max_tokens):
     parts = [{"type": "text", "text": user_text}]
     for p in images:
-        mime = mimetypes.guess_type(p)[0] or "image/jpeg"
-        with open(p, "rb") as f:
-            parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(f.read()).decode('ascii')}"}})
+        mime, data = _vision_image_bytes(p)
+        parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"}})
     msgs = ([{"role": "system", "content": system_prompt}] if system_prompt else []) + [{"role": "user", "content": parts}]
     payload = json.dumps({"model": model, "stream": False, "temperature": 0.2, "max_tokens": max_tokens, "messages": msgs}).encode("utf-8")
     req = urllib.request.Request(ep + "/chat/completions", data=payload, method="POST",

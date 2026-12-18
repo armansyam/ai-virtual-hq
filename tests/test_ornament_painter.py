@@ -205,6 +205,27 @@ class PublishSeesSheetsTest(unittest.TestCase):
         self.assertTrue(seen.get("exists"), "foto untuk Dimas harus masih ada setelah folder kerja dihapus")
 
 
+class VisionImageShrinkTest(unittest.TestCase):
+    def test_big_png_is_sent_as_small_jpeg_and_small_files_untouched(self):
+        import random
+        from PIL import Image
+        d = tempfile.mkdtemp(prefix="hq-uji-vision-")
+        big = os.path.join(d, "sheet-mobile.png")
+        rnd = random.Random(1)
+        im = Image.new("RGB", (2400, 1800))
+        im.putdata([(rnd.randrange(256), rnd.randrange(256), rnd.randrange(256)) for _ in range(2400 * 1800)])
+        im.save(big)
+        mime, data = server._vision_image_bytes(big)
+        self.assertEqual(mime, "image/jpeg")
+        self.assertLess(len(data), os.path.getsize(big) // 3)
+        small = os.path.join(d, "kecil.png")
+        Image.new("RGB", (40, 40), (200, 10, 10)).save(small)
+        mime, data = server._vision_image_bytes(small)
+        self.assertEqual(mime, "image/png")
+        self.assertEqual(data, open(small, "rb").read())
+        shutil.rmtree(d, ignore_errors=True)
+
+
 class PhotoSlotAutofixTest(unittest.TestCase):
     BP = ("<html><head><style>/* {x} */ .cover-overlay { background: url('{{landingCoverUrl}}') center/cover; }\n"
           "@media (min-width: 1024px) { .desktop-hero { background: url('{{sidebarPhotoUrl}}'); } .cover-overlay { background-image: url('{{landingCoverDesktopUrl}}'); } }\n"
