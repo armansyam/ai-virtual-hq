@@ -263,6 +263,65 @@ class CoverFitTest(unittest.TestCase):
         self.assertIn("100svh", r)
 
 
+class ImageGenerationTest(unittest.TestCase):
+    def _png(self, color=(255, 255, 255), dot=(200, 150, 20)):
+        import io
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (64, 64), color)
+        ImageDraw.Draw(im).ellipse([20, 20, 44, 44], fill=dot)
+        b = io.BytesIO()
+        im.save(b, "PNG")
+        return b.getvalue()
+
+    def test_reads_b64_and_chat_image_answers(self):
+        import base64
+        png = self._png()
+        b64 = base64.b64encode(png).decode()
+        self.assertEqual(server._image_bytes_from_response(json.dumps({"data": [{"b64_json": b64}]}), "", ""), png)
+        chat = {"choices": [{"message": {"images": [{"image_url": {"url": "data:image/png;base64," + b64}}]}}]}
+        self.assertEqual(server._image_bytes_from_response(json.dumps(chat), "", ""), png)
+        with self.assertRaises(RuntimeError):
+            server._image_bytes_from_response(json.dumps({"choices": [{"message": {"content": "maaf"}}]}), "", "")
+
+    def test_cutout_makes_plain_background_transparent_and_crops(self):
+        import io
+        from PIL import Image
+        im = Image.open(io.BytesIO(server.image_cutout(self._png())))
+        self.assertEqual(im.mode, "RGBA")
+        self.assertLess(im.size[0], 64)
+        self.assertEqual(im.getpixel((im.size[0] // 2, im.size[1] // 2))[3], 255)
+
+    def test_ornament_request_file_is_fulfilled_and_capped(self):
+        assets = tempfile.mkdtemp()
+        with open(os.path.join(assets, "suntiang.gambar.txt"), "w") as f:
+            f.write("mahkota suntiang emas berlapis")
+        orig = server.image_generate
+        server.image_generate = lambda prompt, **k: (self._png(), "gemini/uji-image")
+        try:
+            self.assertEqual(server._generate_ornament(assets, "suntiang", "suntiang.png"), "")
+            self.assertTrue(os.path.isfile(os.path.join(assets, "suntiang.png")))
+            with open(os.path.join(assets, server._ORNAMENT_COUNT_FILE), "w") as f:
+                f.write(str(server.IMAGE_RUN_MAX))
+            self.assertIn("Batas", server._generate_ornament(assets, "suntiang", "lain.png"))
+        finally:
+            server.image_generate = orig
+
+    def test_writer_prompt_mentions_image_tool_only_when_available(self):
+        on = server._atelier_writer_prompt({"name": "S", "style": "traditional", "_image_tool": True}, "WEDDING")
+        off = server._atelier_writer_prompt({"name": "S", "style": "traditional"}, "WEDDING")
+        self.assertIn(server.ORNAMENT_REQUEST_EXT, on)
+        self.assertNotIn(server.ORNAMENT_REQUEST_EXT, off)
+
+    def test_settings_reject_models_9router_does_not_list(self):
+        orig = server.image_models
+        server.image_models = lambda force=False: [{"id": "gemini/gemini-2.5-flash-image", "kind": "model"}]
+        try:
+            res = server.image_settings_save({"order": ["router:tidak-ada"]})
+        finally:
+            server.image_models = orig
+        self.assertFalse(res["ok"])
+
+
 class BaseThemeModeTest(unittest.TestCase):
     def test_gaps_already_missing_in_base_are_not_writer_errors(self):
         base = '<p data-lux-field="guestName">{{firstName}} {{landingCoverUrl}}</p>'

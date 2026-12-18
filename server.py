@@ -8382,6 +8382,231 @@ def vision_selftest():
         shutil.rmtree(work, ignore_errors=True)
 
 
+# ── Jalur pembuat gambar (image generation) ─────────────────────────────────────────────────────────────────────────
+# MELIHAT (vision) dan MENGGAMBAR adalah kemampuan berbeda. Model pembuat gambar dideteksi otomatis dari /models 9router
+# (capabilities.imageOutput, atau nama khas: gpt-image, dall-e, imagen, flux, ...). CEO menyusun urutannya di
+# Pengaturan → Model & API Key → 5. Atur Model Gambar; kosong = semua model terdeteksi dicoba berurutan.
+IMAGE_GEN_NAME_RE = re.compile(r"gpt-image|dall-?e|imagen|flux|stable-diffusion|sdxl|\bsd3|seedream|ideogram|recraft|"
+                               r"nano-banana|(?:^|[/_-])image(?:[_-]|$)|-image-(?:gen|preview)", re.I)
+IMAGE_ORDER_MAX = 8
+IMAGE_TIMEOUT_SEC = 180
+IMAGE_FAIL_COOLDOWN_SEC = 1800
+IMAGE_RUN_MAX = 6          # gambar per pengerjaan satu tema (biaya per gambar)
+_IMAGE_COOLDOWN = {}
+IMAGE_LAST = {"model": "", "at": 0.0, "purpose": ""}
+
+
+def image_models(force=False):
+    """Model pembuat gambar di 9router: [{'id', 'kind'}] (combo dulu). Memakai cache daftar model vision."""
+    ep, key = _vision_router()
+    if not ep:
+        return []
+    with _VISION_LOCK:
+        cached = _VISION_LIST.get("image")
+        if not force and cached is not None and time.time() - _VISION_LIST.get("image_at", 0) < VISION_LIST_TTL_SEC:
+            return list(cached)
+    # 9router: /models/image = daftar resmi "Penyedia Media → Teks ke Gambar"; /models (imageOutput / nama khas) sebagai tambahan.
+    out, seen, ok = [], set(), False
+    for path, strict in (("/models/image", False), ("/models", True)):
+        try:
+            req = urllib.request.Request(ep + path, headers={"Authorization": f"Bearer {key}"})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                data = json.loads(resp.read().decode("utf-8", "ignore")).get("data") or []
+            ok = True
+        except Exception as e:
+            print(f"[gambar] {path} 9router gagal dibaca: {str(e)[:120]}", flush=True)
+            continue
+        for m in data:
+            mid = str(m.get("id") or "")
+            caps = m.get("capabilities") or {}
+            if mid and mid not in seen and (not strict or caps.get("imageOutput") or IMAGE_GEN_NAME_RE.search(mid)):
+                seen.add(mid)
+                out.append({"id": mid, "kind": "combo" if m.get("owned_by") == "combo" else "model"})
+    if not ok:
+        with _VISION_LOCK:
+            return list(_VISION_LIST.get("image") or [])
+    out.sort(key=lambda x: (x["kind"] != "combo", x["id"]))
+    with _VISION_LOCK:
+        _VISION_LIST.update(image=out, image_at=time.time())
+    return list(out)
+
+
+def image_order():
+    """Urutan model gambar pilihan CEO: [model]. Kosong = semua model terdeteksi."""
+    out = []
+    for item in load_saved_config().get("image_models") or []:
+        door, _, model = str(item).partition(":")
+        if door == "router" and model.strip():
+            out.append(model.strip())
+    return out[:IMAGE_ORDER_MAX]
+
+
+def image_options():
+    now = time.time()
+    found = image_models()
+    ready = bool(_vision_router()[0])
+    door = {"door": "router", "label": VISION_DOORS["router"], "ready": bool(found),
+            "note": "" if found else ("Belum ada model pembuat gambar di 9router (mis. gpt-image-1, dall-e-3, imagen, flux, "
+                                      "gemini-*-image). Tambahkan di 9router, lalu muat ulang halaman ini." if ready
+                                      else "Koneksi endpoint belum diatur."),
+            "models": [{"id": m["id"], "kind": m["kind"],
+                        "note": "sedang diistirahatkan (gagal barusan)" if _IMAGE_COOLDOWN.get(m["id"], 0) > now else ""} for m in found]}
+    return {"ok": True, "doors": [door], "order": [f"router:{m}" for m in image_order()], "last": dict(IMAGE_LAST),
+            "auto": "semua model gambar yang terdeteksi di 9router, combo dulu"}
+
+
+def image_settings_save(body):
+    raw = body.get("order") if isinstance(body, dict) else None
+    if not isinstance(raw, list):
+        return {"ok": False, "error": "order harus daftar 'pintu:model'."}
+    have = {m["id"] for m in image_models(force=True)}
+    clean, bad = [], []
+    for item in raw[:IMAGE_ORDER_MAX]:
+        door, _, model = str(item).partition(":")
+        if f"{door}:{model}" in clean:
+            continue
+        if door == "router" and model in have:
+            clean.append(f"{door}:{model}")
+        else:
+            bad.append(str(item)[:60])
+    if bad:
+        return {"ok": False, "error": "Model gambar tidak tersedia (sudah tidak tampil di 9router): " + ", ".join(bad)}
+    cfg = load_saved_config()
+    cfg["image_models"] = clean
+    save_config(cfg)
+    return image_options()
+
+
+def _image_bytes_from_response(raw, ep, key):
+    """Ambil gambar pertama dari jawaban /images/generations (b64_json/url) atau chat (message.images / data URL)."""
+    j = json.loads(raw)
+    items = j.get("data") if isinstance(j, dict) else None
+    if isinstance(items, list) and items:
+        it = items[0] or {}
+        if it.get("b64_json"):
+            return base64.b64decode(it["b64_json"])
+        if it.get("url"):
+            return _image_fetch(it["url"])
+    for ch in (j.get("choices") or []) if isinstance(j, dict) else []:
+        msg = ch.get("message") or {}
+        cands = [x.get("image_url", {}).get("url") if isinstance(x.get("image_url"), dict) else x.get("image_url")
+                 for x in (msg.get("images") or []) if isinstance(x, dict)]
+        content = msg.get("content")
+        if isinstance(content, list):
+            cands += [(x.get("image_url") or {}).get("url") for x in content if isinstance(x, dict) and isinstance(x.get("image_url"), dict)]
+        elif isinstance(content, str):
+            cands += re.findall(r"(data:image/[a-z+]+;base64,[A-Za-z0-9+/=]+|https?://\S+?\.(?:png|jpe?g|webp))", content)
+        for u in cands:
+            if u:
+                return _image_fetch(u)
+    raise RuntimeError("jawaban tanpa gambar")
+
+
+def _image_fetch(u):
+    if u.startswith("data:"):
+        return base64.b64decode(u.split(",", 1)[1])
+    with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "hq-image"}), timeout=60) as resp:
+        return resp.read()
+
+
+def _image_post(ep, key, model, prompt, size, transparent):
+    hdr = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    body = {"model": model, "prompt": prompt, "n": 1, "size": size}
+    if transparent and re.search(r"gpt-image", model, re.I):
+        body["background"] = "transparent"
+    errs = []
+    try:
+        req = urllib.request.Request(ep + "/images/generations", data=json.dumps(body).encode("utf-8"), method="POST", headers=hdr)
+        with urllib.request.urlopen(req, timeout=IMAGE_TIMEOUT_SEC) as resp:
+            return _image_bytes_from_response(resp.read().decode("utf-8", "ignore"), ep, key)
+    except Exception as e:
+        errs.append(f"images: {str(e)[:100]}")
+    # Model gambar gaya chat (Gemini image, OpenRouter): modalities image.
+    payload = {"model": model, "stream": False, "modalities": ["image", "text"],
+               "messages": [{"role": "user", "content": prompt}]}
+    try:
+        req = urllib.request.Request(ep + "/chat/completions", data=json.dumps(payload).encode("utf-8"), method="POST", headers=hdr)
+        with urllib.request.urlopen(req, timeout=IMAGE_TIMEOUT_SEC) as resp:
+            return _image_bytes_from_response(resp.read().decode("utf-8", "ignore"), ep, key)
+    except Exception as e:
+        errs.append(f"chat: {str(e)[:100]}")
+    raise RuntimeError("; ".join(errs))
+
+
+def image_cutout(data):
+    """Latar polos (putih/krem di sudut) → transparan, untuk ornamen. Gambar yang sudah transparan dibiarkan. → PNG bytes."""
+    from PIL import Image
+    im = Image.open(io.BytesIO(data)).convert("RGBA")
+    w, h = im.size
+    px = im.load()
+    corners = [px[0, 0], px[w - 1, 0], px[0, h - 1], px[w - 1, h - 1]]
+    if min(c[3] for c in corners) < 250:
+        out = io.BytesIO()
+        im.save(out, "PNG")
+        return out.getvalue()
+    bg = tuple(sum(c[i] for c in corners) // 4 for i in range(3))
+    alpha = Image.new("L", im.size)
+    ap = alpha.load()
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            d = max(abs(r - bg[0]), abs(g - bg[1]), abs(b - bg[2]))
+            ap[x, y] = min(a, max(0, min(255, (d - 10) * 9)))
+    im.putalpha(alpha)
+    bbox = alpha.getbbox()
+    if bbox:
+        im = im.crop(bbox)
+    out = io.BytesIO()
+    im.save(out, "PNG")
+    return out.getvalue()
+
+
+def image_generate(prompt, size="1024x1024", transparent=True, purpose=""):
+    """MENGGAMBAR lewat model gambar 9router (urutan CEO, lalu semua yang terdeteksi). → (png_bytes, model)."""
+    ep, key = _vision_router()
+    if not ep:
+        raise RuntimeError("Koneksi endpoint (9router) belum diatur.")
+    found = [m["id"] for m in image_models()]
+    order = image_order() + [m for m in found if m not in image_order()]
+    if not order:
+        raise RuntimeError("Belum ada model pembuat gambar di 9router. CEO bisa menambahkannya, lalu mengatur urutannya di "
+                           "Pengaturan → Model & API Key → 5. Atur Model Gambar.")
+    errors = []
+    for model in order:
+        if _IMAGE_COOLDOWN.get(model, 0) > time.time():
+            errors.append(f"{model}: diistirahatkan")
+            continue
+        try:
+            data = _image_post(ep, key, model, prompt, size, transparent)
+        except Exception as e:
+            _IMAGE_COOLDOWN[model] = time.time() + IMAGE_FAIL_COOLDOWN_SEC
+            errors.append(f"{model}: {str(e)[:160]}")
+            continue
+        IMAGE_LAST.update(model=model, at=time.time(), purpose=purpose)
+        print(f"[gambar] {model} membuat gambar ({len(data) // 1024} KB) untuk {purpose or '-'}", flush=True)
+        return (image_cutout(data) if transparent else data), model
+    raise RuntimeError("Semua model gambar gagal: " + " | ".join(errors)[:700])
+
+
+def image_selftest():
+    """Uji dari Pengaturan: satu ornamen kecil; pratinjau dikirim balik sebagai JPEG kecil."""
+    from PIL import Image
+    t0 = time.time()
+    try:
+        data, model = image_generate("A single small golden lotus flower ornament, flat illustration, centered, on a plain "
+                                     "pure white background, no text.", purpose="uji dari Pengaturan")
+    except RuntimeError as e:
+        return {"ok": False, "error": str(e)[:600], "seconds": round(time.time() - t0, 1)}
+    im = Image.open(io.BytesIO(data)).convert("RGBA")
+    im.thumbnail((240, 240))
+    bg = Image.new("RGB", im.size, (30, 30, 40))
+    bg.paste(im, mask=im.split()[3])
+    out = io.BytesIO()
+    bg.save(out, "JPEG", quality=80)
+    return {"ok": True, "model": model, "seconds": round(time.time() - t0, 1),
+            "preview": "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")}
+
+
 def vision_call(system_prompt, user_text, images, purpose="", validate=None, max_tokens=1500, cli_models=None):
     """MELIHAT gambar lewat jalur vision otomatis. images = path berkas (maks. 5). validate(text) -> bool menolak jawaban
     yang tidak memenuhi format. Mengembalikan (teks, model). RuntimeError bila semua model vision gagal."""
@@ -10701,6 +10926,9 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
         if clean_path == "/api/vision/status":
             self._send_json(200, vision_options())
             return
+        if clean_path == "/api/image/status":
+            self._send_json(200, image_options())
+            return
 
         if self.path.startswith("/api/world-state"):
             parsed = urllib.parse.urlparse(self.path)
@@ -11562,6 +11790,13 @@ class LuxviteHQHandler(SimpleHTTPRequestHandler):
             return
         if clean_path == "/api/vision/test":
             self._send_json(200, vision_selftest())
+            return
+        if clean_path == "/api/image/settings":
+            res = image_settings_save(body)
+            self._send_json(200 if res.get("ok") else 400, res)
+            return
+        if clean_path == "/api/image/test":
+            self._send_json(200, image_selftest())
             return
 
         if clean_path == "/api/social/week-plan":
@@ -13730,6 +13965,44 @@ def _prepare_atelier_workdir(work, spec, event_type, research):
     return copied
 
 
+ORNAMENT_REQUEST_EXT = ".gambar.txt"
+_ORNAMENT_COUNT_FILE = ".ornamen-dibuat"
+
+
+def _generate_ornament(assets, stem, out_name):
+    """assets/<stem>.gambar.txt (deskripsi Vino) → assets/<out_name> lewat model pembuat gambar 9router. → pesan masalah atau ''."""
+    count_file = os.path.join(assets, _ORNAMENT_COUNT_FILE)
+    try:
+        done = int(open(count_file).read().strip() or 0)
+    except (OSError, ValueError):
+        done = 0
+    if done >= IMAGE_RUN_MAX:
+        return (f"Batas {IMAGE_RUN_MAX} gambar buatan model per tema sudah terpakai; assets/{out_name} belum ada. "
+                f"Lukis dengan assets/{stem}.py (Pillow) atau SVG.")
+    with open(os.path.join(assets, stem + ORNAMENT_REQUEST_EXT), encoding="utf-8") as f:
+        desc = f.read().strip()[:1200]
+    prompt = (desc + ". Ilustrasi ornamen tunggal di tengah, detail halus, berkilau, tampak depan, latar putih polos rata, "
+              "tanpa teks, tanpa bingkai, tanpa bayangan lantai.")
+    try:
+        data, model = image_generate(prompt, purpose=f"ornamen tema {stem}")
+    except RuntimeError as e:
+        return (f"Model gambar gagal membuat assets/{out_name} ({str(e)[:200]}). Hapus assets/{stem}{ORNAMENT_REQUEST_EXT} "
+                f"dan lukis dengan assets/{stem}.py (Pillow) atau SVG.")
+    with open(count_file, "w") as f:
+        f.write(str(done + 1))
+    with open(os.path.join(assets, out_name), "wb") as f:
+        f.write(data)
+    with open(os.path.join(assets, stem + ".gambar-model.txt"), "w", encoding="utf-8") as f:
+        f.write(model)
+    return ""
+
+
+def _ornament_tool_note():
+    return ("\nModel pembuat gambar tersedia: untuk ornamen kunci yang detail (benda adat, bunga berlapis), tulis deskripsi bentuknya di "
+            f"assets/<nama>{ORNAMENT_REQUEST_EXT} lalu rujuk assets/<nama>.png di master.html; HQ membuatkan PNG transparannya saat merender "
+            f"(maks {IMAGE_RUN_MAX} per tema). Deskripsikan bentuk adatnya dengan tepat (bahan, lapisan, warna). Setelah render, BUKA PNG-nya "
+            f"dan nilai ketepatan adat & mutunya; bila salah, hapus PNG lalu perbaiki deskripsi, atau lukis dengan Pillow/SVG.\n")
+
 THEME_GUIDE_DOC = os.path.join("docs", "PANDUAN_PEMBUATAN_TEMA_BARU.md")
 
 
@@ -13905,6 +14178,14 @@ def _rasterize_theme_assets(work, html):
     issues, assets = [], os.path.join(work, "assets")
     for name in sorted(set(_THEME_ASSET_RE.findall(html))):
         stem, ext = os.path.splitext(name)
+        if ext.lower() in (".png", ".webp") and not os.path.isfile(os.path.join(assets, name)) \
+                and os.path.isfile(os.path.join(assets, stem + ORNAMENT_REQUEST_EXT)):
+            err = _generate_ornament(assets, stem, name)
+            if not err:
+                continue
+            if not os.path.isfile(os.path.join(assets, stem + ".py")):
+                issues.append(err)
+                continue
         if ext.lower() in (".png", ".webp") and not os.path.isfile(os.path.join(assets, name)) and os.path.isfile(os.path.join(assets, stem + ".py")):
             err = _paint_ornament(assets, stem, name)
             if err:
@@ -14306,7 +14587,7 @@ def _atelier_writer_prompt(spec, event_type):
             "Hasil harus terlihat sebagai tema baru (bukan sekadar ganti warna), tetap rapi di HP kecil sampai desktop.\n"
             "Setelah HQ merender, buka foto di folder foto/, nilai sendiri, lalu perbaiki. Jangan membuat berkas di luar folder ini dan "
             "jangan menjalankan perintah jaringan. Setelah selesai, balas ringkas: apa saja yang kamu ubah dari tema basis."
-        )
+        ) + (_ornament_tool_note() if spec.get("_image_tool") else "")
     return (
         "Kamu Vino, desainer-developer master tema di Dept Theme Lab Luxvite. Kamu bekerja di folder kerja ini saja.\n"
         "Baca dulu RESEP.md (urutan kerja dan cara lolos pemeriksaan, ikuti urutannya; bagian F = teknik yang wajib sama) dan PANDUAN-TEKS.md (ukuran huruf diskala), lalu KONTRAK.md (aturan wajib), BRIEF.md (konsep), "
@@ -14326,7 +14607,7 @@ def _atelier_writer_prompt(spec, event_type):
         "Bekerja seperti desainer sungguhan: setelah HQ merender, buka foto di folder foto/ dan PNG ornamenmu, nilai sendiri, lalu perbaiki.\n"
         "Jangan membuat berkas di luar folder ini dan jangan menjalankan perintah jaringan. Setelah master.html selesai, balas ringkas: "
         "konsep yang kamu wujudkan dan bagian yang paling kamu rombak."
-    )
+    ) + (_ornament_tool_note() if spec.get("_image_tool") else "")
 
 
 def tools_readiness():
@@ -14472,6 +14753,10 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
     try:
         with THEME_ATELIER_LOCK:
             refs = _prepare_atelier_workdir(work, spec, event_type, research)
+            try:
+                spec = dict(spec, _image_tool=bool(image_models()))
+            except Exception:
+                pass
             message = _atelier_writer_prompt(spec, event_type)
             start_turn = 1
             ckpt = _load_atelier_checkpoint(slug, work)

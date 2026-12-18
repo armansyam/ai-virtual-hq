@@ -2017,6 +2017,34 @@
             </div>
           </div>
         </div>
+        <div id="image-settings-card" class="rounded-xl bg-[#13131b] border border-fuchsia-500/30 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="font-bold text-fuchsia-200 uppercase tracking-wider text-[11px]">5. Atur Model Gambar</span>
+              <p class="text-[10.5px] text-slate-400 mt-0.5">Model pembuat gambar (ornamen tema, ilustrasi). Beda dari vision: vision melihat, model ini menggambar. Terdeteksi otomatis dari 9router. <span id="image-last" class="text-fuchsia-300"></span></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button onclick="testImageGen()" id="btn-image-test" class="px-2.5 py-1 rounded-lg bg-fuchsia-500/20 hover:bg-fuchsia-500/35 text-fuchsia-200 border border-fuchsia-500/40 text-[10.5px] font-bold cursor-pointer">🎨 Uji Gambar</button>
+              <button id="btn-toggle-image-form" type="button" onclick="toggleSettingsCollapsible('image-body-wrap', this, 'Atur Urutan', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer">Atur Urutan</button>
+            </div>
+          </div>
+          <span id="image-msg" class="block text-[10.5px] text-slate-400"></span>
+          <img id="image-preview" alt="Hasil uji gambar" class="hidden w-28 h-28 object-contain rounded-lg border border-white/10 bg-[#1e1e28]">
+          <div id="image-body-wrap" class="hidden pt-2.5 border-t border-white/10 space-y-2.5">
+            <div id="image-doors" class="grid grid-cols-1 gap-2"><span class="text-[10.5px] text-slate-500">Mencari model pembuat gambar di 9router...</span></div>
+            <div class="rounded-lg bg-[#0e0e14] border border-white/10 p-3 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10.5px] font-semibold text-slate-200">Urutan Anda (klik model di atas untuk menambah)</span>
+                <div class="flex items-center gap-2">
+                  <button onclick="clearImageOrder()" class="text-[10px] text-slate-400 hover:text-white cursor-pointer">Kosongkan = otomatis</button>
+                  <button onclick="saveImageOrder()" class="px-2.5 py-1 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold text-[10px] cursor-pointer">💾 Simpan Urutan</button>
+                </div>
+              </div>
+              <ol id="image-order" class="space-y-1 text-[11px]"></ol>
+              <div id="image-auto-note" class="text-[10px] text-slate-500"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 2: MCP TERHUBUNG -->
@@ -9929,6 +9957,7 @@
       if (tabKey === "API") {
         loadCliEnvironmentStatus();
         loadVisionSettings();
+        loadImageSettings();
       }
       if (tabKey === "TOKENSAVER") {
         loadTokenSaverUI();
@@ -15249,6 +15278,82 @@
       msg.className = j.ok ? "text-emerald-300" : "text-rose-300";
       msg.textContent = j.ok ? `✓ ${j.model} · ${j.seconds} dtk — "${j.text}"` : `✗ ${j.error || "Gagal"}${j.seconds ? ` (${j.seconds} dtk)` : ""}`;
       loadVisionSettings();
+    }
+
+    // ── 5. Atur Model Gambar (pembuat gambar; terpisah dari vision) ──────────
+    let _imageState = { doors: [], order: [] };
+    function _imageRender() {
+      const st = _imageState;
+      const doorsEl = document.getElementById("image-doors");
+      if (!doorsEl) return;
+      doorsEl.innerHTML = (st.doors || []).map(d => {
+        const chips = (d.models || []).map(m => {
+          const key = `${d.door}:${m.id}`;
+          const picked = st.order.includes(key);
+          return `<button onclick="addImageModel('${escapeHtmlSafe(key)}')" ${picked ? "disabled" : ""} title="${escapeHtmlSafe(m.note || "Tambahkan ke urutan")}"
+            class="px-2 py-0.5 rounded-md border text-[10.5px] font-mono ${picked ? "bg-fuchsia-500/25 border-fuchsia-400/50 text-fuchsia-100 cursor-default" : "bg-white/5 hover:bg-white/10 border-white/10 text-slate-200 cursor-pointer"}">
+            ${m.kind === "combo" ? "🔁 " : ""}${escapeHtmlSafe(m.id)}${m.note ? ' <span class="text-amber-300">⚠</span>' : ""}</button>`;
+        }).join("");
+        return `<div class="rounded-lg bg-[#0e0e14] border ${d.ready ? "border-emerald-500/30" : "border-white/10"} p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2"><span class="font-semibold text-slate-100 text-[11px]">${escapeHtmlSafe(d.label)}</span>
+          <span class="text-[10px] ${d.ready ? "text-emerald-300" : "text-amber-300"}">${d.ready ? "● " + (d.models || []).length + " model gambar" : "● belum ada"}</span></div>
+          ${d.note ? `<div class="text-[10px] text-amber-200/80">${escapeHtmlSafe(d.note)}</div>` : ""}
+          <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto">${chips}</div></div>`;
+      }).join("");
+      const ol = document.getElementById("image-order");
+      ol.innerHTML = st.order.length ? st.order.map((key, i) => {
+        const model = key.split(":").slice(1).join(":");
+        return `<li class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white/[0.04]">
+          <span><b class="text-fuchsia-300">${i + 1}.</b> <span class="font-mono text-slate-100">${escapeHtmlSafe(model)}</span></span>
+          <span class="flex gap-1">
+            <button onclick="moveImageModel(${i},-1)" class="px-1.5 rounded bg-white/5 hover:bg-white/15 cursor-pointer" title="Naikkan">▲</button>
+            <button onclick="moveImageModel(${i},1)" class="px-1.5 rounded bg-white/5 hover:bg-white/15 cursor-pointer" title="Turunkan">▼</button>
+            <button onclick="removeImageModel(${i})" class="px-1.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 cursor-pointer" title="Hapus">✕</button>
+          </span></li>`;
+      }).join("") : `<li class="text-slate-400">Belum diatur: HQ mencoba ${escapeHtmlSafe(st.auto || "model yang terdeteksi")}.</li>`;
+      document.getElementById("image-auto-note").textContent = "Gambar berbayar per buatan di kebanyakan penyedia; HQ membatasi maksimal 6 gambar per pengerjaan satu tema.";
+      const last = st.last || {};
+      document.getElementById("image-last").textContent = last.model
+        ? `Terakhir dipakai: ${last.model} · ${new Date(last.at * 1000).toLocaleTimeString()}${last.purpose ? " · " + last.purpose : ""}`
+        : "";
+    }
+    async function loadImageSettings() {
+      try {
+        const r = await fetch("/api/image/status", { credentials: "same-origin" });
+        const j = await r.json();
+        if (j && j.ok) { _imageState = { ...j, order: j.order || [] }; _imageRender(); }
+      } catch (e) {}
+    }
+    function addImageModel(key) {
+      if (!_imageState.order.includes(key) && _imageState.order.length < 8) _imageState.order.push(key);
+      _imageRender();
+    }
+    function moveImageModel(i, dir) {
+      const o = _imageState.order, j = i + dir;
+      if (j < 0 || j >= o.length) return;
+      [o[i], o[j]] = [o[j], o[i]];
+      _imageRender();
+    }
+    function removeImageModel(i) { _imageState.order.splice(i, 1); _imageRender(); }
+    function clearImageOrder() { _imageState.order = []; _imageRender(); }
+    async function saveImageOrder() {
+      const msg = document.getElementById("image-msg");
+      msg.className = "block text-[10.5px] text-slate-400"; msg.textContent = "Menyimpan...";
+      const j = await _socialPost("/api/image/settings", { order: _imageState.order }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      msg.className = "block text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
+      msg.textContent = j.ok ? (j.order.length ? "Urutan model gambar tersimpan." : "Tersimpan: memakai urutan otomatis.") : (j.error || "Gagal menyimpan.");
+      if (j.ok) { _imageState = { ...j, order: j.order || [] }; _imageRender(); }
+    }
+    async function testImageGen() {
+      const msg = document.getElementById("image-msg"), btn = document.getElementById("btn-image-test"), img = document.getElementById("image-preview");
+      msg.className = "block text-[10.5px] text-slate-400"; msg.textContent = "Menguji: membuat satu ornamen teratai emas (bisa 10–60 detik, berbayar 1 gambar)...";
+      btn.disabled = true; img.classList.add("hidden");
+      const j = await _socialPost("/api/image/test", {}).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      btn.disabled = false;
+      msg.className = "block text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
+      msg.textContent = j.ok ? `✓ ${j.model} · ${j.seconds} dtk` : `✗ ${j.error || "Gagal"}${j.seconds ? ` (${j.seconds} dtk)` : ""}`;
+      if (j.ok && j.preview) { img.src = j.preview; img.classList.remove("hidden"); }
+      loadImageSettings();
     }
 
     async function ceoStartTargetMeeting() {
