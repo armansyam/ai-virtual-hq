@@ -154,7 +154,8 @@ async function fitChecks(browser) {
     await p.close().catch(() => {});
   }
   // Huruf tampilan yang sama persis di 360 dan 430 px berarti ukurannya angka mati, tidak ikut layar.
-  const big = (r) => Object.fromEntries((r.texts || []).filter((t) => t.fs >= 28).map((t) => [t.text, t]));
+  // Hanya huruf tampilan besar (>= 36px, bukan simbol seperti "&"): judul kecil yang tetap masih aman di semua HP.
+  const big = (r) => Object.fromEntries((r.texts || []).filter((t) => t.fs >= 36 && t.text.length > 3).map((t) => [t.text, t]));
   const a = big(out.find((r) => r.viewport === "360x640") || {}), b = big(out.find((r) => r.viewport === "430x932") || {});
   out.fixedText = Object.keys(a).filter((k) => b[k] && Math.abs(a[k].fs - b[k].fs) < 0.5).map((k) => `${a[k].cls} "${k.slice(0, 24)}" ${Math.round(a[k].fs)}px`);
   return out;
