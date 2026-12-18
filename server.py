@@ -6588,8 +6588,11 @@ def build_dynamic_mcp_context_with_trace(user_prompt="", room="", agent_id=None,
             '"style":"minimalist|modern|traditional","subEvent":"opsional","description":"satu kalimat untuk katalog",'
             '"concept":"brief desain lengkap: suasana & cerita, palet 8 warna hex, pasangan font, ide layout sampul HP & desktop dan tiap seksi, '
             'ornamen CSS/SVG buatan sendiri, gerak, sumber riset yang dipakai, alasan beda dari katalog","references":["id-tema-aktif untuk dipelajari polanya, maks 3"],'
+            '"base":"id tema Luxvite yang dijadikan titik awal (opsional; bila kosong dipilih otomatis dari tema teruji)",'
             '"sections":{"cover":"bentuk & tata letak","opening":"...","couple":"mempelai/profil tokoh","story":"...","countdown":"hitung mundur + tombol kalender",'
             '"events":"...","gallery":"...","gift":"...","rsvp":"RSVP + ucapan","closing":"..."}}]]\n'
+            "CARA KERJA (arahan CEO 18 Des): tema baru DIMULAI dari salinan tema Luxvite sendiri yang sudah teruji (field base), lalu "
+            "Vino mengganti identitasnya (palet, font, ornamen adat, istilah). Tema yang lolos TIDAK terbit otomatis: menunggu CEO melihat fotonya.\n"
             "Setiap nilai sections = bentuk visual seksi itu (min. 40 karakter), diturunkan dari 'Pola per seksi' di riset; tiap seksi harus "
             "berbeda dari pola bawaan (label kecil + judul tengah + kartu berbingkai) dan dari katalog.\n"
             "Latar dan foto selalu dari slot media klien (fixed-bg-layer); jangan merancang motif yang menimpa foto. Font yang tersedia: "
@@ -12887,10 +12890,14 @@ def _atelier_api_run(agent_id, model_id, endpoint, api_key, message, work, event
     sys_prompt = (
         "Kamu Vino, Desainer & Pengembang Master Tema di Dept Theme Lab Luxvite.\n"
         "Kamu menyunting berkas tema di ruang kerja terkurung menggunakan tag `[[ATELIER_TOOL:{...}]]` (boleh 1-4 tag per giliran).\n"
-        "Berkas `master.html` sudah diinisialisasi dari `blueprint.html` sehingga seluruh `<head>` font lokal dan `<script>` runtime wajib "
-        "sudah terpasang aman. Tugasmu adalah MEROMBAK TOTAL CSS (`<style>`) dan tata letak tiap seksi di `<body>` sesuai BRIEF.md & KONTRAK.md, "
-        "serta membuat aset SVG berlapis di `assets/` bila diperlukan.\n\n"
-        "DAFTAR ALAT WAJIB (`[[ATELIER_TOOL:{json}]]`):\n"
+        + ("Berkas `master.html` sudah berisi salinan tema Luxvite yang teruji (aslinya `basis.html`). Tugasmu MENGUBAH identitasnya "
+           "(palet :root, font, ornamen & tekstur adat/konsep, istilah) sesuai BRIEF.md dengan sunting terarah (`replace`), "
+           "sambil MEMPERTAHANKAN teknik tema basis (rumus ukuran huruf, --lux-name-fit, tinggi sampul svh, skrip, token).\n\n"
+           if os.path.isfile(os.path.join(work_real, "basis.html")) else
+           "Berkas `master.html` sudah diinisialisasi dari `blueprint.html` sehingga seluruh `<head>` font lokal dan `<script>` runtime wajib "
+           "sudah terpasang aman. Tugasmu adalah MEROMBAK TOTAL CSS (`<style>`) dan tata letak tiap seksi di `<body>` sesuai BRIEF.md & KONTRAK.md, "
+           "serta membuat aset SVG berlapis di `assets/` bila diperlukan.\n\n")
+        + "DAFTAR ALAT WAJIB (`[[ATELIER_TOOL:{json}]]`):\n"
         '1. Lukis ornamen PNG: `[[ATELIER_TOOL:{"action":"write_asset","name":"siger.py","content":"skrip Python+Pillow; argumen 1 = nama PNG keluaran"}]]` '
         "lalu rujuk `url(assets/siger.png)`. Atau ornamen SVG: "
         '`[[ATELIER_TOOL:{"action":"write_asset","name":"ornamen.svg","content":"<svg ...>...</svg>"}]]` '
@@ -13606,6 +13613,47 @@ def _atelier_recipe(event_type):
     return base + "\n" + (traits or "(Belum ada render blueprint; pelajari kelas di blueprint.html dan referensi/.)") + "\n"
 
 
+# Tema katalog yang lolos audit kontrak engine + cek sampul 5 ukuran layar (audit 18 Des 2026). Dipakai sebagai titik awal
+# tema baru: Vino mengubah tampilan (palet, huruf, ornamen adat, istilah), teknik & tata letak yang sudah teruji dipertahankan.
+# Hablur satu-satunya tema pernikahan yang lengkap mengikuti blueprint terbaru (kurang 3 token/label); tema adat lama
+# (toraja, rantepao, makale) lolos cek layar tetapi kurang ±40 token/label Studio, jadi hanya dipakai bila brief memintanya.
+THEME_BASE_DEFAULT = {"WEDDING": "hablur"}
+THEME_BASE_CANDIDATES = {
+    "WEDDING": {"traditional": ["toraja", "rantepao", "makale"], "modern": ["hablur"], "minimalist": []},
+    "PERSONAL": {"traditional": [], "modern": [], "minimalist": []},
+    "EVENT": {"traditional": [], "modern": [], "minimalist": []},
+}
+
+
+def _theme_master_file(tid, event_type):
+    """Path master tema katalog `tid` di repo engine (cari di semua gaya), atau ""."""
+    folder = THEME_BLUEPRINTS.get(event_type, ("",))[0]
+    for st in ("traditional", "modern", "minimalist"):
+        p = os.path.join(_theme_project_path(), "themes", folder, st, f"{tid}.html")
+        if re.fullmatch(r"[a-z0-9][a-z0-9-]{1,48}", tid or "") and os.path.isfile(p):
+            return p
+    return ""
+
+
+def _pick_theme_base(spec, event_type):
+    """Tema basis: pilihan brief bila termasuk kandidat teruji, kalau tidak kandidat pertama segaya (adat → traditional)."""
+    cands = THEME_BASE_CANDIDATES.get(event_type) or {}
+    allowed = [t for lst in cands.values() for t in lst]
+    want = str(spec.get("base") or "").strip().lower()
+    if want in allowed and _theme_master_file(want, event_type):
+        return want
+    default = THEME_BASE_DEFAULT.get(event_type, "")
+    if default and _theme_master_file(default, event_type):
+        return default
+    style = str(spec.get("style") or "")
+    order = ([style] if style in cands else []) + [s for s in ("traditional", "modern", "minimalist") if s != style]
+    for st in order:
+        for t in cands.get(st) or []:
+            if _theme_master_file(t, event_type):
+                return t
+    return ""
+
+
 def _prepare_atelier_workdir(work, spec, event_type, research):
     bp_path, bp_html, tokens, fields, ids = _blueprint_contract(event_type)
     shutil.copy(bp_path, os.path.join(work, "blueprint.html"))
@@ -13624,12 +13672,21 @@ def _prepare_atelier_workdir(work, spec, event_type, research):
                 shutil.copy(src, os.path.join(ref_dir, f"{tid}.html"))
                 copied.append(tid)
                 break
+    base = str(spec.get("base") or "").strip()
+    base_src = _theme_master_file(base, event_type) if base else ""
+    if base_src:
+        # Cara baru (CEO 18 Des): mulai dari salinan tema Luxvite sendiri yang sudah lolos semua cek layar.
+        shutil.copy(base_src, os.path.join(work, "basis.html"))
+        if not os.path.isfile(os.path.join(work, "master.html")):
+            shutil.copy(base_src, os.path.join(work, "master.html"))
     with open(os.path.join(work, "RISET.md"), "w", encoding="utf-8") as f:
         f.write(research or "Riset belum tersedia.")
     with open(os.path.join(work, "BRIEF.md"), "w", encoding="utf-8") as f:
         f.write(
             f"# Brief tema: {spec.get('name')} (`{spec.get('slug')}`)\n- Mode: {event_type}\n- Gaya: {spec.get('style')}\n"
-            f"- Sub-acara: {spec.get('subEvent') or '-'}\n\n## Konsep dari tim\n{spec.get('concept') or spec.get('description') or '-'}\n\n"
+            f"- Sub-acara: {spec.get('subEvent') or '-'}\n"
+            + (f"- Tema basis: `{base}` (master.html dimulai dari salinan tema Luxvite ini; aslinya di basis.html)\n" if base_src else "")
+            + f"\n## Konsep dari tim\n{spec.get('concept') or spec.get('description') or '-'}\n\n"
             "## Gaya visual per seksi (WAJIB diwujudkan; tiap seksi harus punya bentuk sendiri, bukan pola bawaan blueprint)\n"
             + "\n".join(f"- **{k}** (#{THEME_SECTION_IDS.get(k, k)}): {str((spec.get('sections') or {}).get(k) or '').strip()}" for k in THEME_BRIEF_SECTIONS)
             + "\n"
@@ -13977,6 +14034,46 @@ def _autofix_photo_slots(html, bp_html):
     return html, fixed
 
 
+_AUDIT_COLOR_RE = re.compile(r"^Warna mati di luar :root \((.*)\); pakai")
+_AUDIT_MISSING_RE = re.compile(r"^(Token engine hilang|Label Studio \(data-lux-field\) hilang): (.*)\.$")
+
+
+def _drop_base_gaps(issues, base_html):
+    """Mode basis: token/label yang memang tidak ada di tema basis (tema katalog yang berjalan normal di luxvite.id) bukan
+    kesalahan penulis; hanya yang hilang dibanding tema basis yang tetap dilaporkan."""
+    if not base_html:
+        return issues
+    out = []
+    base_outside = re.sub(r":root\s*\{[^}]*\}", "", base_html)
+    base_rgb = len(re.findall(r"\b(?:rgba?|hsla?)\(\s*\d", base_outside))
+    for issue in issues:
+        c = _AUDIT_COLOR_RE.match(issue)
+        if c:
+            # Warna langsung yang sudah ada di tema basis (engine luxvite.id menokenkannya) bukan kesalahan baru.
+            keep = []
+            for item in [x.strip() for x in c.group(1).split(",") if x.strip()]:
+                n = re.match(r"(\d+)x rgb/hsl", item)
+                if n:
+                    if int(n.group(1)) > base_rgb:
+                        keep.append(f"{int(n.group(1)) - base_rgb}x rgb/hsl baru")
+                elif item.lower() not in base_outside.lower():
+                    keep.append(item)
+            if keep:
+                out.append(f"Warna mati baru di luar :root ({', '.join(keep)}); pakai var(--...) atau color-mix.")
+            continue
+        m = _AUDIT_MISSING_RE.match(issue)
+        if not m:
+            out.append(issue)
+            continue
+        names = [n.strip() for n in m.group(2).split(",") if n.strip()]
+        keep = [n for n in names if re.search(r"\{\{\s*(?:#if\s+|#unless\s+)?" + re.escape(n) + r"\s*\}\}", base_html)] \
+            if m.group(1).startswith("Token") else \
+               [n for n in names if f'data-lux-field="{n}"' in base_html]
+        if keep:
+            out.append(f"{m.group(1)}: {', '.join(keep)}.")
+    return out
+
+
 def _cover_fit_issues(fit, fixed_text=()):
     """Hasil cek sampul shoot.js (5 ukuran layar) → masalah teknis untuk penulis. Satu baris per ukuran layar."""
     out = []
@@ -14000,7 +14097,7 @@ def _name_fit_issues(html):
     return []
 
 
-def _atelier_check(work, event_type):
+def _atelier_check(work, event_type, base=""):
     """Audit kontrak + render data demo + foto. Mengembalikan dict berisi masalah teknis dan lembar foto."""
     src_master = os.path.join(work, "master.html")
     if not os.path.isfile(src_master):
@@ -14031,7 +14128,11 @@ def _atelier_check(work, event_type):
     shots_dir = os.path.join(check_dir, "shots")
     node = _node_bin()
     runs = [(os.path.join(check_dir, "preview.html"), []), (os.path.join(check_dir, "preview-bg.html"), ["bg", "3", "1"])]
-    tech = asset_issues + list(audit.get("issues") or [])
+    base_html = ""
+    if base and os.path.isfile(os.path.join(work, "basis.html")):
+        with open(os.path.join(work, "basis.html"), encoding="utf-8") as f:
+            base_html = f.read()
+    tech = asset_issues + _drop_base_gaps(list(audit.get("issues") or []), base_html)
     for preview, extra in runs:
         shot = subprocess.run([node, os.path.join(THEME_STUDIO_DIR, "shoot.js"), preview, shots_dir, *extra], cwd=THEME_STUDIO_DIR,
                               env=_theme_engine_env(), capture_output=True, text=True, timeout=300)
@@ -14053,7 +14154,8 @@ def _atelier_check(work, event_type):
         for err in info.get("pageErrors") or []:
             tech.append(f"Galat JavaScript saat dibuka ({label}): {err}")
         if not extra:
-            style_issues, bp_sheet = _section_style_issues(info.get("fingerprint") or {}, event_type)
+            # Mode basis: titik awalnya tema katalog yang sudah diterima, bukan blueprint polos; cek "masih bawaan blueprint" tidak relevan.
+            style_issues, bp_sheet = ([], "") if base else _section_style_issues(info.get("fingerprint") or {}, event_type)
             tech += style_issues
             tech += _cover_fit_issues(info.get("fit"), info.get("fixedText") or ())
             tech += _name_fit_issues(html)
@@ -14103,9 +14205,13 @@ def critique_theme_draft(meta, sheets, research, round_no, prev_issues):
         "BAWAAN blueprint yang tidak boleh ditiru.\n"
         f"Tema: {meta['name']} ({meta['eventType']}, {meta['style']}). Konsep: {meta.get('concept', '')[:1500]}\n"
         f"Brief gaya per seksi dari tim: {json.dumps(meta.get('sections') or {}, ensure_ascii=False)[:1800]}\n"
-        "Periksa SATU PER SATU seksi kisah, hitung mundur/kalender, acara, galeri, hadiah, RSVP/ucapan, dan penutup: apakah bentuk "
-        "visualnya sesuai brief seksinya dan berbeda dari ref-blueprint & katalog, atau masih pola bawaan (label kecil + judul tengah + "
-        "paragraf tengah + kartu berbingkai yang sama di mana-mana). Seksi yang masih tampak bawaan/template adalah CACAT PEMBLOKIR.\n"
+        + (f"Tema ini SENGAJA dibangun dari tema Luxvite '{meta['base']}' (arahan CEO: modifikasi tema milik sendiri yang sudah teruji). "
+           "Tata letak boleh mirip tema basis; itu bukan cacat. Yang dinilai: identitas baru terlihat jelas (palet, huruf, ornamen, "
+           "nuansa adat/konsep sesuai brief), bukan sekadar ganti warna; kualitas ornamen; keterbacaan; dan cacat tampilan.\n"
+           if meta.get("base") else
+           "Periksa SATU PER SATU seksi kisah, hitung mundur/kalender, acara, galeri, hadiah, RSVP/ucapan, dan penutup: apakah bentuk "
+           "visualnya sesuai brief seksinya dan berbeda dari ref-blueprint & katalog, atau masih pola bawaan (label kecil + judul tengah + "
+           "paragraf tengah + kartu berbingkai yang sama di mana-mana). Seksi yang masih tampak bawaan/template adalah CACAT PEMBLOKIR.\n")
         + (f"Masalah putaran sebelumnya: {'; '.join(prev_issues)[:800]}\n" if prev_issues else "")
         + (f"Ringkasan riset tren tim: {research[:1500]}\n" if research else "")
         + "Nilai 1-10 berdasarkan apa yang TERLIHAT: kreativitas & keberanian konsep (bukan template), keunikan dibanding katalog, "
@@ -14181,6 +14287,26 @@ def _atelier_revision_message(spec, event_type, body):
 
 
 def _atelier_writer_prompt(spec, event_type):
+    base = str(spec.get("base") or "")
+    if base:
+        return (
+            "Kamu Vino, desainer-developer master tema di Dept Theme Lab Luxvite. Kamu bekerja di folder kerja ini saja.\n"
+            f"master.html SUDAH berisi salinan tema Luxvite '{base}' (aslinya di basis.html). Tema itu sudah lolos semua pemeriksaan teknis "
+            "dan layar (sampul pas satu layar, huruf diskala, token, slot foto). Jangan menulis ulang dari nol dan jangan memakai Write pada "
+            "master.html: pakai Edit.\n"
+            "Baca BRIEF.md (konsep), RISET.md (adat & tren), RESEP.md bagian F (teknik yang wajib dipertahankan), lalu KONTRAK.md bila perlu.\n"
+            f"Tugas: ubah salinan ini menjadi tema BARU '{spec.get('name')}' (mode {event_type}, gaya {spec.get('style')}) dengan identitas sendiri:\n"
+            "1. Palet baru di :root sesuai brief (semua warna lewat token).\n"
+            "2. Pasangan font baru dari daftar font lokal.\n"
+            "3. Ornamen & tekstur khas konsep/adat (KONTRAK butir 4: PNG dilukis lewat skrip Python+Pillow di assets/, atau SVG inline); "
+            "ganti ornamen tema basis, jangan dipakai ulang.\n"
+            "4. Istilah, label, dan detail budaya sesuai brief & riset.\n"
+            "5. Sesuaikan bentuk sampul & beberapa seksi bila brief memintanya, tetapi PERTAHANKAN teknik: rumus ukuran huruf + "
+            "var(--lux-name-fit), tinggi sampul svh tanpa scroll, skrip, id, token {{...}}, data-lux-field.\n"
+            "Hasil harus terlihat sebagai tema baru (bukan sekadar ganti warna), tetap rapi di HP kecil sampai desktop.\n"
+            "Setelah HQ merender, buka foto di folder foto/, nilai sendiri, lalu perbaiki. Jangan membuat berkas di luar folder ini dan "
+            "jangan menjalankan perintah jaringan. Setelah selesai, balas ringkas: apa saja yang kamu ubah dari tema basis."
+        )
     return (
         "Kamu Vino, desainer-developer master tema di Dept Theme Lab Luxvite. Kamu bekerja di folder kerja ini saja.\n"
         "Baca dulu RESEP.md (urutan kerja dan cara lolos pemeriksaan, ikuti urutannya; bagian F = teknik yang wajib sama) dan PANDUAN-TEKS.md (ukuran huruf diskala), lalu KONTRAK.md (aturan wajib), BRIEF.md (konsep), "
@@ -14329,7 +14455,9 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
         return {"ok": False, "internal": True,
                 "error": (f"batas {THEME_DAILY_MAX_ATTEMPTS} percobaan tema per hari sudah tercapai ({attempts_today} hari ini). "
                           "Tema ini dilanjutkan besok; jangan kirim ulang tag THEME_DRAFT hari ini.")}
-    meta = {"name": name, "eventType": event_type, "style": style, "concept": concept,
+    base = _pick_theme_base(spec, event_type)
+    spec = dict(spec, base=base)
+    meta = {"name": name, "eventType": event_type, "style": style, "concept": concept, "base": base,
             "sections": {k: str(sections[k]).strip()[:400] for k in THEME_BRIEF_SECTIONS}}
     research, _age = latest_theme_research()
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -14362,7 +14490,7 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
                     _save_atelier_checkpoint(slug, work, max(0, turn - 1), rounds, message)
                     raise OfficePausedError()
                 update_world_state({"liveStepStatus": f"🔍 Audit & foto '{name}' (giliran {turn})"})
-                chk = _atelier_check(work, event_type)
+                chk = _atelier_check(work, event_type, meta.get("base", ""))
                 _share_render_with_writer(work, chk.get("sheets") or {})
                 if not chk["sheets"] or (chk["issues"] and turn < THEME_ATELIER_MAX_TURNS):
                     rounds.append({"round": turn, "score": 0, "verdict": "TEKNIS", "strengths": [], "issues": chk["issues"], "fixes": []})
@@ -14403,7 +14531,8 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
             shutil.rmtree(ckpt_dir, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)
 
-    report = [f"# Theme Atelier — {name} (`{slug}`)", f"- Mode & gaya: {event_type} · {style}", f"- Referensi dipelajari: {', '.join(refs) or '-'}",
+    report = [f"# Theme Atelier — {name} (`{slug}`)", f"- Mode & gaya: {event_type} · {style}",
+              f"- Tema basis (titik awal): {base or '- (dari blueprint)'}", f"- Referensi dipelajari: {', '.join(refs) or '-'}",
               "", "## Konsep", concept, ""]
     for r in rounds:
         report += [f"## Giliran {r['round']} — {('skor ' + str(r['score']) + '/10 ') if r['verdict'] != 'TEKNIS' else ''}({r['verdict']})",
@@ -14430,7 +14559,7 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
     if not res.get("ok"):
         return res
     update_world_state({"liveStepStatus": f"🔎 Dimas memeriksa '{name}' sebelum terbit"})
-    published, publish_note = publish_reviewed_theme(slug, meta, best["html"], best["sheets"], research)
+    published, publish_note = publish_reviewed_theme(slug, meta, best["html"], best["sheets"], research, publish=not THEME_PUBLISH_NEEDS_CEO)
     with open(os.path.join(out_dir, "laporan-atelier.md"), "a", encoding="utf-8") as f:
         f.write(f"\n## Terbit ke katalog\n{publish_note}\n")
     item = {
@@ -14456,7 +14585,8 @@ def create_theme_draft_from_spec(spec, room="THEMES"):
         q.insert(0, item)
         save_content_queue(q)
     bump_world_chat_version(toast_msg=(f"🎉 Tema {name} terbit di katalog ({best['score']}/10, lolos cek Dimas)" if published
-                                       else f"🎨 Draf tema {name} lolos Atelier ({best['score']}/10); belum terbit"))
+                                       else (f"🎨 Tema {name} lolos Atelier ({best['score']}/10) dan cek Dimas; menunggu persetujuan CEO"
+                                             if THEME_WAIT_CEO_NOTE in publish_note else f"🎨 Draf tema {name} lolos Atelier ({best['score']}/10); belum terbit")))
     return dict(res, score=best["score"], rounds=len(rounds), dir=rel_dir, published=published, publishNote=publish_note)
 
 
@@ -14499,8 +14629,10 @@ def dimas_review_theme(meta, sheets, research=""):
         "1. hp: tampil benar di HP: sampul pas satu layar (juga di HP kecil 360x640), tidak ada teks terpotong, bertumpuk, tak terbaca, atau tombol tenggelam.\n"
         "2. adat: unsur budaya (busana, ornamen, warna, istilah) tepat dan sopan; tidak ada simbol sakral sebagai hiasan. Tema non-adat: konsepnya konsisten.\n"
         "3. foto: foto dan teks klien bisa menggantikan isi demo, dan tampilan tetap baik di sheet-bg.\n"
-        "4. beda: jelas berbeda dari tema di sheet-catalog, bukan variasi warna saja.\n"
-        "Nilai hanya dari yang TERLIHAT. Ragu = tidak lulus, dengan alasan.\n"
+        + (f"4. beda: tema ini sengaja dibangun dari tema Luxvite '{meta['base']}'; tata letak boleh mirip, tetapi identitasnya (palet, "
+           "huruf, ornamen, nuansa) harus jelas tema baru, bukan variasi warna saja.\n" if meta.get("base") else
+           "4. beda: jelas berbeda dari tema di sheet-catalog, bukan variasi warna saja.\n")
+        + "Nilai hanya dari yang TERLIHAT. Ragu = tidak lulus, dengan alasan.\n"
         'Jawab HANYA JSON: {"hp":true,"adat":true,"foto":true,"beda":true,"issues":["masalah spesifik bila ada"]}'
     )
     text = _vision_judge(prompt, images, THEME_QA_ID, "Dimas", room="THEMES", cli_models=_cli_models_for(THEME_QA_ID, THEME_VISION_MODELS),
@@ -14513,8 +14645,13 @@ def dimas_review_theme(meta, sheets, research=""):
     return {"pass": all(checks.values()), "checks": checks, "issues": [str(x) for x in (res.get("issues") or [])][:6]}
 
 
-def publish_reviewed_theme(slug, meta, html, sheets, research=""):
-    """Dimas memeriksa; bila lulus Bima menerbitkan ke katalog. → (terbit?, catatan untuk laporan)."""
+# Arahan CEO 18 Des 2026: tema baru tidak terbit otomatis; CEO melihat fotonya dulu dan memutuskan.
+THEME_PUBLISH_NEEDS_CEO = True
+THEME_WAIT_CEO_NOTE = "MENUNGGU PERSETUJUAN CEO"
+
+
+def publish_reviewed_theme(slug, meta, html, sheets, research="", publish=True):
+    """Dimas memeriksa; bila lulus Bima menerbitkan ke katalog (publish=False: berhenti menunggu CEO). → (terbit?, catatan)."""
     try:
         review = dimas_review_theme(meta, sheets, research)
     except Exception as e:
@@ -14522,6 +14659,9 @@ def publish_reviewed_theme(slug, meta, html, sheets, research=""):
     if not review["pass"]:
         failed = ", ".join(k for k, ok in review["checks"].items() if not ok)
         return False, f"Dimas belum meluluskan ({failed}): {'; '.join(review['issues'])[:500]}. Tema tetap draf."
+    if not publish:
+        return False, (f"Lolos cek Dimas (HP, adat, foto, beda). {THEME_WAIT_CEO_NOTE}: draf sudah ada di Draft Themes luxvite.id "
+                       f"(pratinjau https://luxvite.id/demo/{slug}); terbit setelah CEO menyetujui fotonya.")
     slots = theme_media_slots(html, meta["eventType"])
     if not slots:
         return False, "Master tidak memakai satu pun slot foto klien; tidak diterbitkan."

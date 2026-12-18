@@ -170,14 +170,14 @@ class PublishSeesSheetsTest(unittest.TestCase):
         data = tempfile.mkdtemp(prefix="hq-uji-terbit-")
         seen = {}
 
-        def fake_check(work, event_type):
+        def fake_check(work, event_type, base=""):
             shots = os.path.join(work, "shots")
             os.makedirs(shots, exist_ok=True)
             p = os.path.join(shots, "sheet-mobile.png")
             open(p, "wb").write(b"png")
             return {"ok": True, "issues": [], "sheets": {"mobile": p}, "html": "<html>{{landingCoverUrl}}</html>"}
 
-        def fake_publish(slug, meta, html, sheets, research=""):
+        def fake_publish(slug, meta, html, sheets, research="", publish=True):
             seen["exists"] = all(os.path.isfile(p) for p in sheets.values())
             return False, "uji"
 
@@ -261,6 +261,51 @@ class CoverFitTest(unittest.TestCase):
         r = server._atelier_recipe("WEDDING")
         self.assertIn("## F. Boleh beda, wajib sama", r)
         self.assertIn("100svh", r)
+
+
+class BaseThemeModeTest(unittest.TestCase):
+    def test_gaps_already_missing_in_base_are_not_writer_errors(self):
+        base = '<p data-lux-field="guestName">{{firstName}} {{landingCoverUrl}}</p>'
+        issues = ["Token engine hilang: landingCoverUrl, showStory, homePhotoUrl.",
+                  "Label Studio (data-lux-field) hilang: guestName, customLabels.x.",
+                  "Warna mati di luar :root (#fff); pakai var(--...) atau color-mix."]
+        out = server._drop_base_gaps(issues, base)
+        self.assertEqual(out[0], "Token engine hilang: landingCoverUrl.")
+        self.assertEqual(out[1], "Label Studio (data-lux-field) hilang: guestName.")
+        self.assertIn("Warna mati", out[2])
+        colors = server._drop_base_gaps(["Warna mati di luar :root (#ffffff, #c0ffee, 5x rgb/hsl); pakai var(--...) atau color-mix."],
+                                        "<style>.a{color:#ffffff;background:rgba(0,0,0,.1)}</style>")
+        self.assertEqual(colors, ["Warna mati baru di luar :root (#c0ffee, 4x rgb/hsl baru); pakai var(--...) atau color-mix."])
+        self.assertEqual(server._drop_base_gaps(issues, ""), issues)
+
+    def test_pick_base_prefers_brief_then_same_style(self):
+        orig = (dict(server.THEME_BASE_CANDIDATES), server._theme_master_file)
+        server.THEME_BASE_CANDIDATES["WEDDING"] = {"traditional": ["toraja", "gowa"], "modern": ["chronicle"], "minimalist": []}
+        server._theme_master_file = lambda tid, et: (f"/x/{tid}.html" if tid != "hablur" or et == "WEDDING" else "")
+        try:
+            self.assertEqual(server._pick_theme_base({"base": "gowa", "style": "modern"}, "WEDDING"), "gowa")
+            self.assertEqual(server._pick_theme_base({"base": "tidak-ada", "style": "modern"}, "WEDDING"), "hablur")
+            self.assertEqual(server._pick_theme_base({"style": "traditional"}, "WEDDING"), "hablur")  # bawaan: paling lengkap
+            self.assertEqual(server._pick_theme_base({"style": "modern"}, "EVENT"), "")
+        finally:
+            server.THEME_BASE_CANDIDATES.clear()
+            server.THEME_BASE_CANDIDATES.update(orig[0])
+            server._theme_master_file = orig[1]
+
+    def test_base_writer_prompt_edits_copy(self):
+        p = server._atelier_writer_prompt({"name": "Suntiang", "style": "traditional", "base": "toraja"}, "WEDDING")
+        self.assertIn("salinan tema Luxvite 'toraja'", p)
+        self.assertIn("Edit", p)
+
+    def test_publish_waits_for_ceo(self):
+        orig = server.dimas_review_theme
+        server.dimas_review_theme = lambda *a, **k: {"pass": True, "checks": {}, "issues": []}
+        try:
+            ok, note = server.publish_reviewed_theme("uji", {"eventType": "WEDDING"}, "{{homePhotoUrl}}", {}, publish=False)
+        finally:
+            server.dimas_review_theme = orig
+        self.assertFalse(ok)
+        self.assertIn(server.THEME_WAIT_CEO_NOTE, note)
 
 
 class PhotoSlotAutofixTest(unittest.TestCase):
