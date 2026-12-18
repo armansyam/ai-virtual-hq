@@ -146,6 +146,53 @@ def _open(url, timeout=15, headers=None, data=None):
     raise ValueError("terlalu banyak pengalihan")
 
 
+def raw_page(url):
+    """(ok, sumber HTML mentah atau pesan galat); aturan alamat publik dan robots.txt sama dengan fetch."""
+    try:
+        parts = urllib.parse.urlsplit(str(url or "").strip())
+        if parts.scheme not in ("http", "https") or not is_public_host(parts.hostname):
+            return False, "alamat bukan alamat publik http/https"
+        if not _robots_allows(parts.geturl()):
+            return False, "robots.txt situs ini melarang akses otomatis"
+        _final, _headers, body, _truncated = _open(parts.geturl())
+        return True, body.decode("utf-8", "replace")
+    except Exception as e:
+        return False, f"gagal mengambil halaman: {str(e)[:160]}"
+
+
+_SCRIPT_RE = re.compile(r"(<script\b[^>]*>)([\s\S]*?)(</script>)", re.I)
+_DATA_URI_RE = re.compile(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=]{80,}")
+_STYLESHEET_RE = re.compile(r"<link\b[^>]*rel=[\"']?stylesheet[^>]*>", re.I)
+_HREF_RE = re.compile(r"href=[\"']([^\"']+)", re.I)
+
+
+def source(url, start_index=0, max_chars=DEFAULT_CHARS):
+    """Kode sumber HTML/CSS halaman publik untuk DIPELAJARI (struktur seksi, teknik CSS), bukan disalin.
+    Isi skrip dan data base64 dipendekkan agar yang terbaca markup + gaya; stylesheet tertaut didaftar untuk dibuka terpisah."""
+    try:
+        start_index = max(0, int(start_index or 0))
+        max_chars = min(MAX_CHARS, max(500, int(max_chars or DEFAULT_CHARS)))
+    except (TypeError, ValueError):
+        start_index, max_chars = 0, DEFAULT_CHARS
+    ok, body = raw_page(url)
+    if not ok:
+        return {"ok": False, "error": body}
+    code = _SCRIPT_RE.sub(lambda m: m.group(1) + (m.group(2) if len(m.group(2)) < 400 else "/* skrip dipendekkan */") + m.group(3), body)
+    code = _DATA_URI_RE.sub("data:…(base64 dipendekkan)", code)
+    sheets = []
+    for tag in _STYLESHEET_RE.findall(body):
+        h = _HREF_RE.search(tag)
+        if h:
+            sheets.append(urllib.parse.urljoin(str(url), h.group(1)))
+    chunk = code[start_index:start_index + max_chars]
+    nxt = start_index + max_chars
+    return {
+        "ok": True, "url": str(url).strip(), "note": UNTRUSTED_NOTE + " Kode ini untuk dipelajari, bukan disalin.",
+        "start_index": start_index, "total_chars": len(code), "next_index": nxt if nxt < len(code) else None,
+        "stylesheets": sheets[:8], "code": chunk,
+    }
+
+
 def fetch(url, start_index=0, max_chars=DEFAULT_CHARS):
     url = str(url or "").strip()
     try:

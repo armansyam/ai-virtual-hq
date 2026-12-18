@@ -13,8 +13,8 @@ module.exports = {
       env: {
         TZ: "Asia/Makassar",
         PYTHONUNBUFFERED: "1",
-        // Alamat publik media untuk Meta; tunnel "luxvite-media" hanya meneruskan /media/ dan /oauth/meta/callback.
-        HQ_PUBLIC_URL: "https://media.ammang.my.id",
+        // Alamat publik HQ: Meta dan TikTok mengambil media serta mengembalikan login ke sini.
+        HQ_PUBLIC_URL: "https://studio.luxvite.id",
       },
     },
   ],

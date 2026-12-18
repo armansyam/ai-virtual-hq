@@ -1,5 +1,7 @@
 """Koneksi Media Sosial HQ: penyimpanan konfigurasi (rahasia tidak pernah dikirim mentah ke browser) dan klien Meta Graph API
 (Instagram lewat Facebook Login, Facebook Page, Threads). HTTP lewat `http_json` yang bisa diganti di tes."""
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -170,14 +172,30 @@ def _g(method, path, params, base=GRAPH):
 
 
 # ---------- Sambungan ----------
+PAGE_FIELDS = "id,name,access_token,instagram_business_account{id,username}"
+
+
+def _pages_from_grants(app_id, app_secret, user_token):
+    """Facebook Login for Business bisa memberi akses ke Page tetapi me/accounts tetap kosong.
+    ID Page yang disetujui tercatat di token (granular_scopes), jadi Page dibaca langsung dari ID itu."""
+    info = _g("GET", "debug_token", {"input_token": user_token, "access_token": f"{app_id}|{app_secret}"}).get("data") or {}
+    ids = []
+    for g in info.get("granular_scopes") or []:
+        if str(g.get("scope") or "").startswith("pages_"):
+            ids += [i for i in g.get("target_ids") or [] if i not in ids]
+    pages = [_g("GET", str(i), {"fields": PAGE_FIELDS, "access_token": user_token}) for i in ids]
+    return [p for p in pages if p.get("access_token")]
+
+
 def meta_connect(app_id, app_secret, user_token):
     cfg = load_config()
     try:
         ll = _g("GET", "oauth/access_token", {"grant_type": "fb_exchange_token", "client_id": app_id, "client_secret": app_secret,
                                               "fb_exchange_token": user_token})
         long_user = ll.get("access_token") or user_token
-        pages = _g("GET", "me/accounts", {"fields": "id,name,access_token,instagram_business_account{id,username}",
-                                          "access_token": long_user}).get("data") or []
+        pages = _g("GET", "me/accounts", {"fields": PAGE_FIELDS, "access_token": long_user}).get("data") or []
+        if not pages:
+            pages = _pages_from_grants(app_id, app_secret, long_user)
     except GraphError as e:
         return {"ok": False, "error": friendly(e)}
     page = next((p for p in pages if p.get("instagram_business_account")), pages[0] if pages else None)
@@ -187,6 +205,7 @@ def meta_connect(app_id, app_secret, user_token):
     m = cfg.setdefault("meta", {})
     m.update({"appId": app_id, "appSecret": app_secret, "pageId": page.get("id"), "pageName": page.get("name"),
               "pageToken": page.get("access_token"), "pageTokenExpiresAt": 0, "igUserId": ig.get("id") or "", "igUsername": ig.get("username") or ""})
+    _clear_health(cfg, "instagram", "facebook")
     save_config(cfg)
     return {"ok": True, "message": f"Tersambung ke Page {page.get('name')}" + (f" dan @{ig.get('username')}" if ig else " (Instagram belum tertaut ke Page)") + "."}
 
@@ -240,6 +259,7 @@ def threads_connect(threads_secret, token):
         user = _threads_link(m, threads_secret, token)
     except GraphError as e:
         return {"ok": False, "error": f"Threads belum tersambung: {friendly(e)}"}
+    _clear_health(cfg, "threads")
     save_config(cfg)
     return {"ok": True, "message": f"Threads tersambung ke @{user}." if user else "Threads tersambung."}
 
@@ -472,6 +492,7 @@ def tiktok_connect_from_token_data(client_key, client_secret, token_data, post_m
         "refreshExpiresAt": now + int(token_data.get("refresh_expires_in") or 31536000),
         "postMode": mode,
     })
+    _clear_health(cfg, "tiktok")
     save_config(cfg)
     label = f"@{uname}" if uname else (dname or "akun TikTok")
     return {"ok": True, "message": f"TikTok tersambung ke {label}."}
@@ -542,6 +563,12 @@ def mark_platform_health(platform, ok, error=""):
     else:
         h[platform] = {"ok": False, "blockedAt": time.time(), "checkedAt": time.time(), "error": str(error or "")[:240]}
     save_config(cfg)
+
+
+def _clear_health(cfg, *platforms):
+    """Akun yang baru berhasil disambung tidak boleh membawa tanda terblokir dari token lama."""
+    for p in platforms:
+        (cfg.get("health") or {}).pop(p, None)
 
 
 def platform_blocked(cfg, platform):
@@ -973,6 +1000,45 @@ def ig_profile():
     return _g("GET", m["igUserId"], {"fields": "username,followers_count,media_count", "access_token": m["pageToken"]})
 
 
+def _metric_totals(data):
+    """Jumlah tiap metrik yang benar-benar dikembalikan Meta; metrik tanpa data tidak dicatat (bukan nol)."""
+    out = {}
+    for d in data or []:
+        total = d.get("total_value")
+        vals = [total.get("value")] if isinstance(total, dict) else [v.get("value") for v in d.get("values") or []]
+        nums = [v for v in vals if isinstance(v, (int, float))]
+        if nums:
+            out[d.get("name")] = sum(nums)
+    return out
+
+
+def _stat(path, params, base=GRAPH):
+    try:
+        return _metric_totals(_g("GET", path, params, base=base).get("data"))
+    except GraphError:
+        return {}
+
+
+def page_insights(days=7):
+    m = load_config().get("meta") or {}
+    pid, tok = m["pageId"], m["pageToken"]
+    out = {"followers": int(_g("GET", pid, {"fields": "followers_count", "access_token": tok}).get("followers_count") or 0)}
+    now = int(time.time())
+    out.update(_stat(f"{pid}/insights", {"metric": "page_media_view,page_post_engagements", "period": "day",
+                                         "since": now - days * 86400, "until": now, "access_token": tok}))
+    return out
+
+
+def threads_insights(days=7):
+    m = load_config().get("meta") or {}
+    path, tok = f"{m['threadsUserId']}/threads_insights", m["threadsToken"]
+    now = int(time.time())
+    out = _stat(path, {"metric": "views,likes,replies,reposts,quotes", "since": now - days * 86400, "until": now, "access_token": tok}, THREADS)
+    # followers_count tidak menerima since/until, jadi ditanyakan terpisah.
+    out.update(_stat(path, {"metric": "followers_count", "access_token": tok}, THREADS))
+    return out
+
+
 def ig_insights(limit=25):
     m = load_config().get("meta") or {}
     ig, tok = m["igUserId"], m["pageToken"]
@@ -1076,6 +1142,52 @@ def dm_send(platform, recipient_id, text):
     })
 
 
+def verify_webhook_signature(raw_body, header):
+    """Kiriman webhook Meta ditandatangani dengan App Secret; tanpa tanda tangan yang cocok, ditolak."""
+    secret = str((load_config().get("meta") or {}).get("appSecret") or "")
+    header = str(header or "")
+    if not secret or not header.startswith("sha256="):
+        return False
+    want = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want.encode(), header[7:].encode("utf-8", "replace"))
+
+
+def webhook_has_customer_message(payload):
+    """True bila kiriman memuat pesan dari pelanggan (bukan gema balasan kita, tanda dibaca, atau terkirim)."""
+    if not isinstance(payload, dict) or payload.get("object") not in ("page", "instagram"):
+        return False
+    for entry in payload.get("entry") or []:
+        if not isinstance(entry, dict):
+            continue
+        if any(isinstance(c, dict) and c.get("field") == "messages" for c in entry.get("changes") or []):
+            return True
+        for event in entry.get("messaging") or []:
+            msg = event.get("message") if isinstance(event, dict) else None
+            if isinstance(msg, dict) and not msg.get("is_echo"):
+                return True
+    return False
+
+
+def register_dm_webhook(callback_url, verify_token):
+    """Daftarkan alamat webhook di app Meta dan langgankan Page ke pesan masuk. Page butuh izin pages_manage_metadata."""
+    m = load_config().get("meta") or {}
+    if not all(m.get(k) for k in ("appId", "appSecret", "pageId", "pageToken")):
+        return {"ok": False, "steps": ["Meta belum tersambung di Pengaturan."]}
+    app_token = f"{m['appId']}|{m['appSecret']}"
+    calls = [(f"app: {obj}", f"{m['appId']}/subscriptions", {"object": obj, "callback_url": callback_url, "verify_token": verify_token,
+                                                           "fields": "messages", "access_token": app_token}) for obj in ("page", "instagram")]
+    calls.append(("Page Luxvite", f"{m['pageId']}/subscribed_apps", {"subscribed_fields": "messages", "access_token": m["pageToken"]}))
+    steps, ok = [], True
+    for label, path, params in calls:
+        try:
+            _g("POST", path, params)
+            steps.append(f"{label}: berhasil")
+        except Exception as e:
+            ok = False
+            steps.append(f"{label}: GAGAL ({str(e).replace(m['appSecret'], '***')[:200]})")
+    return {"ok": ok, "steps": steps}
+
+
 def ig_user_profile(igsid):
     """Profil pengirim DM Instagram, termasuk apakah ia mengikuti akun bisnis kita (butuh instagram_manage_messages)."""
     m = load_config().get("meta") or {}
@@ -1083,7 +1195,7 @@ def ig_user_profile(igsid):
 
 
 NEEDED_SCOPES = ("pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish",
-                 "instagram_manage_insights", "instagram_manage_comments", "instagram_manage_messages", "pages_messaging")
+                 "instagram_manage_insights", "instagram_manage_comments", "instagram_manage_messages", "pages_messaging", "pages_manage_metadata", "read_insights")
 
 
 def token_missing_scopes():

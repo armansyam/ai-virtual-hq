@@ -2017,6 +2017,34 @@
             </div>
           </div>
         </div>
+        <div id="image-settings-card" class="rounded-xl bg-[#13131b] border border-fuchsia-500/30 p-4 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+              <span class="font-bold text-fuchsia-200 uppercase tracking-wider text-[11px]">5. Atur Model Gambar</span>
+              <p class="text-[10.5px] text-slate-400 mt-0.5">Model pembuat gambar (ornamen tema, ilustrasi). Beda dari vision: vision melihat, model ini menggambar. Terdeteksi otomatis dari 9router. <span id="image-last" class="text-fuchsia-300"></span></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+              <button onclick="testImageGen()" id="btn-image-test" class="px-2.5 py-1 rounded-lg bg-fuchsia-500/20 hover:bg-fuchsia-500/35 text-fuchsia-200 border border-fuchsia-500/40 text-[10.5px] font-bold cursor-pointer">🎨 Uji Gambar</button>
+              <button id="btn-toggle-image-form" type="button" onclick="toggleSettingsCollapsible('image-body-wrap', this, 'Atur Urutan', 'Tutup')" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 text-[10.5px] font-medium cursor-pointer">Atur Urutan</button>
+            </div>
+          </div>
+          <span id="image-msg" class="block text-[10.5px] text-slate-400"></span>
+          <img id="image-preview" alt="Hasil uji gambar" class="hidden w-28 h-28 object-contain rounded-lg border border-white/10 bg-[#1e1e28]">
+          <div id="image-body-wrap" class="hidden pt-2.5 border-t border-white/10 space-y-2.5">
+            <div id="image-doors" class="grid grid-cols-1 gap-2"><span class="text-[10.5px] text-slate-500">Mencari model pembuat gambar di 9router...</span></div>
+            <div class="rounded-lg bg-[#0e0e14] border border-white/10 p-3 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10.5px] font-semibold text-slate-200">Urutan Anda (klik model di atas untuk menambah)</span>
+                <div class="flex items-center gap-2">
+                  <button onclick="clearImageOrder()" class="text-[10px] text-slate-400 hover:text-white cursor-pointer">Kosongkan = otomatis</button>
+                  <button onclick="saveImageOrder()" class="px-2.5 py-1 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-slate-950 font-bold text-[10px] cursor-pointer">💾 Simpan Urutan</button>
+                </div>
+              </div>
+              <ol id="image-order" class="space-y-1 text-[11px]"></ol>
+              <div id="image-auto-note" class="text-[10px] text-slate-500"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- TAB 2: MCP TERHUBUNG -->
@@ -2211,7 +2239,7 @@
                 <div><b class="text-slate-300">Bagian 1 · Instagram &amp; Facebook</b>
                   <ol class="list-decimal pl-5 space-y-0.5">
                     <li>App ID dan Kunci Rahasia Aplikasi ada di developers.facebook.com → app Anda → Pengaturan aplikasi → Dasar.</li>
-                    <li>Buka <b>Graph API Explorer</b>, pilih domain <b>graph.facebook.com</b>, pilih app, Token Pengguna, centang izin: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments, business_management.</li>
+                    <li>Buka <b>Graph API Explorer</b>, pilih domain <b>graph.facebook.com</b>, pilih app, Token Pengguna, centang izin: pages_show_list, pages_read_engagement, pages_manage_posts, instagram_basic, instagram_content_publish, instagram_manage_insights, instagram_manage_comments, instagram_manage_messages, pages_messaging, pages_manage_metadata, business_management.</li>
                     <li>Klik Generate Access Token, pilih Page Luxvite.id dan akun Instagram-nya, salin token (diawali EAA) ke kolom Token Facebook.</li>
                   </ol>
                 </div>
@@ -2821,7 +2849,7 @@
               <span class="text-orange-400 text-base">⚡</span>
               <div>
                 <div class="font-bold text-white text-sm">Token Saver</div>
-                <div class="text-[10.5px] text-slate-400">Hemat input &amp; output token dengan Cached Tokens, CLI Session Reuse, dan kompresi konteks otomatis.</div>
+                <div class="text-[10.5px] text-slate-400">Semua panggilan model (Claude Code, Antigravity, API) lewat satu gerbang sebelum dikirim. Angka di panel ini diukur dari pemakaian hari ini.</div>
               </div>
             </div>
             <div class="flex items-center gap-2">
@@ -2832,16 +2860,25 @@
             </div>
           </div>
 
-          <!-- Clean Toggle Rows (matching reference dark Token Saver UI) -->
+          <div class="px-5 py-3 border-b border-white/10 space-y-1.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-semibold text-white text-[13px]">Gerbang token saver</span>
+              <span id="ts-gate-calls" class="px-1.5 py-0.5 rounded bg-white/10 text-slate-300 text-[9.5px] font-mono">0 panggilan hari ini</span>
+            </div>
+            <div class="text-[11px] text-slate-400">Rata-rata isi prompt per panggilan, dalam karakter (token nyata ada di baris per mesin). Data live 0 = sesi lanjutan tidak mengirim ulang data yang sama. Bagian tetap ada di depan agar bisa di-cache; data live dan memori terbaru di belakang.</div>
+            <div id="ts-gate-parts" class="text-[11px] text-slate-300 font-mono">Belum ada panggilan lewat gerbang hari ini.</div>
+            <div id="ts-engine-rows" class="text-[11px] text-slate-300 font-mono space-y-0.5"></div>
+          </div>
+
           <div class="divide-y divide-white/[0.06] px-5">
             <!-- Row 1: Prompt Caching / Cached Tokens -->
             <div class="py-3.5 flex items-center justify-between gap-4">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-white text-[13px]">Prompt Caching (Cached Tokens)</span>
-                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9.5px] font-bold">60–90% Hemat</span>
+                  <span id="ts-badge-cache" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9.5px] font-bold">0% cache hit hari ini</span>
                 </div>
-                <div class="text-[11px] text-slate-400 mt-0.5">Pisahkan prefix statis (Profil + Memory Obsidian) dari data live MCP, aktifkan Anthropic <code>cache_control: ephemeral</code> &amp; prefix cache OpenAI/Gemini/OpenRouter.</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Bagian tetap (profil perusahaan, instruksi hemat, katalog alat, peran) dikirim di depan dan sama di setiap panggilan; fakta live, antrean konten, dan memori Obsidian dipindah ke belakang. Penanda <code>cache_control</code> dipasang untuk Anthropic dan Claude lewat OpenRouter; provider lain hanya kena cache bila provider itu sendiri menyediakan cache prefiks otomatis.</div>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input id="ts-toggle-promptCaching" type="checkbox" onchange="saveTokenSaverToggle('promptCaching', this.checked)" class="sr-only peer" />
@@ -2854,10 +2891,10 @@
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-white text-[13px]">CLI Session Reuse</span>
-                  <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(agy --conversation)</span>
-                  <span id="ts-badge-agy" class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[9.5px] font-bold">Live Cache Read</span>
+                  <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(Claude Code &amp; Antigravity)</span>
+                  <span id="ts-badge-agy" class="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[9.5px] font-bold">0% panggilan CLI lanjut sesi</span>
                 </div>
-                <div class="text-[11px] text-slate-400 mt-0.5">Lanjutkan sesi percakapan CLI yang sama per ruang/agen agar turn ke-2+ langsung kena <code>cache_read_tokens</code> (~70%+ hit rate) tanpa kirim ulang riwayat.</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Satu sesi per pekerjaan, bukan per agen. Giliran berikutnya hanya mengirim pesan baru; data live dikirim ulang hanya bila isinya berubah. Sesi ditutup saat pekerjaan selesai.</div>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input id="ts-toggle-cliSessionReuse" type="checkbox" onchange="saveTokenSaverToggle('cliSessionReuse', this.checked)" class="sr-only peer" />
@@ -2865,15 +2902,15 @@
               </label>
             </div>
 
-            <!-- Row 3: Compress tool output (RTK) -->
+            <!-- Row 3: Compress tool output -->
             <div class="py-3.5 flex items-center justify-between gap-4">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-white text-[13px]">Compress tool output</span>
-                  <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(RTK)</span>
-                  <span id="ts-badge-rtk" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9.5px] font-bold">Built-in Active</span>
+                  <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(bawaan HQ)</span>
+                  <span id="ts-badge-rtk" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[9.5px] font-bold">0 token dihemat hari ini</span>
                 </div>
-                <div class="text-[11px] text-slate-400 mt-0.5">JSON/MCP/folder/logs → ringkas field kosong, deduplikasi baris berulang → 60–90% fewer input tokens.</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Hasil tool MCP, folder, dan log diringkas sebelum masuk prompt (field kosong dibuang, baris berulang digabung). Ini kompresor bawaan HQ, bukan aplikasi RTK.</div>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input id="ts-toggle-compressToolOutput" type="checkbox" onchange="saveTokenSaverToggle('compressToolOutput', this.checked)" class="sr-only peer" />
@@ -2881,13 +2918,13 @@
               </label>
             </div>
 
-            <!-- Row 4: Compress context (Headroom / Native) -->
+            <!-- Row 4: Compress context -->
             <div class="py-3.5 flex items-center justify-between gap-4">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-white text-[13px]">Compress context</span>
-                  <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(Headroom / Native)</span>
-                  <span id="ts-badge-headroom" class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 text-[9.5px] font-bold">Built-in Native</span>
+                  <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(bawaan HQ)</span>
+                  <span id="ts-badge-headroom" class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35 text-[9.5px] font-bold">0 token dihemat hari ini</span>
                   <div class="flex items-center gap-1 ml-1 text-[10px] text-slate-400">
                     <span>MCP Cache TTL:</span>
                     <select id="ts-mcp-ttl-select" onchange="saveTokenSaverToggle('mcpCacheTtlSec', Number(this.value))" class="px-1.5 py-0.5 rounded bg-[#1c1c28] border border-white/15 text-amber-200 font-mono text-[10px] cursor-pointer">
@@ -2899,7 +2936,7 @@
                     </select>
                   </div>
                 </div>
-                <div class="text-[11px] text-slate-400 mt-0.5">Padatkan riwayat chat lama (pertahankan 2 turn terakhir utuh), cegah duplikasi profil bisnis, &amp; cache hasil Remote MCP read-only.</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Riwayat obrolan lama dipadatkan (2 giliran terakhir tetap utuh). Hasil Remote MCP read-only disimpan sesuai TTL: menghemat waktu dan panggilan ke luxvite.id, bukan token.</div>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input id="ts-toggle-compressContext" type="checkbox" onchange="saveTokenSaverToggle('compressContext', this.checked)" class="sr-only peer" />
@@ -2913,8 +2950,9 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-white text-[13px]">Compress LLM output</span>
                   <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(Caveman)</span>
+                  <span id="ts-badge-output" class="px-1.5 py-0.5 rounded bg-white/10 text-slate-300 text-[9.5px] font-mono">rata-rata 0 token output</span>
                 </div>
-                <div class="text-[11px] text-slate-400 mt-0.5">Terse-style system prompt → jawaban super ringkas &amp; langsung inti → ~65% fewer output tokens (up to 87%).</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Instruksi jawaban ringkas di prompt. Di Claude Code CLI juga mematikan thinking tersembunyi (diukur: jawaban yang sama 4.774 token output dengan thinking, 71 tanpa).</div>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input id="ts-toggle-compressLlmOutput" type="checkbox" onchange="saveTokenSaverToggle('compressLlmOutput', this.checked)" class="sr-only peer" />
@@ -2928,9 +2966,9 @@
                 <div class="flex flex-wrap items-center gap-2">
                   <span class="font-semibold text-white text-[13px]">Lazy senior dev</span>
                   <span class="text-[11px] text-orange-400 underline decoration-orange-400/50">(Ponytail)</span>
-                  <span id="ts-badge-ponytail" class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/35 text-[9.5px] font-bold">Skill Ready</span>
+                  <span id="ts-badge-ponytail" class="px-1.5 py-0.5 rounded bg-white/10 text-slate-300 text-[9.5px] font-mono">instruksi prompt</span>
                 </div>
-                <div class="text-[11px] text-slate-400 mt-0.5">Bias the model toward minimal code: YAGNI, reuse stdlib, smallest complete diff, deletion over addition.</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">Instruksi di prompt agar solusi teknis minimal: tanpa fitur spekulatif, pakai yang sudah ada, diff sekecil mungkin. Hematnya tidak bisa diukur terpisah.</div>
               </div>
               <label class="relative inline-flex items-center cursor-pointer shrink-0">
                 <input id="ts-toggle-lazySeniorDev" type="checkbox" onchange="saveTokenSaverToggle('lazySeniorDev', this.checked)" class="sr-only peer" />
@@ -8789,7 +8827,7 @@
         : "Eksekusi rencana prioritas hasil diskusi departemen.";
       const summaryText = lastUserMsg
         ? `Arahan CEO: "${lastUserMsg.text}" | Kesepakatan: ${(lastAiMsg ? lastAiMsg.text : "").slice(0, 260)}`
-        : "Keputusan diskusi disetujui CEO untuk eksekusi nyata.";
+        : "Keputusan diskusi untuk dieksekusi.";
       const scope = isTownHallChatMode ? "ALL" : (isDeptChat ? currentDeptChatRoom : (ag.room || pendingDispatchRoom || "ALL"));
 
       const modelObj = AVAILABLE_MODELS.find(m => m.id === ag.model) || {};
@@ -9919,6 +9957,7 @@
       if (tabKey === "API") {
         loadCliEnvironmentStatus();
         loadVisionSettings();
+        loadImageSettings();
       }
       if (tabKey === "TOKENSAVER") {
         loadTokenSaverUI();
@@ -10026,6 +10065,33 @@
       const sessBadge = document.getElementById("ts-active-sessions-badge");
       if (sessBadge) {
         sessBadge.textContent = `${ts.activeCliSessions || 0} Sesi CLI · ${ts.mcpCachedEntries || 0} MCP Cache`;
+      }
+
+      const ms = ts.measured;
+      if (ms) {
+        const setText = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+        const src = ms.savedBySource || {};
+        setText("ts-badge-cache", `${ms.hitPct || 0}% cache hit hari ini`);
+        setText("ts-badge-agy", `${ms.cliResumePct || 0}% panggilan CLI lanjut sesi`);
+        setText("ts-badge-rtk", `${formatTokNum(src["tool-compressor"] || 0)} token dihemat hari ini`);
+        setText("ts-badge-headroom", `${formatTokNum(src["context-compressor"] || 0)} token dihemat · ${ms.mcpCacheHits || 0} hit cache MCP`);
+        setText("ts-badge-output", `rata-rata ${formatTokNum(ms.avgOutput || 0)} token output`);
+        setText("ts-gate-calls", `${ms.gateCalls || 0} dari ${ms.calls || 0} panggilan hari ini lewat gerbang`);
+        const ga = ms.gateAvg || {};
+        if (ms.gateCalls) {
+          setText("ts-gate-parts", [
+            ["Bersama", ga.shared], ["Katalog", ga.catalog], ["Peran", ga.role],
+            ["Data live", ga.live], ["Riwayat", ga.history], ["Pesan", ga.prompt],
+          ].map(([k, v]) => `${k} ${formatTokNum(v || 0)}`).join(" · ") + " karakter");
+        }
+        const engRows = document.getElementById("ts-engine-rows");
+        if (engRows) {
+          engRows.replaceChildren(...(ms.engines || []).map(r => {
+            const row = document.createElement("div");
+            row.textContent = `${r.label}: ${r.calls} panggilan · rata-rata ${formatTokNum(r.avgPrompt)} token masuk · cache ${r.hitPct}%`;
+            return row;
+          }));
+        }
       }
 
       const activeCount = keys.filter(k => cfg[k]).length;
@@ -10358,7 +10424,10 @@
       setTxt("usage-kpi-requests", formatTokNum(s.totalRequests));
       setTxt("usage-kpi-input", formatTokNum(s.totalInputTokens));
       setTxt("usage-kpi-cached", formatTokNum(s.cachedTokens));
-      setTxt("usage-kpi-cache-pct", `${s.cacheHitPct || 0}% cache hit`);
+      setTxt(
+        "usage-kpi-cache-pct",
+        `${s.cacheHitPct || 0}% cache hit` + (s.cacheWriteTokens ? ` · ${formatTokNum(s.cacheWriteTokens)} ditulis` : "")
+      );
       setTxt("usage-kpi-output", formatTokNum(s.outputTokens));
       setTxt("usage-kpi-cost", `~$${Number(s.estCostUsd || 0).toFixed(2)}`);
       setTxt(
@@ -11893,7 +11962,21 @@
       return { code: "OFFLINE", icon: "🔌", shortBadge: "🔌 Putus", label: "Model Putus / Offline" };
     }
 
+    // Model utama gagal tetapi cadangan bisa dipakai: karyawan tetap siap. Merah hanya bila keduanya tidak merespons.
     function evaluateAgentModelStatus(ag) {
+      const st = evaluatePrimaryModelStatus(ag);
+      if (st.active || st.resting || !st.hasFallback || st.code === "NO_MODEL") return st;
+      const fb = st.fallbackModel;
+      const fbHealth = LIVE_MODEL_HEALTH[fb];
+      if (fbHealth && fbHealth.ok === false) {
+        return { ...st, reason: `${st.reason} · Cadangan ${fb} juga gagal: ${fbHealth.error || "tidak merespons"}` };
+      }
+      if (fb.includes("(Local Session)") && !CLAUDE_CLI_VERIFIED) return st;
+      return { active: true, usingFallback: true, code: "FALLBACK", label: "Pakai cadangan", hasFallback: true, fallbackModel: fb,
+        reason: `Model utama ${ag.model} sedang gagal (${st.reason}). Bekerja dengan cadangan ${fb}.` };
+    }
+
+    function evaluatePrimaryModelStatus(ag) {
       const effFallback = (ag.fallbackModel || DEFAULT_FALLBACK_MODEL || "").trim();
       const hasFallback = Boolean(effFallback && effFallback !== ag.model);
       if (OFFICE_OFF_MODE || ag.workState === "RESTING") {
@@ -11973,7 +12056,7 @@
           pill.className = isLeader
             ? "agent-pill pl-1.5 pr-2 py-0.5 rounded-full bg-[#1f2228] text-[#f1d98a] font-bold text-[9.5px] border border-[#C9A227]/60 flex items-center gap-1"
             : "agent-pill pl-1.5 pr-2 py-0.5 rounded-full bg-white/95 text-slate-800 font-semibold text-[9.5px] border border-black/5 flex items-center gap-1";
-          pill.title = `${ag.name} · ${ag.role} (Standby · Model: ${ag.model}${st.hasFallback ? ` · Fallback: ${st.fallbackModel}` : ""})`;
+          pill.title = st.usingFallback ? `${ag.name} · ${st.reason}` : `${ag.name} · ${ag.role} (Standby · Model: ${ag.model}${st.hasFallback ? ` · Fallback: ${st.fallbackModel}` : ""})`;
           pill.innerHTML = `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${ag.dotColor}"></span><span>${ag.name}</span>`;
         }
       });
@@ -12082,7 +12165,9 @@
               ? `<span class="px-1.5 py-0.5 rounded-full ${st.code === 'QUOTA' ? 'bg-amber-500/25 text-amber-200 border-amber-400/50' : 'bg-rose-500/20 text-rose-300 border-rose-500/40'} border text-[9.5px] font-bold shrink-0" title="${escapeHtmlSafe(st.reason)}">${st.shortBadge || '🔴 Off'}</span>`
               : `<span class="px-1.5 py-0.5 rounded-full bg-slate-500/15 text-slate-400 border border-white/10 text-[9.5px] font-medium shrink-0">○ Standby</span>`));
         // Istirahat di luar jam kerja adalah kondisi normal: tampil netral, bukan sebagai error model.
-        const errNote = (st.active || st.resting)
+        const errNote = st.usingFallback && !isBusy
+          ? `<div class="text-[10px] text-amber-200/80 truncate" title="${escapeHtmlSafe(st.reason)}">🛡️ ${escapeHtmlSafe(st.fallbackModel)}</div>`
+          : (st.active || st.resting)
           ? `<div class="text-[10px] ${isBusy ? 'text-emerald-300 font-medium' : 'text-slate-400'} truncate">${isBusy ? 'Sedang mengeksekusi tugas nyata...' : escapeHtmlSafe(ag.role)}</div>`
           : `<div class="text-[10px] ${st.code === 'QUOTA' ? 'text-amber-300' : 'text-rose-300'} truncate" title="${escapeHtmlSafe(st.reason)}">⚠️ ${escapeHtmlSafe(st.reason)}</div>`;
         return `
@@ -12133,6 +12218,7 @@
               </div>
               ${tableBadge}
             </div>
+            ${st.usingFallback ? `<div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">🛡️ ${escapeHtmlSafe(st.reason)}</div>` : ""}
             ${(!st.active && !st.resting) ? `<div class="p-2 rounded-lg bg-rose-500/15 border border-rose-500/35 text-[11px] text-rose-200">⚠️ <b>${st.label}:</b> ${escapeHtmlSafe(st.reason)}${st.hasFallback ? `<div class="text-amber-200 mt-0.5">🛡️ Fallback siap mengambil alih otomatis: <span class="font-mono">${escapeHtmlSafe(st.fallbackModel)}</span></div>` : ""}</div>` : ""}
             <div class="flex items-center gap-2">
               <span class="text-[11px] text-slate-400 shrink-0 w-24">⚡ Model Utama:</span>
@@ -12228,7 +12314,7 @@
         const st = evaluateAgentModelStatus(ag);
         const ownerDept = DEPT_CATALOG.find(d => d.memberIds.includes(ag.id)) || DEPT_CATALOG[0];
         document.getElementById("res-modal-title").textContent = `Hasil Kerja Staf — ${ag.name} (${ag.role})`;
-        document.getElementById("res-modal-sub").textContent = `${ownerDept.title} · Model: ${ag.model} · Status: ${st.label}`;
+        document.getElementById("res-modal-sub").textContent = `${ownerDept.title} · Model: ${st.usingFallback ? st.fallbackModel : ag.model} · Status: ${st.label}`;
 
         const deptDocs = cachedDeptReports[ownerDept.key] || [];
         bodyEl.innerHTML = `
@@ -12295,7 +12381,7 @@
                         <div class="font-bold text-white text-xs truncate">${m.name} · <span class="font-normal text-slate-400">${m.role}</span></div>
                         <span class="text-[9.5px] px-1.5 py-0.5 rounded-full shrink-0 ${st.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">${st.active ? '● Aktif' : '🔴 Off'}</span>
                       </div>
-                      <div class="text-[10px] font-mono text-purple-300">Model: ${m.model}</div>
+                      <div class="text-[10px] font-mono text-purple-300">Model: ${st.usingFallback ? `${st.fallbackModel} (cadangan)` : m.model}</div>
                       <div class="text-[11px] text-slate-300 whitespace-pre-line leading-relaxed bg-black/30 p-2 rounded-lg border border-white/5">${escapeHtmlSafe(m.resultOutput)}</div>
                     </div>
                   `;
@@ -14189,8 +14275,18 @@
         const ordered = [...leaders, ...agents.filter(a => !leaders.includes(a))];
         gmSel.innerHTML = ordered.map(a => `<option value="${a.id}">${escapeHtmlSafe(a.name)} — ${escapeHtmlSafe(a.role)}</option>`).join("");
       }
+      clearAutopilotDraft();
       await fetchAutopilotStatus();
       renderAutopilotModalBody();
+    }
+
+    // Isian yang baru diubah pengguna tidak boleh ditimpa penyegaran berkala sebelum tersimpan.
+    const AP_DRAFT_FIELDS = ["ap-gm-select", "ap-interval", "ap-max-daily", "ap-focus-areas"];
+    ["input", "change"].forEach(type => document.addEventListener(type, ev => {
+      if (ev.target && AP_DRAFT_FIELDS.includes(ev.target.id)) ev.target.dataset.dirty = "1";
+    }, true));
+    function clearAutopilotDraft() {
+      AP_DRAFT_FIELDS.forEach(id => { const el = document.getElementById(id); if (el) delete el.dataset.dirty; });
     }
 
     function renderAutopilotModalBody() {
@@ -14219,9 +14315,9 @@
         }
       }
       if (quotaEl) quotaEl.textContent = `${cfg.runsToday || 0}/${cfg.maxDailyRuns || 8} patroli hari ini`;
-      if (gmSel && cfg.gmAgentId !== undefined) gmSel.value = String(cfg.gmAgentId);
-      if (intEl && cfg.intervalMinutes) intEl.value = String(cfg.intervalMinutes);
-      if (maxEl && cfg.maxDailyRuns) maxEl.value = String(cfg.maxDailyRuns);
+      if (gmSel && !gmSel.dataset.dirty && cfg.gmAgentId !== undefined) gmSel.value = String(cfg.gmAgentId);
+      if (intEl && !intEl.dataset.dirty && cfg.intervalMinutes) intEl.value = String(cfg.intervalMinutes);
+      if (maxEl && !maxEl.dataset.dirty && cfg.maxDailyRuns) maxEl.value = String(cfg.maxDailyRuns);
       const autoDeptsEl = document.getElementById("ap-auto-depts");
       const maxConcEl = document.getElementById("ap-max-conc-depts");
       const coolEl = document.getElementById("ap-dept-cooldown");
@@ -14249,7 +14345,7 @@
       }
       renderOfficeWorkdayButtons();
       renderLiveServerOfficeClockTick();
-      if (focusEl && document.activeElement !== focusEl) focusEl.value = cfg.focusAreas || "";
+      if (focusEl && !focusEl.dataset.dirty && document.activeElement !== focusEl) focusEl.value = cfg.focusAreas || "";
       if (runBtn) {
         runBtn.disabled = Boolean(cfg.isRunning);
         runBtn.textContent = cfg.isRunning ? "⏳ GM Sedang Patroli..." : "▶ Patroli GM Sekarang";
@@ -14280,6 +14376,7 @@
                 </div>
               </div>
               <div class="text-[11px] text-slate-300">${escapeHtmlSafe(item.detail || "")}</div>
+              ${item.fullText ? `<details class="mt-1"><summary class="text-[10.5px] text-sky-300 cursor-pointer">Baca isi lengkap</summary><pre class="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words text-[10.5px] text-slate-200 bg-black/30 rounded-lg p-2 font-sans">${escapeHtmlSafe(item.fullText)}</pre></details>` : ""}
               <div class="text-[10.5px] text-amber-200/80 italic">Alasan butuh ACC: ${escapeHtmlSafe(item.reason || "-")}</div>
               <div class="flex items-center gap-2 pt-1">
                 <button onclick="handleAutopilotApproval('${escapeHtmlSafe(item.id)}', 'approve')" class="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] cursor-pointer">✅ Setujui & Kerjakan</button>
@@ -14365,6 +14462,7 @@
         const data = await res.json();
         if (data && data.ok && data.autopilot) {
           AUTOPILOT_STATE = data.autopilot;
+          clearAutopilotDraft();
           if (data.server_clock) syncServerClockFromPayload(data.server_clock);
           renderAutopilotBadge();
           renderAutopilotModalBody();
@@ -14411,7 +14509,7 @@
           AUTOPILOT_STATE = data.autopilot;
           renderAutopilotBadge();
           renderAutopilotModalBody();
-          updateToast(action === "approve" ? "✅ Disetujui! Tim sedang mengeksekusi tugas di 3D." : "✖ Usulan diabaikan.");
+          updateToast(action === "approve" ? "✅ Disetujui dan sedang dijalankan." : "✖ Usulan diabaikan.");
         } else {
           const msg = (data && data.error) || `Server menjawab HTTP ${res.status}`;
           updateToast(`Gagal memproses usulan: ${msg}`);
@@ -14563,6 +14661,7 @@
             <div class="text-[10px] text-amber-300 font-semibold">Butuh ACC · ${escapeHtmlSafe(a.dept || "")} · ${escapeHtmlSafe(a.agentName || "")}</div>
             <div class="font-semibold text-white text-[11.5px]">${escapeHtmlSafe(a.title || "")}</div>
             <div class="text-[10.5px] text-slate-400 mt-0.5 line-clamp-2">${escapeHtmlSafe(String(a.detail || "").slice(0, 220))}</div>
+            ${a.fullText ? `<details class="mt-1"><summary class="text-[10.5px] text-sky-300 cursor-pointer">Baca isi lengkap</summary><pre class="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words text-[10.5px] text-slate-200 bg-black/30 rounded-lg p-2 font-sans">${escapeHtmlSafe(a.fullText)}</pre></details>` : ""}
           </div>
           <div class="flex gap-1.5 shrink-0">
             <button onclick="ceoDecideApproval('${escapeHtmlSafe(a.id)}','approve')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10.5px] cursor-pointer">Setujui</button>
@@ -14874,7 +14973,8 @@
       const j = await _socialPost("/api/social/meta/save", body).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
       if (j.ok) {
         document.getElementById(threads ? "social-threads-token" : "social-user-token").value = "";
-        setSettingsCollapsibleOpen(threads ? "social-threads-form-wrap" : "social-meta-form-wrap", threads ? "btn-toggle-social-threads" : "btn-toggle-social-meta", false, "Ubah", "Tutup");
+        // Baru kredensial (belum login): form tetap terbuka supaya petunjuk "klik Login FB" terlihat.
+        if (!j.needsLogin) setSettingsCollapsibleOpen(threads ? "social-threads-form-wrap" : "social-meta-form-wrap", threads ? "btn-toggle-social-threads" : "btn-toggle-social-meta", false, "Ubah", "Tutup");
       }
       msg.className = "text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
       msg.textContent = j.ok ? (j.message || "Tersambung.") : (j.error || "Gagal menyambung.");
@@ -15178,6 +15278,82 @@
       msg.className = j.ok ? "text-emerald-300" : "text-rose-300";
       msg.textContent = j.ok ? `✓ ${j.model} · ${j.seconds} dtk — "${j.text}"` : `✗ ${j.error || "Gagal"}${j.seconds ? ` (${j.seconds} dtk)` : ""}`;
       loadVisionSettings();
+    }
+
+    // ── 5. Atur Model Gambar (pembuat gambar; terpisah dari vision) ──────────
+    let _imageState = { doors: [], order: [] };
+    function _imageRender() {
+      const st = _imageState;
+      const doorsEl = document.getElementById("image-doors");
+      if (!doorsEl) return;
+      doorsEl.innerHTML = (st.doors || []).map(d => {
+        const chips = (d.models || []).map(m => {
+          const key = `${d.door}:${m.id}`;
+          const picked = st.order.includes(key);
+          return `<button onclick="addImageModel('${escapeHtmlSafe(key)}')" ${picked ? "disabled" : ""} title="${escapeHtmlSafe(m.note || "Tambahkan ke urutan")}"
+            class="px-2 py-0.5 rounded-md border text-[10.5px] font-mono ${picked ? "bg-fuchsia-500/25 border-fuchsia-400/50 text-fuchsia-100 cursor-default" : "bg-white/5 hover:bg-white/10 border-white/10 text-slate-200 cursor-pointer"}">
+            ${m.kind === "combo" ? "🔁 " : ""}${escapeHtmlSafe(m.id)}${m.note ? ' <span class="text-amber-300">⚠</span>' : ""}</button>`;
+        }).join("");
+        return `<div class="rounded-lg bg-[#0e0e14] border ${d.ready ? "border-emerald-500/30" : "border-white/10"} p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2"><span class="font-semibold text-slate-100 text-[11px]">${escapeHtmlSafe(d.label)}</span>
+          <span class="text-[10px] ${d.ready ? "text-emerald-300" : "text-amber-300"}">${d.ready ? "● " + (d.models || []).length + " model gambar" : "● belum ada"}</span></div>
+          ${d.note ? `<div class="text-[10px] text-amber-200/80">${escapeHtmlSafe(d.note)}</div>` : ""}
+          <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto">${chips}</div></div>`;
+      }).join("");
+      const ol = document.getElementById("image-order");
+      ol.innerHTML = st.order.length ? st.order.map((key, i) => {
+        const model = key.split(":").slice(1).join(":");
+        return `<li class="flex items-center justify-between gap-2 px-2 py-1 rounded bg-white/[0.04]">
+          <span><b class="text-fuchsia-300">${i + 1}.</b> <span class="font-mono text-slate-100">${escapeHtmlSafe(model)}</span></span>
+          <span class="flex gap-1">
+            <button onclick="moveImageModel(${i},-1)" class="px-1.5 rounded bg-white/5 hover:bg-white/15 cursor-pointer" title="Naikkan">▲</button>
+            <button onclick="moveImageModel(${i},1)" class="px-1.5 rounded bg-white/5 hover:bg-white/15 cursor-pointer" title="Turunkan">▼</button>
+            <button onclick="removeImageModel(${i})" class="px-1.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 cursor-pointer" title="Hapus">✕</button>
+          </span></li>`;
+      }).join("") : `<li class="text-slate-400">Belum diatur: HQ mencoba ${escapeHtmlSafe(st.auto || "model yang terdeteksi")}.</li>`;
+      document.getElementById("image-auto-note").textContent = "Gambar berbayar per buatan di kebanyakan penyedia; HQ membatasi maksimal 6 gambar per pengerjaan satu tema.";
+      const last = st.last || {};
+      document.getElementById("image-last").textContent = last.model
+        ? `Terakhir dipakai: ${last.model} · ${new Date(last.at * 1000).toLocaleTimeString()}${last.purpose ? " · " + last.purpose : ""}`
+        : "";
+    }
+    async function loadImageSettings() {
+      try {
+        const r = await fetch("/api/image/status", { credentials: "same-origin" });
+        const j = await r.json();
+        if (j && j.ok) { _imageState = { ...j, order: j.order || [] }; _imageRender(); }
+      } catch (e) {}
+    }
+    function addImageModel(key) {
+      if (!_imageState.order.includes(key) && _imageState.order.length < 8) _imageState.order.push(key);
+      _imageRender();
+    }
+    function moveImageModel(i, dir) {
+      const o = _imageState.order, j = i + dir;
+      if (j < 0 || j >= o.length) return;
+      [o[i], o[j]] = [o[j], o[i]];
+      _imageRender();
+    }
+    function removeImageModel(i) { _imageState.order.splice(i, 1); _imageRender(); }
+    function clearImageOrder() { _imageState.order = []; _imageRender(); }
+    async function saveImageOrder() {
+      const msg = document.getElementById("image-msg");
+      msg.className = "block text-[10.5px] text-slate-400"; msg.textContent = "Menyimpan...";
+      const j = await _socialPost("/api/image/settings", { order: _imageState.order }).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      msg.className = "block text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
+      msg.textContent = j.ok ? (j.order.length ? "Urutan model gambar tersimpan." : "Tersimpan: memakai urutan otomatis.") : (j.error || "Gagal menyimpan.");
+      if (j.ok) { _imageState = { ...j, order: j.order || [] }; _imageRender(); }
+    }
+    async function testImageGen() {
+      const msg = document.getElementById("image-msg"), btn = document.getElementById("btn-image-test"), img = document.getElementById("image-preview");
+      msg.className = "block text-[10.5px] text-slate-400"; msg.textContent = "Menguji: membuat satu ornamen teratai emas (bisa 10–60 detik, berbayar 1 gambar)...";
+      btn.disabled = true; img.classList.add("hidden");
+      const j = await _socialPost("/api/image/test", {}).catch(() => ({ ok: false, error: "Server tidak menjawab." }));
+      btn.disabled = false;
+      msg.className = "block text-[10.5px] " + (j.ok ? "text-emerald-300" : "text-rose-300");
+      msg.textContent = j.ok ? `✓ ${j.model} · ${j.seconds} dtk` : `✗ ${j.error || "Gagal"}${j.seconds ? ` (${j.seconds} dtk)` : ""}`;
+      if (j.ok && j.preview) { img.src = j.preview; img.classList.remove("hidden"); }
+      loadImageSettings();
     }
 
     async function ceoStartTargetMeeting() {

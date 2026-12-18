@@ -110,6 +110,50 @@ class MetaClient(Base):
         self.assertEqual(cfg["meta"]["igUserId"], "IG1")
         self.assertEqual(cfg["meta"]["pageToken"], "PT")
 
+    def test_connect_finds_page_from_token_grants_when_accounts_is_empty(self):
+        """Facebook Login for Business bisa memberi akses ke Page tetapi me/accounts tetap kosong."""
+        fake = self.use([("GET", "/oauth/access_token", {"access_token": "LL", "expires_in": 5184000}),
+                         ("GET", "/me/accounts", {"data": []}),
+                         ("GET", "/debug_token", {"data": {"granular_scopes": [
+                             {"scope": "pages_show_list", "target_ids": ["P9"]},
+                             {"scope": "instagram_basic", "target_ids": ["IG9"]}]}}),
+                         ("GET", "/P9", {"id": "P9", "name": "Luxvite.id", "access_token": "PT9",
+                                         "instagram_business_account": {"id": "IG9", "username": "luxvite.id"}})])
+        res = hq_social.meta_connect("A1", "S1", "short")
+        self.assertTrue(res["ok"], res)
+        m = hq_social.load_config()["meta"]
+        self.assertEqual((m["pageId"], m["pageToken"], m["igUserId"]), ("P9", "PT9", "IG9"))
+        debug = next(c for c in fake.calls if c[1].endswith("/debug_token"))
+        self.assertEqual(debug[2]["access_token"], "A1|S1")
+
+    def test_connect_reports_when_token_grants_no_page(self):
+        hq_social.save_config(_cfg())
+        self.use([("GET", "/oauth/access_token", {"access_token": "LL"}),
+                  ("GET", "/me/accounts", {"data": []}),
+                  ("GET", "/debug_token", {"data": {"granular_scopes": []}})])
+        res = hq_social.meta_connect("A1", "S1", "short")
+        self.assertFalse(res["ok"])
+        self.assertIn("pages_show_list", res["error"])
+        self.assertEqual(hq_social.load_config()["meta"]["pageToken"], "PT9876")  # sambungan lama tidak ditimpa
+
+    def test_reconnecting_clears_the_blocked_mark(self):
+        """Tanda terblokir dari token lama tidak boleh menyembunyikan akun yang baru disambung ulang."""
+        hq_social.save_config(_cfg())
+        for p in ("instagram", "facebook", "threads"):
+            hq_social.mark_platform_health(p, False, "Token kedaluwarsa")
+        self.use([("GET", "/oauth/access_token", {"access_token": "LL"}),
+                  ("GET", "/me/accounts", {"data": [{"id": "P1", "name": "Luxvite.id", "access_token": "PT",
+                                                      "instagram_business_account": {"id": "IG1", "username": "luxvite.id"}}]})])
+        self.assertTrue(hq_social.meta_connect("A1", "S1", "short")["ok"])
+        cfg = hq_social.load_config()
+        self.assertFalse(hq_social.platform_blocked(cfg, "instagram"))
+        self.assertFalse(hq_social.platform_blocked(cfg, "facebook"))
+        self.assertTrue(hq_social.platform_blocked(cfg, "threads"))  # Threads punya token sendiri
+        self.use([("GET", "threads.net/v1.0/access_token", {"access_token": "THLL", "expires_in": 5184000}),
+                  ("GET", "threads.net/v1.0/me", {"id": "TH1", "username": "luxvite.id"})])
+        self.assertTrue(hq_social.threads_connect("TS1", "THshort")["ok"])
+        self.assertFalse(hq_social.platform_blocked(hq_social.load_config(), "threads"))
+
     def test_threads_connect_exchanges_short_token_with_threads_secret(self):
         hq_social.save_config(_cfg(threadsToken="", threadsUserId=""))
         fake = self.use([("GET", "threads.net/v1.0/access_token", {"access_token": "THLL", "expires_in": 5184000}),
@@ -328,6 +372,22 @@ class ViewTool(unittest.TestCase):
         self.assertEqual(len(caps), 6)
 
 
+class ToolResultsNotCut(unittest.TestCase):
+    def test_staff_receive_the_whole_theme_catalog(self):
+        """Katalog 46 tema ~16 ribu huruf; dulu dipotong ke 2.000 sehingga staf melaporkan data tidak tersedia."""
+        themes = [{"id": f"tema-{i}", "name": f"Tema nomor {i}", "status": "ACTIVE", "mode": "WEDDING", "note": "x" * 150} for i in range(60)]
+        prompts = []
+
+        def llm(model, ep, key, system, history, prompt, **kw):
+            prompts.append(prompt)
+            return ('[[TOOL_CALL:{"source":"remote_mcp","tool":"luxvite_list_themes_catalog","args":{}}]]' if len(prompts) == 1 else "selesai"), "stub"
+
+        with _Patch(run_agent_llm_unified=llm, call_remote_mcp_tool=lambda *a, **k: {"ok": True, "result": {"themes": themes}},
+                    update_world_state=lambda *a, **k: None):
+            server.run_agent_with_tool_loop("m", "", "", "sys", [], "cek katalog", room="THEMES", max_steps=2)
+        self.assertIn("tema-59", prompts[-1])
+
+
 class SocialToolLoop(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -452,8 +512,33 @@ class SocialEndpoints(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertEqual(seen["s"], "abcd1234")
 
-    def test_meta_save_requires_token(self):
-        self.assertFalse(server.social_meta_save({"appId": "A1", "appSecret": "x", "userToken": ""})["ok"])
+    def test_meta_save_without_token_stores_credentials_for_login_button(self):
+        """Tombol Login FB memakai App ID + Secret tersimpan, jadi keduanya harus bisa disimpan tanpa token."""
+        cfg = hq_social.load_config()
+        cfg["meta"]["oauthConfigId"] = "CFG-LAMA"
+        hq_social.save_config(cfg)
+        res = server.social_meta_save({"appId": "A2", "appSecret": "rahasia-baru", "userToken": ""})
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["needsLogin"])
+        m = hq_social.load_config()["meta"]
+        self.assertEqual((m["appId"], m["appSecret"]), ("A2", "rahasia-baru"))
+        self.assertNotIn("oauthConfigId", m)  # konfigurasi login milik app lama tidak berlaku di app baru
+
+    def test_meta_save_same_app_keeps_login_config(self):
+        cfg = hq_social.load_config()
+        cfg["meta"].update({"appId": "A1", "oauthConfigId": "CFG1"})
+        hq_social.save_config(cfg)
+        res = server.social_meta_save({"appId": "A1", "appSecret": "rahasia-baru", "userToken": ""})
+        self.assertTrue(res["ok"])
+        self.assertEqual(hq_social.load_config()["meta"]["oauthConfigId"], "CFG1")
+
+    def test_meta_save_new_app_needs_new_secret(self):
+        cfg = hq_social.load_config()
+        cfg["meta"]["appId"] = "A1"
+        hq_social.save_config(cfg)
+        res = server.social_meta_save({"appId": "A2", "appSecret": "••••1234", "userToken": ""})
+        self.assertFalse(res["ok"])
+        self.assertEqual(hq_social.load_config()["meta"]["appId"], "A1")
 
     def test_meta_save_threads_only_keeps_facebook(self):
         seen = {}
@@ -723,6 +808,36 @@ class ResearchVisualLoop(unittest.TestCase):
         self.assertTrue(report.startswith("Laporan final"))
         self.assertIn("## Referensi visual yang dilihat (ditulis HQ)", report)
         self.assertIn("[[riset/referensi/20261210-x]]", report)
+
+    def test_nudges_until_reference_code_studied(self):
+        import hq_web
+        orig = hq_web.source
+        got = []
+        hq_web.source = lambda url, start=0, n=0: (got.append(url) or {"ok": True, "url": url, "code": "<section class=cover>", "stylesheets": []})
+        try:
+            replies = ["Laporan", '[[TOOL_CALL:{"source":"web","action":"source","url":"https://kompetitor.id/demo"}]]', "Laporan final"]
+            report, prompts, _ = self._run(replies, min_source=1)
+        finally:
+            hq_web.source = orig
+        self.assertIn("belum MEMBEDAH KODE", prompts[1])
+        self.assertIn("<section class=cover>", prompts[2])
+        self.assertEqual(got, ["https://kompetitor.id/demo"])
+        self.assertIn("## Kode referensi yang dibedah (ditulis HQ)\n- https://kompetitor.id/demo", report)
+
+    def test_source_trims_scripts_and_lists_stylesheets(self):
+        import hq_web
+        orig = hq_web.raw_page
+        html = '<html><head><link rel="stylesheet" href="/a.css"><script>' + "x" * 900 + '</script></head><body><img src="data:image/png;base64,' + "A" * 200 + '"><section>Sampul</section></body></html>'
+        hq_web.raw_page = lambda url: (True, html)
+        try:
+            res = hq_web.source("https://kompetitor.id/demo")
+        finally:
+            hq_web.raw_page = orig
+        self.assertTrue(res["ok"])
+        self.assertIn("<section>Sampul</section>", res["code"])
+        self.assertIn("skrip dipendekkan", res["code"])
+        self.assertNotIn("A" * 100, res["code"])
+        self.assertEqual(res["stylesheets"], ["https://kompetitor.id/a.css"])
 
     def test_no_visual_requirement_by_default(self):
         report, prompts, views = self._run(["Laporan langsung"])
@@ -1031,6 +1146,13 @@ class ClaudeLoginLink(unittest.TestCase):
             self.assertEqual(server._CLAUDE_AUTH_URL_RE.search(text).group(1), "https://claude.ai/oauth/authorize?z-uEgXH_8")
         self.assertNotIn("\x1b", server._TERM_ESC_RE.sub("", raw))
 
+    def test_new_claude_com_link_is_recognised_only_when_complete(self):
+        url = "https://claude.com/cai/oauth/authorize?code=true&client_id=abc&redirect_uri=https%3A%2F%2Fplatform.claude.com%2Fcb&state=xyz"
+        out = "Opening browser to sign in\u2026\r\nIf the browser didn't open, visit: " + url + "\r\nPaste code here if prompted > "
+        self.assertEqual(server._CLAUDE_AUTH_URL_RE.search(out).group(1), url)
+        # Keluaran datang per potongan: tautan yang belum utuh tidak boleh dipakai.
+        self.assertIsNone(server._CLAUDE_AUTH_URL_RE.search(out[: out.index("&redirect_uri") + 20]))
+
 
 class PublicMediaLinks(unittest.TestCase):
     def setUp(self):
@@ -1081,10 +1203,10 @@ class TikTokOAuthAndPublishing(unittest.TestCase):
             "clientKey": "sbaw_test_key",
             "clientSecret": "tt_super_secret_9988",
             "postMode": "auto",
-            "returnTo": "https://luxvite.ammang.my.id/",
+            "returnTo": "https://studio.luxvite.id/",
         })
         self.assertTrue(st["ok"], st)
-        self.assertEqual(st["redirectUri"], "https://luxvite.ammang.my.id/oauth/tiktok/callback")
+        self.assertEqual(st["redirectUri"], "https://studio.luxvite.id/oauth/tiktok/callback")
         self.assertIn("video.publish", st["url"])
         state_val = st["url"].split("state=")[1].split("&")[0]
 
@@ -1322,6 +1444,35 @@ class HomelabOpsAndPublishFixes(unittest.TestCase):
         self.assertTrue(ok, msg)
         self.assertIn("Terbit di tiktok", msg)
 
+    def test_rerouted_publish_records_where_it_really_went(self):
+        """Konten Instagram yang dialihkan ke TikTok tidak boleh tetap tercatat sebagai tayang di Instagram."""
+        server.save_content_queue([{"id": "q9", "platform": "instagram", "status": "SIAP_POSTING", "format": "reel", "video": "content-queue/v1/a.mp4"}])
+        with _Patch(hq_social, can_publish=lambda *a: (True, ""), publish=lambda *a, **k: {"ok": True, "id": "x", "permalink": "", "delivery": "inbox"}):
+            self.assertTrue(server.execute_social_publish("q9", "tiktok")["ok"])
+        item = server.load_content_queue()[0]
+        self.assertEqual((item["platform"], item["plannedPlatform"]), ("tiktok", "instagram"))
+
+    def test_memory_folder_from_another_computer_is_ignored(self):
+        """Pengaturan yang disalin dari Mac tidak boleh membuat folder /Users/... di server."""
+        cfg_file = os.path.join(self.cdir, "memory_config.json")
+        foreign = os.path.join(self.tmp, "Users", "orang-lain", "memory")
+        with open(cfg_file, "w", encoding="utf-8") as fh:
+            json.dump({"vaultPath": foreign}, fh)
+        with _Patch(server, MEMORY_CONFIG_FILE=cfg_file):
+            self.assertEqual(server.load_memory_config()["vaultPath"], server.DEFAULT_MEMORY_DIR)
+        self.assertFalse(os.path.exists(foreign))
+
+    def test_social_team_sees_and_moves_the_schedule(self):
+        server.save_content_queue([{"id": "q7", "platform": "instagram", "status": "SIAP_POSTING", "postTime": "2099-01-01 12:00"}])
+        ok, out = server.social_tool("queue", {}, 17, "Senna", "SOCIAL")
+        self.assertIn("2099-01-01 12:00", out)
+        ok, msg = server.social_tool("schedule", {"queueId": "q7", "postTime": "2099-01-03 19:00"}, 17, "Senna", "SOCIAL")
+        self.assertTrue(ok, msg)
+        item = server.load_content_queue()[0]
+        self.assertEqual((item["postTime"], item["postDate"]), ("2099-01-03 19:00", "2099-01-03"))
+        self.assertFalse(server.social_tool("schedule", {"queueId": "q7", "postTime": "2020-01-01 10:00"}, 17, "Senna", "SOCIAL")[0])
+        self.assertFalse(server.social_tool("schedule", {"queueId": "q7", "postTime": "2099-01-04 19:00"}, 29, "Tika", "FINANCE")[0])
+
     def _tiktok_cfg(self, **extra):
         cfg = hq_social._default()
         cfg["tiktok"] = {"accessToken": "tk", "clientKey": "ck", "clientSecret": "cs", "openId": "o1", "username": "luxvite.id", **extra}
@@ -1439,6 +1590,64 @@ class HomelabOpsAndPublishFixes(unittest.TestCase):
         for non_phrase in ("Raka ada aktivitas apa malam ini?", "coba cek antrean TikTok", "buat jadwal konten 7 hari"):
             self.assertFalse(server._detect_ceo_dismiss_intent(non_phrase), non_phrase)
 
+
+class PageAndThreadsStats(unittest.TestCase):
+    def setUp(self):
+        self.old = hq_social.load_config, hq_social._g
+        hq_social.load_config = lambda: {"meta": {"pageId": "P1", "pageToken": "t", "threadsUserId": "T1", "threadsToken": "tt"}}
+
+    def tearDown(self):
+        hq_social.load_config, hq_social._g = self.old
+
+    def test_page_stats_sum_daily_values(self):
+        def fake(m, path, params, base=None):
+            if path == "P1":
+                return {"followers_count": 7}
+            return {"data": [{"name": "page_media_view", "values": [{"value": 3}, {"value": 4}]}]}
+        hq_social._g = fake
+        self.assertEqual(hq_social.page_insights(), {"followers": 7, "page_media_view": 7})
+
+    def test_page_stats_without_permission_report_no_zero(self):
+        def fake(m, path, params, base=None):
+            if path == "P1":
+                return {"followers_count": 2}
+            return {"data": []}
+        hq_social._g = fake
+        self.assertEqual(hq_social.page_insights(), {"followers": 2})
+
+    def test_threads_stats_read_both_shapes(self):
+        def fake(m, path, params, base=None):
+            if params["metric"] == "followers_count":
+                return {"data": [{"name": "followers_count", "total_value": {"value": 5}}]}
+            return {"data": [{"name": "views", "values": [{"value": 10}, {"value": 1}]}, {"name": "likes", "total_value": {"value": 2}}]}
+        hq_social._g = fake
+        self.assertEqual(hq_social.threads_insights(), {"views": 11, "likes": 2, "followers_count": 5})
+
+
+
+class PageAudit(unittest.TestCase):
+    DATA = {"url": "https://luxvite.id", "status": 200, "complete": True, "requests": 76, "totalBytes": 3 * 1048576,
+            "perf": {"ttfb": 650, "fcp": 4100, "lcp": 4500, "cls": 0.02, "load": 4800}, "byType": {"Image": 2500000, "Script": 350000},
+            "a11y": {"noAlt": ["a.jpg"], "nameless": [], "smallTargets": [], "tinyText": 43, "oversized": [], "lang": "id", "title": "T",
+                     "description": "", "h1": 1, "overflowX": False, "zoomBlocked": False},
+            "failed": [{"url": "https://luxvite.id/x.png", "why": "404"}], "failedCount": 1, "consoleErrors": [], "heaviest": []}
+
+    def test_report_flags_only_what_is_bad(self):
+        text = server.format_page_audit(self.DATA)
+        for part in ("lambat, batas baik 2.5 dtk", "berat untuk HP", "1 gambar tanpa teks alt", "meta deskripsi kosong", "x.png (404)"):
+            self.assertIn(part, text)
+        self.assertNotIn("mengganggu", text)
+        self.assertNotIn("zoom", text)
+
+    def test_internal_addresses_are_refused(self):
+        for url in ("http://127.0.0.1:8000/", "http://192.168.1.20/", "file:///etc/passwd"):
+            ok, msg = server.audit_page(url)
+            self.assertFalse(ok, url)
+            self.assertIn("DITOLAK", msg)
+
+    def test_only_web_building_teams_are_told_about_it(self):
+        self.assertIn('"source":"audit"', server.build_dynamic_mcp_context_with_trace("cek halaman", room="ENGINEERING")[0])
+        self.assertNotIn('"source":"audit"', server.build_dynamic_mcp_context_with_trace("cek halaman", room="FINANCE")[0])
 
 if __name__ == "__main__":
     unittest.main()
